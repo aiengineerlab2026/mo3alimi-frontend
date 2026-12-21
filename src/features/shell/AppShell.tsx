@@ -1,0 +1,280 @@
+'use client';
+
+import { Globe, LogIn, UserPlus } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { cn } from 'cn';
+import { GrowingBook, Logo } from '@/components/brand/Logo';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type { Dictionary } from '@/i18n/get-dictionary';
+import { logoutAction } from '@/features/auth/actions';
+import { Icon } from './icons';
+import type { NavItem } from './nav-items';
+
+interface Props {
+  lang: string;
+  t: { shell: Dictionary['shell']; nav: Dictionary['nav']; signOut: string };
+  user?: { displayName: string; role: string };
+  roleLabel?: string;
+  /** Signed-out visitors: sign-up call to action and language switch instead of the account block. */
+  guest?: { signUpHref: string; signInHref: string; langHref: string; t: { signUpFree: string; signIn: string; createAccount: string; language: string; keepTitle: string; keepBody: string } };
+  nav: { primary?: NavItem; items: NavItem[] };
+  recent: { id: string; title: string }[];
+  homeHref: string;
+  chat: ReactNode;
+  children: ReactNode;
+}
+
+// ponytail: panel width resets on reload; persist per user if teachers ask.
+const clamp = (n: number) => Math.min(48, Math.max(24, n));
+
+/** Three-panel workspace: nav (16%) · assistant (32%, resizable) · workspace (flex). Tabs + drawer below lg. */
+export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHref, chat, children }: Props) {
+  const path = usePathname();
+  const [navCollapsed, setNavCollapsed] = useState(false);
+  const [chatCollapsed, setChatCollapsed] = useState(false);
+  const [chatWidth, setChatWidth] = useState(32);
+  const [drawer, setDrawer] = useState(false);
+  const [tab, setTab] = useState<'chat' | 'workspace'>('workspace');
+  const row = useRef<HTMLDivElement>(null);
+  const chatEl = useRef<HTMLElement>(null);
+  // Set via CSSOM, not a style attribute (blocked by the nonce style-src CSP).
+  useEffect(() => {
+    chatEl.current?.style.setProperty('flex-basis', `${chatWidth}%`);
+  }, [chatWidth]);
+
+
+  const startResize = (e: React.PointerEvent) => {
+    const el = row.current;
+    if (!el) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const rect = el.getBoundingClientRect();
+    const rtl = getComputedStyle(el).direction === 'rtl';
+    const chatStart = (e.currentTarget.previousElementSibling as HTMLElement).getBoundingClientRect();
+    const move = (ev: PointerEvent) => {
+      const px = rtl ? chatStart.right - ev.clientX : ev.clientX - chatStart.left;
+      setChatWidth(clamp((px / rect.width) * 100));
+    };
+    const up = () => window.removeEventListener('pointermove', move);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+  };
+  const keyResize = (e: React.KeyboardEvent) => {
+    const step = { ArrowLeft: -2, ArrowRight: 2 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const rtl = document.dir === 'rtl';
+    setChatWidth((w) => clamp(w + (rtl ? -step : step)));
+  };
+
+  const ghostIcon = 'text-subtle hover:bg-surface';
+
+  const navPanel = (collapsed: boolean) => (
+    <nav aria-label={t.nav.home} className="flex h-full flex-col gap-1 overflow-y-auto p-3">
+      <div className={cn('mb-3 flex items-center px-1', collapsed ? 'justify-center' : 'justify-between')}>
+        {collapsed ? (
+          // Collapsed: the small logo is the expand control.
+          <Button variant="ghost" onClick={() => setNavCollapsed(false)} aria-label={t.shell.expandNav} aria-expanded={false} className="h-auto p-0.5 hover:bg-surface">
+            <GrowingBook size={40} className="size-10" />
+          </Button>
+        ) : (
+          <Link href={homeHref} aria-label={t.nav.home}>
+            <Logo size="md" />
+          </Link>
+        )}
+        {guest && !collapsed ? (
+          <Link href={guest.langHref} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'ms-auto me-1 h-8 px-2.5 text-sm')}>
+            <Globe aria-hidden="true" />
+            {guest.t.language}
+          </Link>
+        ) : null}
+        {collapsed ? null : (
+          <Button variant="ghost" size="icon" onClick={() => setNavCollapsed(true)} aria-label={t.shell.collapseNav} aria-expanded className={cn(ghostIcon, 'hidden lg:inline-flex')}>
+            <Icon name="collapse" size={18} className="rtl:-scale-x-100" />
+          </Button>
+        )}
+      </div>
+      {user ? (
+        <div className={cn('mb-2 flex items-center gap-2.5 rounded-xl bg-field p-2', collapsed && 'justify-center')}>
+          <Avatar className="size-8 rounded-lg after:rounded-lg">
+            <AvatarFallback className="rounded-lg bg-brand text-sm font-semibold text-white">{user.displayName.slice(0, 1)}</AvatarFallback>
+          </Avatar>
+          {collapsed ? null : (
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-sm font-medium">{user.displayName}</span>
+              <span className="block text-xs text-subtle">{roleLabel}</span>
+            </span>
+          )}
+        </div>
+      ) : guest ? (
+        <Link href={guest.signUpHref} title={collapsed ? guest.t.signUpFree : undefined} className={cn(buttonVariants(), 'mb-2 h-11 flex-none rounded-xl text-[15px] shadow-brand')}>
+          {collapsed ? (
+            <>
+              <UserPlus className="size-[18px]" aria-hidden="true" />
+              <span className="sr-only">{guest.t.signUpFree}</span>
+            </>
+          ) : (
+            <>
+              <UserPlus className="size-[18px]" aria-hidden="true" />
+              {guest.t.signUpFree}
+            </>
+          )}
+        </Link>
+      ) : null}
+      {guest ? null : (
+        <>
+          {[{ href: `${homeHref}?c=new`, label: t.nav.newChat, icon: 'chat' as const }, ...(nav.primary ? [nav.primary] : [])].map((it) => (
+            <NavLink key={it.href} item={it} collapsed={collapsed} active={false} strong />
+          ))}
+          <Separator className="my-2" />
+        </>
+      )}
+      {nav.items.map((it) => (
+        <NavLink key={it.href} item={it} collapsed={collapsed} active={path === it.href || (it.href !== homeHref && path.startsWith(it.href + '/'))} />
+      ))}
+      {collapsed || guest ? null : (
+        <>
+          <p className="mt-4 mb-1 px-2 text-xs font-medium text-subtle">{t.shell.recent}</p>
+          {recent.length === 0 ? <p className="px-2 text-sm text-subtle">{t.shell.noRecent}</p> : null}
+          {recent.map((c) => (
+            <Link key={c.id} href={`${homeHref}?c=${c.id}`} className="truncate rounded-lg px-2 py-1.5 text-sm text-ink-muted hover:bg-surface">
+              {c.title}
+            </Link>
+          ))}
+        </>
+      )}
+      {guest && collapsed ? (
+        <Link href={guest.signInHref} title={guest.t.signIn} className={cn(buttonVariants({ variant: 'ghost', size: 'icon-lg' }), 'mt-auto self-center text-ink-muted')}>
+          <Icon name="logout" size={18} className="-scale-x-100 rtl:scale-x-100" />
+          <span className="sr-only">{guest.t.signIn}</span>
+        </Link>
+      ) : guest ? (
+        <Card size="sm" className="mt-auto rounded-2xl shadow-card ring-line">
+          <CardContent className="flex flex-col gap-2.5">
+            <strong className="text-sm font-semibold">{guest.t.keepTitle}</strong>
+            <span className="text-[13px] leading-normal text-ink-muted">{guest.t.keepBody}</span>
+            <Link href={guest.signUpHref} className={cn(buttonVariants(), 'h-[38px] rounded-[10px] bg-ink shadow-card hover:bg-ink/85')}>
+              <UserPlus aria-hidden="true" />
+              {guest.t.createAccount}
+            </Link>
+            <Link href={guest.signInHref} className={cn(buttonVariants({ variant: 'link' }), 'text-brand')}>
+              <LogIn className="rtl:-scale-x-100" aria-hidden="true" />
+              {guest.t.signIn}
+            </Link>
+          </CardContent>
+        </Card>
+      ) : (
+        <form action={logoutAction} className="mt-auto pt-3">
+          <input type="hidden" name="lang" value={lang} />
+          <Button type="submit" variant="ghost" className={cn('h-10 w-full gap-3 rounded-xl px-2.5 text-ink-muted hover:bg-surface', collapsed ? 'justify-center' : 'justify-start')}>
+            <Icon name="logout" size={18} className="rtl:-scale-x-100" />
+            {collapsed ? <span className="sr-only">{t.signOut}</span> : t.signOut}
+          </Button>
+        </form>
+      )}
+    </nav>
+  );
+
+  const panel = 'rounded-[var(--radius-panel)] border border-[#E8EBF0] bg-white shadow-panel';
+  const lgPanel = 'bg-white lg:rounded-[var(--radius-panel)] lg:border lg:border-[#E8EBF0] lg:shadow-panel';
+
+  return (
+    <div className="flex h-dvh flex-col bg-surface lg:p-3">
+      {/* Mobile top bar */}
+      <header className="flex items-center gap-2 border-b border-line bg-white p-2 lg:hidden">
+        <Button variant="ghost" size="icon-lg" onClick={() => setDrawer(true)} aria-label={t.shell.menu} className="hover:bg-surface">
+          <Icon name="menu" />
+        </Button>
+        <Logo size="sm" />
+        <Tabs value={tab} onValueChange={(v) => setTab(v as 'chat' | 'workspace')} className="ms-auto">
+          <TabsList>
+            <TabsTrigger value="chat">{t.shell.chatTab}</TabsTrigger>
+            <TabsTrigger value="workspace">{t.shell.workspaceTab}</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </header>
+
+      <Sheet open={drawer} onOpenChange={setDrawer}>
+        <SheetContent
+          side={lang === 'ar' ? 'right' : 'left'}
+          showCloseButton={false}
+          className="w-72 gap-0 p-0 lg:hidden"
+          onClick={(e) => {
+            if ((e.target as Element).closest('a')) setDrawer(false);
+          }}
+        >
+          <SheetTitle className="sr-only">{t.shell.menu}</SheetTitle>
+          {navPanel(false)}
+        </SheetContent>
+      </Sheet>
+
+      <div ref={row} className="flex min-h-0 flex-1 gap-2.5">
+        <aside className={cn('hidden flex-none lg:block', panel, navCollapsed ? 'w-[68px]' : 'w-[16%] min-w-[220px]')}>{navPanel(navCollapsed)}</aside>
+
+        <section
+          ref={chatEl}
+          aria-label={t.shell.chatTab}
+          className={cn(tab === 'chat' ? 'flex' : 'hidden', 'min-h-0 flex-1 flex-col lg:flex-none lg:basis-[32%]', chatCollapsed ? 'lg:hidden' : 'lg:flex lg:min-w-[340px]', lgPanel)}
+        >
+          <div className="hidden justify-end px-3 pt-2 lg:flex">
+            <Button variant="ghost" size="icon" onClick={() => setChatCollapsed(true)} aria-label={t.shell.collapseChat} className={ghostIcon}>
+              <Icon name="collapse" size={18} className="rtl:-scale-x-100" />
+            </Button>
+          </div>
+          {chat}
+        </section>
+        {chatCollapsed ? null : (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t.shell.resize}
+            aria-valuenow={Math.round(chatWidth)}
+            aria-valuemin={24}
+            aria-valuemax={48}
+            tabIndex={0}
+            onPointerDown={startResize}
+            onKeyDown={keyResize}
+            className="hidden w-1 flex-none cursor-col-resize self-center rounded-full bg-line py-8 hover:bg-brand-line focus-visible:bg-brand lg:block"
+          />
+        )}
+
+        <main className={cn(tab === 'workspace' ? 'block' : 'hidden', 'min-h-0 min-w-0 flex-1 overflow-y-auto lg:block', lgPanel)}>
+          {chatCollapsed ? (
+            <Button variant="secondary" onClick={() => setChatCollapsed(false)} className="m-4 mb-0 hidden h-8 gap-2 rounded-xl bg-brand-soft px-3 text-brand-strong hover:bg-brand-soft/80 lg:inline-flex">
+              <Icon name="chat" size={16} />
+              {t.shell.expandChat}
+            </Button>
+          ) : null}
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function NavLink({ item, collapsed, active, strong }: { item: NavItem; collapsed: boolean; active: boolean; strong?: boolean }) {
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? 'page' : undefined}
+      title={collapsed ? item.label : undefined}
+      className={cn(
+        buttonVariants({ variant: 'ghost' }),
+        'h-10 flex-none justify-start gap-3 rounded-xl px-2.5 text-sm font-normal',
+        collapsed && 'justify-center',
+        active ? 'bg-brand-soft font-medium text-brand-strong hover:bg-brand-soft hover:text-brand-strong' : 'text-ink-muted hover:bg-surface',
+      )}
+    >
+      <span className={strong ? 'flex size-6 items-center justify-center rounded-md bg-brand text-white' : ''}>
+        <Icon name={item.icon} size={strong ? 16 : 20} />
+      </span>
+      {collapsed ? <span className="sr-only">{item.label}</span> : <span className="truncate">{item.label}</span>}
+    </Link>
+  );
+}
