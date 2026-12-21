@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { GrowingBook, Logo } from '@/components/brand/Logo';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
-import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import type { Dictionary } from '@/i18n/get-dictionary';
 
 type T = Dictionary['auth'];
@@ -35,7 +34,6 @@ export function AuthShell({ t, lang, title, subtitle, centered, children }: { t:
             {children}
           </div>
         </div>
-        <ThemeSwitcher className="mt-auto max-w-[440px] self-center" />
       </main>
       <aside className="relative hidden flex-1 flex-col justify-end overflow-hidden rounded-[28px] bg-hero px-14 py-10 text-white min-[900px]:flex">
         <div aria-hidden="true" className="absolute -top-40 -end-[140px] size-[620px] rounded-full bg-brand opacity-55" />
