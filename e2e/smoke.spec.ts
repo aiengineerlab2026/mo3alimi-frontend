@@ -18,7 +18,7 @@ test.describe('Arabic browser', () => {
 test('English is LTR', async ({ page }) => {
   await page.goto('/en');
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('What do you want to learn?');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Explore courses');
 });
 
 test('language switcher keeps the page and flips locale', async ({ page }) => {
@@ -58,7 +58,7 @@ test('side menu collapses to icons and expands again', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Expand menu' })).toBeVisible();
   expect((await nav.boundingBox())?.width ?? 0).toBeLessThan(80);
   await expect(page.getByRole('link', { name: 'Explore courses' })).toBeVisible(); // still reachable by its label
-  await expect(page.getByLabel('Ask what you want to learn…')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Explore courses' })).toBeVisible();
   await page.getByRole('button', { name: 'Expand menu' }).click();
   expect((await nav.boundingBox())?.width ?? 0).toBeCloseTo(wide, 0);
 });

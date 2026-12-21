@@ -28,18 +28,17 @@ interface Props {
   nav: { primary?: NavItem; items: NavItem[] };
   recent: { id: string; title: string }[];
   homeHref: string;
-  chat: ReactNode;
+  chat?: ReactNode;
   children: ReactNode;
 }
 
 // ponytail: panel width resets on reload; persist per user if teachers ask.
 const clamp = (n: number) => Math.min(48, Math.max(24, n));
 
-/** Three-panel workspace: nav (16%) · assistant (32%, resizable) · workspace (flex). Tabs + drawer below lg. */
+/** Three-panel workspace: nav (16%) · assistant (32%, resizable) · workspace (flex). Guests see nav + workspace only. Tabs + drawer below lg. */
 export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHref, chat, children }: Props) {
   const path = usePathname();
   const [navCollapsed, setNavCollapsed] = useState(false);
-  const [chatCollapsed, setChatCollapsed] = useState(false);
   const [chatWidth, setChatWidth] = useState(32);
   const [drawer, setDrawer] = useState(false);
   const [tab, setTab] = useState<'chat' | 'workspace'>('workspace');
@@ -75,6 +74,7 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
   };
 
   const ghostIcon = 'text-subtle hover:bg-surface';
+  const showChat = Boolean(chat) && !guest;
 
   const navPanel = (collapsed: boolean) => (
     <nav aria-label={t.nav.home} className="flex h-full flex-col gap-1 overflow-y-auto p-3">
@@ -189,12 +189,14 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
         <Logo size="sm" />
         <div className="ms-auto flex min-w-0 items-center gap-1">
           <LanguageSwitcher lang={lang} pathname={path} label={t.shell.language} variant="icon" />
-          <Tabs value={tab} onValueChange={(v) => setTab(v as 'chat' | 'workspace')}>
-            <TabsList>
-              <TabsTrigger value="chat">{t.shell.chatTab}</TabsTrigger>
-              <TabsTrigger value="workspace">{t.shell.workspaceTab}</TabsTrigger>
-            </TabsList>
-          </Tabs>
+          {showChat ? (
+            <Tabs value={tab} onValueChange={(v) => setTab(v as 'chat' | 'workspace')}>
+              <TabsList>
+                <TabsTrigger value="chat">{t.shell.chatTab}</TabsTrigger>
+                <TabsTrigger value="workspace">{t.shell.workspaceTab}</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          ) : null}
         </div>
       </header>
 
@@ -215,40 +217,31 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
       <div ref={row} className="flex min-h-0 flex-1 gap-2.5">
         <aside className={cn('hidden flex-none lg:block', panel, navCollapsed ? 'w-[68px]' : 'w-[16%] min-w-[220px]')}>{navPanel(navCollapsed)}</aside>
 
-        <section
-          ref={chatEl}
-          aria-label={t.shell.chatTab}
-          className={cn(tab === 'chat' ? 'flex' : 'hidden', 'min-h-0 flex-1 flex-col lg:flex-none lg:basis-[32%]', chatCollapsed ? 'lg:hidden' : 'lg:flex lg:min-w-[340px]', lgPanel)}
-        >
-          <div className="hidden justify-end px-3 pt-2 lg:flex">
-            <Button variant="ghost" size="icon" onClick={() => setChatCollapsed(true)} aria-label={t.shell.collapseChat} className={ghostIcon}>
-              <Icon name="collapse" size={18} className="rtl:-scale-x-100" />
-            </Button>
-          </div>
-          {chat}
-        </section>
-        {chatCollapsed ? null : (
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label={t.shell.resize}
-            aria-valuenow={Math.round(chatWidth)}
-            aria-valuemin={24}
-            aria-valuemax={48}
-            tabIndex={0}
-            onPointerDown={startResize}
-            onKeyDown={keyResize}
-            className="hidden w-1 flex-none cursor-col-resize self-center rounded-full bg-line py-8 hover:bg-brand-line focus-visible:bg-brand lg:block"
-          />
-        )}
+        {showChat ? (
+          <>
+            <section
+              ref={chatEl}
+              aria-label={t.shell.chatTab}
+              className={cn(tab === 'chat' ? 'flex' : 'hidden', 'min-h-0 flex-1 flex-col lg:flex lg:min-w-[340px] lg:flex-none lg:basis-[32%]', lgPanel)}
+            >
+              {chat}
+            </section>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t.shell.resize}
+              aria-valuenow={Math.round(chatWidth)}
+              aria-valuemin={24}
+              aria-valuemax={48}
+              tabIndex={0}
+              onPointerDown={startResize}
+              onKeyDown={keyResize}
+              className="hidden w-1 flex-none cursor-col-resize self-center rounded-full bg-line py-8 hover:bg-brand-line focus-visible:bg-brand lg:block"
+            />
+          </>
+        ) : null}
 
-        <main className={cn(tab === 'workspace' ? 'block' : 'hidden', 'min-h-0 min-w-0 flex-1 overflow-y-auto lg:block', lgPanel)}>
-          {chatCollapsed ? (
-            <Button variant="secondary" onClick={() => setChatCollapsed(false)} className="m-4 mb-0 hidden h-8 gap-2 rounded-xl bg-brand-soft px-3 text-brand-strong hover:bg-brand-soft/80 lg:inline-flex">
-              <Icon name="chat" size={16} />
-              {t.shell.expandChat}
-            </Button>
-          ) : null}
+        <main className={cn(!showChat || tab === 'workspace' ? 'block' : 'hidden', 'min-h-0 min-w-0 flex-1 overflow-y-auto lg:block', lgPanel)}>
           {guest ? null : (
             <div className="hidden justify-end px-6 pt-4 lg:flex">
               <LanguageSwitcher lang={lang} pathname={path} label={t.shell.language} />

@@ -89,8 +89,6 @@
   "shell": {
     "collapseNav": "Collapse menu",
     "expandNav": "Expand menu",
-    "collapseChat": "Hide assistant",
-    "expandChat": "Show assistant",
     "resize": "Resize assistant panel",
     "menu": "Menu",
     "chatTab": "Assistant",
@@ -244,9 +242,9 @@
     "s2": "How does Mo3alimi work for teachers?",
     "s3": "I want to improve my English for IGCSE",
     "catalogTitle": "The course catalog is opening soon",
-    "catalogBody": "Courses appear here as teachers publish them. Meanwhile, tell the guide what you want to learn, or join a course with a code from your teacher.",
+    "catalogBody": "Courses appear here as teachers publish them. Meanwhile, join a course with a code from your teacher, or sign in to learn with an AI tutor.",
     "browse": "Browse by subject",
-    "browseHint": "Pick a subject to ask the guide about it.",
+    "browseHint": "Sign in to learn a subject with an AI tutor.",
     "subjects": {
       "physics": "Physics",
       "math": "Mathematics",
@@ -265,7 +263,7 @@
       "For teachers",
       "Languages"
     ],
-    "saveChat": "Sign up to save",
+    "saveChat": "Sign up",
     "noneLeft": "No free questions left"
   }
 }

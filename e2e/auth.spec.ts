@@ -67,16 +67,11 @@ test('bad credentials show a generic error', async ({ page }) => {
   await expect(page.locator('form').getByRole('alert')).toBeVisible();
 });
 
-test('guest home: course guide shows the free-question allowance and the server decides', async ({ page }) => {
+test('guest home: explore workspace without the AI chat panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/en');
-  await expect(page.getByRole('heading', { name: 'What do you want to learn?' })).toBeVisible();
-  await expect(page.getByText(/\d of 5 free questions left/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Explore courses' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Sign up free' })).toBeVisible();
-  await page.getByLabel('Ask what you want to learn…').fill('I want to learn physics');
-  await page.getByRole('button', { name: 'Send' }).click();
-  // No model is active in local dev: the guest gets a clear message and is not charged.
-  await expect(page.getByRole('alert').filter({ hasText: /administrator needs to activate/ })).toBeVisible();
-  const cookies = await page.context().cookies();
-  const guest = cookies.find((c) => c.name.endsWith('m3g'));
-  expect(guest?.httpOnly).toBe(true);
+  await expect(page.getByRole('heading', { name: 'What do you want to learn?' })).toHaveCount(0);
+  await expect(page.getByLabel('Ask what you want to learn…')).toHaveCount(0);
 });
