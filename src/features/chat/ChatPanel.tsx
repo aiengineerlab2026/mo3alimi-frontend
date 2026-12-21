@@ -1,6 +1,8 @@
 'use client';
 
+import { CircleAlert, TriangleAlert, UserPlus } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { cn } from 'cn';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -236,29 +238,32 @@ export function ChatPanel({ t, role, suggestions = [], guest }: { t: Dictionary[
       </div>
 
       {guest ? (
-        <div className="mx-3 flex flex-wrap items-center gap-2 rounded-xl bg-field px-3 py-2.5 text-[13px] text-ink-muted">
-          <Icon name="lock" size={14} />
-          {outOfQuestions ? (
-            <span className="flex-1">
-              {t.guestLimit}{' '}
-              <a href={guest.signUpHref} className="font-medium text-brand hover:underline">
-                {guest.t.createAccount}
-              </a>
-            </span>
-          ) : (
-            <>
-              <span className="flex-1">
-                {guest.t.notSaved}{' '}
-                <a href={guest.signUpHref} className="text-brand hover:underline">
-                  {guest.t.signUpToKeep}
-                </a>{' '}
-                {guest.t.toKeep}
-              </span>
-              <span role="status" className="font-medium whitespace-nowrap text-ink">
-                {guest.t.left.replace('{n}', String(remaining)).replace('{limit}', String(guest.limit))}
-              </span>
-            </>
+        // One-line quota warning: amber while questions remain, red once they're used up.
+        <div
+          className={cn(
+            'mx-3 flex items-center gap-2.5 rounded-2xl border px-3 py-2 text-[13px] whitespace-nowrap shadow-card',
+            outOfQuestions ? 'border-danger/25 bg-danger-soft text-danger' : 'border-amber/40 bg-amber-soft text-[#7A4E06]',
           )}
+        >
+          <span className={cn('flex size-7 flex-none items-center justify-center rounded-full', outOfQuestions ? 'bg-danger/10' : 'bg-amber/20')}>
+            {outOfQuestions ? <CircleAlert className="size-4" aria-hidden="true" /> : <TriangleAlert className="size-4" aria-hidden="true" />}
+          </span>
+          <span role="status" className="min-w-0 truncate font-semibold">
+            {outOfQuestions ? guest.t.noneLeft : guest.t.left.replace('{n}', String(remaining)).replace('{limit}', String(guest.limit))}
+          </span>
+          <span aria-hidden="true" className="hidden flex-none gap-1 sm:flex">
+            {Array.from({ length: guest.limit }, (_, i) => (
+              <span key={i} className={cn('size-1.5 rounded-full', i < remaining ? 'bg-amber' : 'bg-alert/20')} />
+            ))}
+          </span>
+          <a
+            href={guest.signUpHref}
+            title={guest.t.notSaved}
+            className="ms-auto flex h-8 flex-none items-center gap-1.5 rounded-full bg-white px-3 font-medium text-brand shadow-card hover:bg-brand-soft focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            <UserPlus className="size-3.5" aria-hidden="true" />
+            {outOfQuestions ? guest.t.createAccount : guest.t.saveChat}
+          </a>
         </div>
       ) : null}
 
