@@ -1,7 +1,7 @@
 import 'server-only';
 import Link from 'next/link';
 import { cn } from 'cn';
-import { ArrowRight, Atom, Code, FlaskConical, KeyRound, Languages, Leaf, Presentation, Sigma } from 'lucide-react';
+import { ArrowRight, Atom, Code, FlaskConical, Languages, Leaf, Presentation, Sigma } from 'lucide-react';
 import { GrowingBook } from '@/components/brand/Logo';
 import { buttonVariants } from '@/components/ui/button';
 import { AppShell } from '@/features/shell/AppShell';
@@ -35,14 +35,13 @@ export async function PublicHome({ lang }: { lang: Locale }) {
         items: [
           { href: home, label: p.explore, icon: 'compass' },
           { href: `${home}#subjects`, label: p.categories, icon: 'grid' },
-          { href: signIn, label: p.joinCode, icon: 'key' },
           { href: signUp, label: p.forTeachers, icon: 'book' },
         ],
       }}
       recent={[]}
       homeHref={home}
     >
-      <div className="flex min-h-full flex-col gap-4 p-5 lg:px-7 lg:py-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-5 lg:px-7 lg:pt-2 lg:pb-5">
         <header>
           <h1 className="text-[26px] font-semibold tracking-tight">{p.explore}</h1>
         </header>
@@ -56,10 +55,6 @@ export async function PublicHome({ lang }: { lang: Locale }) {
           <span className="relative self-start rounded-full bg-amber/20 px-3 py-1 text-[13px] text-[#F6C878]">{p.soon}</span>
           <h2 className="relative max-w-[460px] text-[22px] font-semibold">{p.catalogTitle}</h2>
           <p className="relative max-w-[470px] text-sm leading-normal text-[#C9D6F5]">{p.catalogBody}</p>
-          <Link href={signIn} className={cn(buttonVariants({ variant: 'outline' }), 'relative mt-1 h-10 self-start rounded-xl border-0 bg-white px-[18px] text-[15px] text-brand shadow-card hover:bg-white/90 hover:text-brand-strong')}>
-            <KeyRound className="size-4" aria-hidden="true" />
-            {p.joinCode}
-          </Link>
         </section>
 
         <section id="subjects" className="flex min-h-0 flex-1 scroll-mt-6 flex-col gap-2.5">
@@ -72,7 +67,7 @@ export async function PublicHome({ lang }: { lang: Locale }) {
               <Link
                 key={key}
                 href={signIn}
-                className={cn('flex min-h-[68px] flex-col justify-between rounded-[18px] border border-white/60 px-4 py-3 shadow-card transition-[box-shadow,translate] duration-200 [@media(max-height:760px)]:min-h-14 hover:shadow-lift motion-safe:hover:-translate-y-0.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none', tone)}
+                className={cn('flex min-h-0 flex-col justify-between rounded-[18px] border border-white/60 px-4 py-3 shadow-card transition-[box-shadow,translate] duration-200 hover:shadow-lift motion-safe:hover:-translate-y-0.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none', tone)}
               >
                 <Icon className="size-[22px]" aria-hidden="true" />
                 <strong className="text-base font-semibold">{p.subjects[key]}</strong>

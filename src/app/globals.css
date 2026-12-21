@@ -80,6 +80,13 @@
 html,
 body {
   height: 100%;
+  overflow: hidden;
+  background-color: #ffffff;
+}
+
+html.dark,
+html.dark body {
+  background-color: var(--panel);
 }
 
 /* Typography: one family per locale, set once on :root and inherited everywhere
@@ -105,7 +112,7 @@ body {
 }
 
 body {
-  background: var(--color-surface);
+  background: var(--color-panel);
   color: var(--color-ink);
   font-family: var(--font-app);
   line-height: var(--leading-body);
@@ -150,7 +157,7 @@ textarea {
   --subtle: #5e6779;
   --line: #e2e6ec;
   --line-soft: #edf0f5;
-  --surface: #f3f5f9;
+  --surface: #f5f7fa;
   --field: #f5f7fa;
   --panel: #ffffff;
   --brand: #2456d6;
@@ -161,7 +168,7 @@ textarea {
   --hero: #10296e;
   --hero-glow: rgb(16 41 110 / 70%);
   /* shadcn/ui tokens follow the same surfaces and brand. */
-  --background: var(--surface);
+  --background: var(--panel);
   --foreground: var(--ink);
   --card: var(--panel);
   --card-foreground: var(--ink);

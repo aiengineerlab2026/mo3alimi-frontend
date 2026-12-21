@@ -234,7 +234,6 @@
     "newChat": "New chat",
     "explore": "Explore courses",
     "categories": "Categories",
-    "joinCode": "Join with a code",
     "forTeachers": "For teachers",
     "keepTitle": "Keep your progress",
     "keepBody": "Sign up to join courses, save chats and get an AI tutor that remembers you.",
@@ -252,7 +251,7 @@
     "s2": "How does Mo3alimi work for teachers?",
     "s3": "I want to improve my English for IGCSE",
     "catalogTitle": "The course catalog is opening soon",
-    "catalogBody": "Courses appear here as teachers publish them. Meanwhile, join a course with a code from your teacher, or sign in to learn with an AI tutor.",
+    "catalogBody": "Courses appear here as teachers publish them. Sign in to learn with an AI tutor.",
     "browse": "Browse by subject",
     "browseHint": "Sign in to learn a subject with an AI tutor.",
     "subjects": {

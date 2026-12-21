@@ -16,7 +16,7 @@ const FEATURE_ICONS = [BookOpenText, Check, MessageCircleQuestion];
 export function AuthShell({ t, lang, title, subtitle, centered, children }: { t: T; lang: string; title: string; subtitle?: string; centered?: boolean; children: ReactNode }) {
   const pathname = usePathname();
   return (
-    <div className="flex min-h-dvh gap-3 bg-surface p-3 min-[900px]:h-dvh">
+    <div className="flex min-h-dvh gap-3 overflow-hidden bg-white p-3 min-[900px]:h-dvh dark:bg-panel">
       <main className="flex w-full flex-col rounded-[28px] bg-panel px-5 py-5 sm:px-9 sm:py-6 [@media(max-height:760px)]:py-3 min-[900px]:max-w-[560px] min-[900px]:flex-none min-[900px]:overflow-y-auto">
         <header className="flex items-center justify-between gap-3">
           <Link href={`/${lang}`} className="rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">

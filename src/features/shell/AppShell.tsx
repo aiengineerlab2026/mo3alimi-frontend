@@ -180,11 +180,11 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
     </nav>
   );
 
-  const panel = 'rounded-[var(--radius-panel)] border border-line bg-panel shadow-panel';
-  const lgPanel = 'bg-panel lg:rounded-[var(--radius-panel)] lg:border lg:border-line lg:shadow-panel';
+  const panel = 'rounded-[var(--radius-panel)] border border-line bg-white dark:bg-panel';
+  const lgPanel = 'bg-white lg:rounded-[var(--radius-panel)] lg:border lg:border-line dark:bg-panel';
 
   return (
-    <div className="flex h-dvh flex-col bg-surface lg:p-3">
+    <div className="flex h-dvh flex-col overflow-hidden bg-white lg:p-3 dark:bg-panel">
       {/* Mobile top bar */}
       <header className="relative z-50 flex items-center gap-2 border-b border-line bg-panel p-2 lg:hidden">
         <Button variant="ghost" size="icon-lg" onClick={() => setDrawer(true)} aria-label={t.shell.menu} className="hover:bg-surface">
@@ -220,7 +220,7 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
       </Sheet>
 
       <div ref={row} className="flex min-h-0 flex-1 gap-2.5">
-        <aside className={cn('hidden flex-none lg:block', panel, navCollapsed ? 'w-[68px]' : 'w-[16%] min-w-[220px]')}>{navPanel(navCollapsed)}</aside>
+        <aside className={cn('hidden flex-none lg:block', panel, navCollapsed ? 'w-[68px]' : 'w-[18%] min-w-[248px]')}>{navPanel(navCollapsed)}</aside>
 
         {showChat ? (
           <>
@@ -246,7 +246,14 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
           </>
         ) : null}
 
-        <main className={cn(!showChat || tab === 'workspace' ? 'block' : 'hidden', 'min-h-0 min-w-0 flex-1 overflow-y-auto lg:block', lgPanel)}>
+        <main
+          className={cn(
+            !showChat || tab === 'workspace' ? 'flex' : 'hidden',
+            'min-h-0 min-w-0 flex-1 flex-col lg:flex',
+            guest ? 'overflow-hidden' : 'overflow-y-auto',
+            lgPanel,
+          )}
+        >
           <div className="relative z-50 hidden items-center justify-end gap-2 px-6 pt-4 lg:flex">
             <LanguageSwitcher lang={lang} pathname={path} label={t.shell.language} />
             {guest ? <SignInLink href={guest.signInHref} label={guest.t.signIn} /> : null}
