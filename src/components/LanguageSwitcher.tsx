@@ -4,7 +4,7 @@ import { cn } from 'cn';
 import { isLocale, localeLabels, locales, withLocale, type Locale } from '@/i18n/config';
 
 const trigger = {
-  chip: 'h-10 gap-2 rounded-xl border-[1.5px] border-input bg-white px-3 text-[15px] font-medium shadow-card hover:bg-surface',
+  chip: 'h-10 gap-2 rounded-xl border-[1.5px] border-input bg-panel px-3 text-[15px] font-medium shadow-card hover:bg-surface',
   icon: 'size-10 justify-center rounded-xl hover:bg-surface',
 } as const;
 
@@ -46,7 +46,7 @@ export function LanguageSwitcher({
             </>
           ) : null}
         </summary>
-        <ul className="absolute end-0 z-50 mt-2 min-w-[13.5rem] rounded-2xl border border-line bg-white p-1.5 shadow-lift overscroll-contain">
+        <ul className="absolute end-0 z-50 mt-2 min-w-[13.5rem] rounded-2xl border border-line bg-panel p-1.5 shadow-lift overscroll-contain">
           {locales.map((locale) => {
             const active = locale === current;
             return (

@@ -98,6 +98,16 @@
     "noRecent": "لا توجد محادثات بعد",
     "language": "اللغة"
   },
+  "theme": {
+    "appearance": "المظهر",
+    "mode": "الوضع",
+    "light": "فاتح",
+    "dark": "داكن",
+    "color": "اللون",
+    "blue": "أزرق",
+    "red": "أحمر",
+    "green": "أخضر"
+  },
   "nav": {
     "newChat": "محادثة جديدة",
     "createCourse": "إنشاء مقرر",

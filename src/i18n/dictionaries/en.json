@@ -98,6 +98,16 @@
     "noRecent": "No conversations yet",
     "language": "Language"
   },
+  "theme": {
+    "appearance": "Appearance",
+    "mode": "Mode",
+    "light": "Light",
+    "dark": "Dark",
+    "color": "Color",
+    "blue": "Blue",
+    "red": "Red",
+    "green": "Green"
+  },
   "nav": {
     "newChat": "New chat",
     "createCourse": "Create course",

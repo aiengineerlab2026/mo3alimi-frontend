@@ -1,10 +1,13 @@
 import { DirectionProvider } from '@base-ui/react/direction-provider';
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import { IBM_Plex_Sans_Arabic, Inter, Readex_Pro } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
+import { ThemeProvider } from '@/components/ThemeProvider';
 import { dirOf, isLocale, locales } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
+import { parseUi, THEME_COOKIE } from '@/lib/theme';
 import '../globals.css';
 
 // Text: IBM Plex Sans Arabic (ar) and Inter (en); globals.css picks the order by :lang().
@@ -30,12 +33,25 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[la
   await connection();
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
+  const [{ theme }, ui] = await Promise.all([
+    getDictionary(lang),
+    cookies().then((store) => parseUi(store.get(THEME_COOKIE)?.value)),
+  ]);
 
   return (
-    <html lang={lang} dir={dirOf(lang)} className={`${plexArabic.variable} ${inter.variable} ${readex.variable} h-full antialiased`}>
+    <html
+      lang={lang}
+      dir={dirOf(lang)}
+      data-accent={ui.accent}
+      className={`${plexArabic.variable} ${inter.variable} ${readex.variable} h-full antialiased${ui.mode === 'dark' ? ' dark' : ''}`}
+    >
       <body className="min-h-full">
         {/* shadcn/Base UI components read direction from here (keyboard nav, sheet side) in RTL Arabic. */}
-        <DirectionProvider direction={dirOf(lang)}>{children}</DirectionProvider>
+        <DirectionProvider direction={dirOf(lang)}>
+          <ThemeProvider initial={ui} labels={theme}>
+            {children}
+          </ThemeProvider>
+        </DirectionProvider>
       </body>
     </html>
   );

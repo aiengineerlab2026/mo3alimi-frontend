@@ -2,7 +2,7 @@ import { cn } from 'cn';
 
 // Growing book: a sprout from an open book, one saffron leaf (brand board "Word + icon · round 4", option 4).
 // No inline style attributes: the production CSP uses style nonces, which don't cover attributes.
-export function GrowingBook({ size = 24, className, color = '#2456D6' }: { size?: number; className?: string; color?: string }) {
+export function GrowingBook({ size = 24, className, color = 'currentColor' }: { size?: number; className?: string; color?: string }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className={cn('block flex-none', className)}>
       <path d="M3 42C14 35.5 26 36.5 32 43.5V61C26 55.5 14 54.5 3 57.5Z" fill={color} />
@@ -20,7 +20,7 @@ const ICON_PX = { sm: 19, md: 23, lg: 30, xl: 46 } as const;
 /** Lockup: icon + Arabic wordmark معلمي (always RTL, Readex Pro bold), or the icon alone. */
 export function Logo({ size = 'md', iconOnly = false }: { size?: keyof typeof WORD_SIZE; iconOnly?: boolean }) {
   return (
-    <span role="img" aria-label="معلمي Mo3alimi" dir="rtl" className="inline-flex flex-none items-center gap-1.5">
+    <span role="img" aria-label="معلمي Mo3alimi" dir="rtl" className="inline-flex flex-none items-center gap-1.5 text-brand">
       <GrowingBook size={ICON_PX[size]} />
       {iconOnly ? null : (
         <span lang="ar" className={cn('font-logo leading-[1.15] font-bold whitespace-nowrap text-brand', WORD_SIZE[size])}>

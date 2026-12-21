@@ -1,9 +1,8 @@
 import 'server-only';
 import Link from 'next/link';
 import { cn } from 'cn';
-import { ArrowRight, Atom, Code, LogIn, FlaskConical, KeyRound, Languages, Leaf, Presentation, Sigma } from 'lucide-react';
+import { ArrowRight, Atom, Code, FlaskConical, KeyRound, Languages, Leaf, Presentation, Sigma } from 'lucide-react';
 import { GrowingBook } from '@/components/brand/Logo';
-import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { buttonVariants } from '@/components/ui/button';
 import { AppShell } from '@/features/shell/AppShell';
 import type { Locale } from '@/i18n/config';
@@ -44,18 +43,12 @@ export async function PublicHome({ lang }: { lang: Locale }) {
       homeHref={home}
     >
       <div className="flex min-h-full flex-col gap-4 p-5 lg:px-7 lg:py-5">
-        <header className="flex flex-wrap items-center gap-3">
+        <header>
           <h1 className="text-[26px] font-semibold tracking-tight">{p.explore}</h1>
-          <span className="flex-1" />
-          <LanguageSwitcher lang={lang} pathname={home} label={d.shell.language} className="hidden lg:block" />
-          <Link href={signIn} className={cn(buttonVariants({ variant: 'outline' }), 'h-10 rounded-xl border-[1.5px] border-input px-4 text-[15px] shadow-card')}>
-            <LogIn className="rtl:-scale-x-100" aria-hidden="true" />
-            {p.signIn}
-          </Link>
         </header>
 
         {/* No catalog yet: say so instead of showing invented courses. */}
-        <section className="relative flex flex-none flex-col justify-center gap-2 overflow-hidden rounded-[22px] bg-[#10296E] px-7 py-5 text-white shadow-hero [@media(max-height:760px)]:py-4">
+        <section className="relative flex flex-none flex-col justify-center gap-2 overflow-hidden rounded-[22px] bg-hero px-7 py-5 text-white shadow-hero [@media(max-height:760px)]:py-4">
           <div aria-hidden="true" className="absolute -end-10 -top-15 size-[300px] rounded-full bg-brand opacity-55" />
           <div aria-hidden="true" className="absolute end-[30px] top-2.5 hidden opacity-90 sm:block">
             <GrowingBook size={104} color="#FFFFFF" />
@@ -89,7 +82,7 @@ export async function PublicHome({ lang }: { lang: Locale }) {
         </section>
 
         <section className="flex flex-none flex-wrap items-center gap-4 rounded-[22px] bg-amber-soft px-5 py-4 shadow-card [@media(max-height:760px)]:py-3">
-          <span className="flex size-12 flex-none items-center justify-center rounded-2xl bg-white text-[#7A4E06] shadow-card [@media(max-height:760px)]:hidden">
+          <span className="flex size-12 flex-none items-center justify-center rounded-2xl bg-panel text-[#7A4E06] shadow-card [@media(max-height:760px)]:hidden">
             <Presentation className="size-6" aria-hidden="true" />
           </span>
           <div className="flex min-w-[200px] flex-1 flex-col gap-1">

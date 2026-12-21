@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { GrowingBook, Logo } from '@/components/brand/Logo';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -144,51 +145,55 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
           ))}
         </>
       )}
-      {guest && collapsed ? (
-        <Link href={guest.signInHref} title={guest.t.signIn} className={cn(buttonVariants({ variant: 'ghost', size: 'icon-lg' }), 'mt-auto self-center text-ink-muted')}>
-          <Icon name="logout" size={18} className="-scale-x-100 rtl:scale-x-100" />
-          <span className="sr-only">{guest.t.signIn}</span>
-        </Link>
-      ) : guest ? (
-        <Card size="sm" className="mt-auto rounded-2xl shadow-card ring-line">
-          <CardContent className="flex flex-col gap-2.5">
-            <strong className="text-sm font-semibold">{guest.t.keepTitle}</strong>
-            <span className="text-[13px] leading-normal text-ink-muted">{guest.t.keepBody}</span>
-            <Link href={guest.signUpHref} className={cn(buttonVariants(), 'h-[38px] rounded-[10px] bg-ink shadow-card hover:bg-ink/85')}>
-              <UserPlus aria-hidden="true" />
-              {guest.t.createAccount}
-            </Link>
-            <Link href={guest.signInHref} className={cn(buttonVariants({ variant: 'link' }), 'text-brand')}>
-              <LogIn className="rtl:-scale-x-100" aria-hidden="true" />
-              {guest.t.signIn}
-            </Link>
-          </CardContent>
-        </Card>
-      ) : (
-        <form action={logoutAction} className="mt-auto pt-3">
-          <input type="hidden" name="lang" value={lang} />
-          <Button type="submit" variant="ghost" className={cn('h-10 w-full gap-3 rounded-xl px-2.5 text-ink-muted hover:bg-surface', collapsed ? 'justify-center' : 'justify-start')}>
-            <Icon name="logout" size={18} className="rtl:-scale-x-100" />
-            {collapsed ? <span className="sr-only">{t.signOut}</span> : t.signOut}
-          </Button>
-        </form>
-      )}
+      <div className="mt-auto flex flex-col gap-3 pt-3">
+        <ThemeSwitcher compact={collapsed} />
+        {guest && collapsed ? (
+          <Link href={guest.signInHref} title={guest.t.signIn} className={cn(buttonVariants({ variant: 'ghost', size: 'icon-lg' }), 'self-center text-ink-muted')}>
+            <Icon name="logout" size={18} className="-scale-x-100 rtl:scale-x-100" />
+            <span className="sr-only">{guest.t.signIn}</span>
+          </Link>
+        ) : guest ? (
+          <Card size="sm" className="rounded-2xl shadow-card ring-line">
+            <CardContent className="flex flex-col gap-2.5">
+              <strong className="text-sm font-semibold">{guest.t.keepTitle}</strong>
+              <span className="text-[13px] leading-normal text-ink-muted">{guest.t.keepBody}</span>
+              <Link href={guest.signUpHref} className={cn(buttonVariants(), 'h-[38px] rounded-[10px] bg-ink shadow-card hover:bg-ink/85')}>
+                <UserPlus aria-hidden="true" />
+                {guest.t.createAccount}
+              </Link>
+              <Link href={guest.signInHref} className={cn(buttonVariants({ variant: 'link' }), 'text-brand')}>
+                <LogIn className="rtl:-scale-x-100" aria-hidden="true" />
+                {guest.t.signIn}
+              </Link>
+            </CardContent>
+          </Card>
+        ) : (
+          <form action={logoutAction}>
+            <input type="hidden" name="lang" value={lang} />
+            <Button type="submit" variant="ghost" className={cn('h-10 w-full gap-3 rounded-xl px-2.5 text-ink-muted hover:bg-surface', collapsed ? 'justify-center' : 'justify-start')}>
+              <Icon name="logout" size={18} className="rtl:-scale-x-100" />
+              {collapsed ? <span className="sr-only">{t.signOut}</span> : t.signOut}
+            </Button>
+          </form>
+        )}
+      </div>
     </nav>
   );
 
-  const panel = 'rounded-[var(--radius-panel)] border border-[#E8EBF0] bg-white shadow-panel';
-  const lgPanel = 'bg-white lg:rounded-[var(--radius-panel)] lg:border lg:border-[#E8EBF0] lg:shadow-panel';
+  const panel = 'rounded-[var(--radius-panel)] border border-line bg-panel shadow-panel';
+  const lgPanel = 'bg-panel lg:rounded-[var(--radius-panel)] lg:border lg:border-line lg:shadow-panel';
 
   return (
     <div className="flex h-dvh flex-col bg-surface lg:p-3">
       {/* Mobile top bar */}
-      <header className="flex items-center gap-2 border-b border-line bg-white p-2 lg:hidden">
+      <header className="relative z-50 flex items-center gap-2 border-b border-line bg-panel p-2 lg:hidden">
         <Button variant="ghost" size="icon-lg" onClick={() => setDrawer(true)} aria-label={t.shell.menu} className="hover:bg-surface">
           <Icon name="menu" />
         </Button>
         <Logo size="sm" />
         <div className="ms-auto flex min-w-0 items-center gap-1">
           <LanguageSwitcher lang={lang} pathname={path} label={t.shell.language} variant="icon" />
+          {guest ? <SignInLink href={guest.signInHref} label={guest.t.signIn} compact /> : null}
           {showChat ? (
             <Tabs value={tab} onValueChange={(v) => setTab(v as 'chat' | 'workspace')}>
               <TabsList>
@@ -242,15 +247,30 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
         ) : null}
 
         <main className={cn(!showChat || tab === 'workspace' ? 'block' : 'hidden', 'min-h-0 min-w-0 flex-1 overflow-y-auto lg:block', lgPanel)}>
-          {guest ? null : (
-            <div className="hidden justify-end px-6 pt-4 lg:flex">
-              <LanguageSwitcher lang={lang} pathname={path} label={t.shell.language} />
-            </div>
-          )}
+          <div className="relative z-50 hidden items-center justify-end gap-2 px-6 pt-4 lg:flex">
+            <LanguageSwitcher lang={lang} pathname={path} label={t.shell.language} />
+            {guest ? <SignInLink href={guest.signInHref} label={guest.t.signIn} /> : null}
+          </div>
           {children}
         </main>
       </div>
     </div>
+  );
+}
+
+function SignInLink({ href, label, compact }: { href: string; label: string; compact?: boolean }) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        buttonVariants({ variant: 'outline' }),
+        'h-10 rounded-xl border-[1.5px] border-input shadow-card',
+        compact ? 'px-3 text-sm' : 'px-4 text-[15px]',
+      )}
+    >
+      <LogIn className="rtl:-scale-x-100" aria-hidden="true" />
+      {label}
+    </Link>
   );
 }
 

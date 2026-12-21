@@ -62,3 +62,13 @@ test('side menu collapses to icons and expands again', async ({ page }) => {
   await page.getByRole('button', { name: 'Expand menu' }).click();
   expect((await nav.boundingBox())?.width ?? 0).toBeCloseTo(wide, 0);
 });
+
+test('side menu appearance sets dark mode and accent color', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/en');
+  const appearance = page.getByRole('navigation', { name: 'Home' }).getByRole('group', { name: 'Appearance' });
+  await appearance.getByRole('button', { name: 'Dark' }).click();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await appearance.getByRole('radio', { name: 'Red' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-accent', 'red');
+});

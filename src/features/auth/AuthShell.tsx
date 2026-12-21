@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { GrowingBook, Logo } from '@/components/brand/Logo';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import type { Dictionary } from '@/i18n/get-dictionary';
 
 type T = Dictionary['auth'];
@@ -16,12 +17,14 @@ export function AuthShell({ t, lang, title, subtitle, centered, children }: { t:
   const pathname = usePathname();
   return (
     <div className="flex min-h-dvh gap-3 bg-surface p-3 min-[900px]:h-dvh">
-      <main className="flex w-full flex-col rounded-[28px] bg-white px-5 py-5 sm:px-9 sm:py-6 [@media(max-height:760px)]:py-3 min-[900px]:max-w-[560px] min-[900px]:flex-none min-[900px]:overflow-y-auto">
+      <main className="flex w-full flex-col rounded-[28px] bg-panel px-5 py-5 sm:px-9 sm:py-6 [@media(max-height:760px)]:py-3 min-[900px]:max-w-[560px] min-[900px]:flex-none min-[900px]:overflow-y-auto">
         <header className="flex items-center justify-between gap-3">
           <Link href={`/${lang}`} className="rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
             <Logo size="lg" />
           </Link>
-          <LanguageSwitcher lang={lang} pathname={pathname} label={t.language} />
+          <div className="relative z-50">
+            <LanguageSwitcher lang={lang} pathname={pathname} label={t.language} />
+          </div>
         </header>
         <div className="flex flex-1 items-center justify-center py-4 [@media(max-height:760px)]:py-2">
           <div className="flex w-full max-w-[440px] flex-col gap-4 [@media(max-height:760px)]:gap-2.5">
@@ -32,9 +35,10 @@ export function AuthShell({ t, lang, title, subtitle, centered, children }: { t:
             {children}
           </div>
         </div>
+        <ThemeSwitcher className="mt-auto max-w-[440px] self-center" />
       </main>
-      <aside className="relative hidden flex-1 flex-col justify-end overflow-hidden rounded-[28px] bg-[#10296E] px-14 py-10 text-white min-[900px]:flex">
-        <div aria-hidden="true" className="absolute -top-40 -end-[140px] size-[620px] rounded-full bg-[#1E46B4] opacity-55" />
+      <aside className="relative hidden flex-1 flex-col justify-end overflow-hidden rounded-[28px] bg-hero px-14 py-10 text-white min-[900px]:flex">
+        <div aria-hidden="true" className="absolute -top-40 -end-[140px] size-[620px] rounded-full bg-brand opacity-55" />
         <div aria-hidden="true" className="absolute top-10 end-20 size-[300px] rounded-full bg-brand opacity-50" />
         <div aria-hidden="true" className="absolute -top-2.5 end-10 opacity-20">
           <GrowingBook size={460} color="#FFFFFF" />

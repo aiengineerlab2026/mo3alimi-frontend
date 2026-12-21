@@ -2,22 +2,24 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Class-based dark variant: never enabled, so shadcn's dark: styles stay off even in OS dark mode. */
+/* Class-based dark: `html.dark`. Accent: `html[data-accent=blue|red|green]`. */
 @custom-variant dark (&:is(.dark *));
 
-/* Mo3alimi design tokens (from the Claude Design canvas: teacher/student app, 3 columns). */
+/* Mo3alimi design tokens. Brand/surface values live on :root so light/dark and accents can swap them. */
 @theme inline {
-  --color-brand: #2456d6;
-  --color-brand-strong: #1a45aa;
-  --color-brand-soft: #e7eefc;
-  --color-brand-line: #9db8f5;
-  --color-ink: #141a26;
-  --color-ink-muted: #4a5468; /* body text; `muted` is shadcn's light surface */
-  --color-subtle: #5e6779;
-  --color-line: #e2e6ec;
-  --color-line-soft: #edf0f5;
-  --color-surface: #f3f5f9;
-  --color-field: #f5f7fa;
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-line: var(--brand-line);
+  --color-hero: var(--hero);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-surface: var(--surface);
+  --color-field: var(--field);
   --color-amber: #e9a23b;
   --color-amber-soft: #fcf1de;
   --color-alert: #c46a1a;
@@ -33,8 +35,8 @@
   --shadow-panel: 0 1px 2px rgba(20, 26, 38, 0.05), 0 14px 36px -14px rgba(20, 26, 38, 0.2);
   --shadow-card: 0 1px 2px rgba(20, 26, 38, 0.05), 0 12px 26px -16px rgba(20, 26, 38, 0.32);
   --shadow-lift: 0 2px 4px rgba(20, 26, 38, 0.06), 0 18px 34px -16px rgba(20, 26, 38, 0.38);
-  --shadow-hero: 0 22px 44px -20px rgba(16, 41, 110, 0.7);
-  --shadow-brand: 0 10px 22px -10px rgba(36, 86, 214, 0.65);
+  --shadow-hero: 0 22px 44px -20px var(--hero-glow);
+  --shadow-brand: 0 10px 22px -10px var(--brand-glow);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -142,39 +144,100 @@ textarea {
 }
 
 :root {
-  /* shadcn/ui tokens mapped to the Mo3alimi brand. */
-  --background: #ffffff;
-  --foreground: #141a26;
-  --card: #ffffff;
-  --card-foreground: #141a26;
-  --popover: #ffffff;
-  --popover-foreground: #141a26;
-  --primary: #2456d6;
+  color-scheme: light;
+  --ink: #141a26;
+  --ink-muted: #4a5468;
+  --subtle: #5e6779;
+  --line: #e2e6ec;
+  --line-soft: #edf0f5;
+  --surface: #f3f5f9;
+  --field: #f5f7fa;
+  --panel: #ffffff;
+  --brand: #2456d6;
+  --brand-strong: #1a45aa;
+  --brand-soft: #e7eefc;
+  --brand-line: #9db8f5;
+  --brand-glow: rgb(36 86 214 / 65%);
+  --hero: #10296e;
+  --hero-glow: rgb(16 41 110 / 70%);
+  /* shadcn/ui tokens follow the same surfaces and brand. */
+  --background: var(--surface);
+  --foreground: var(--ink);
+  --card: var(--panel);
+  --card-foreground: var(--ink);
+  --popover: var(--panel);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
   --primary-foreground: #ffffff;
-  --secondary: #edf0f5;
-  --secondary-foreground: #141a26;
-  --muted: #f5f7fa;
-  --muted-foreground: #5e6779;
-  --accent: #e7eefc;
-  --accent-foreground: #1a45aa;
+  --secondary: var(--line-soft);
+  --secondary-foreground: var(--ink);
+  --muted: var(--field);
+  --muted-foreground: var(--subtle);
+  --accent: var(--brand-soft);
+  --accent-foreground: var(--brand-strong);
   --destructive: #b42318;
-  --border: #e2e6ec;
+  --border: var(--line);
   --input: #cdd3dd;
-  --ring: #2456d6;
-  --chart-1: #2456d6;
+  --ring: var(--brand);
+  --chart-1: var(--brand);
   --chart-2: #e9a23b;
   --chart-3: #1d7a4f;
   --chart-4: #5b3fb0;
   --chart-5: #c46a1a;
   --radius: 0.75rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #141a26;
-  --sidebar-primary: #2456d6;
+  --sidebar: var(--panel);
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e7eefc;
-  --sidebar-accent-foreground: #1a45aa;
-  --sidebar-border: #e2e6ec;
-  --sidebar-ring: #2456d6;
+  --sidebar-accent: var(--brand-soft);
+  --sidebar-accent-foreground: var(--brand-strong);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--brand);
+}
+
+html[data-accent='red'] {
+  --brand: #c62828;
+  --brand-strong: #9b1c1c;
+  --brand-soft: #fdecea;
+  --brand-line: #f0a8a0;
+  --brand-glow: rgb(198 40 40 / 65%);
+  --hero: #6b1212;
+  --hero-glow: rgb(107 18 18 / 70%);
+}
+
+html[data-accent='green'] {
+  --brand: #1d7a4f;
+  --brand-strong: #145c3a;
+  --brand-soft: #e3f4ec;
+  --brand-line: #8dcea8;
+  --brand-glow: rgb(29 122 79 / 65%);
+  --hero: #0d4a32;
+  --hero-glow: rgb(13 74 50 / 70%);
+}
+
+html.dark {
+  color-scheme: dark;
+  --ink: #e8ecf4;
+  --ink-muted: #b4bccb;
+  --subtle: #93a0b5;
+  --line: #2a3344;
+  --line-soft: #1c2430;
+  --surface: #0f141c;
+  --field: #161c27;
+  --panel: #161c27;
+  --input: #3a4456;
+  --brand-soft: #1a2744;
+  --brand-line: #3d5aa8;
+}
+
+html.dark[data-accent='red'] {
+  --brand-soft: #3a1818;
+  --brand-line: #8b3a3a;
+}
+
+html.dark[data-accent='green'] {
+  --brand-soft: #143024;
+  --brand-line: #2d6b4a;
 }
 
 @layer base {

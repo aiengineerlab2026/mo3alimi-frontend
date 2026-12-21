@@ -190,7 +190,7 @@ export function ChatPanel({ t, role, suggestions = [], guest }: { t: Dictionary[
                     key={s}
                     type="button"
                     onClick={() => setInput(s)}
-                    className="flex flex-col items-start gap-2 rounded-[18px] border border-line bg-white p-4 text-start shadow-card transition-[box-shadow,border-color,translate] duration-200 hover:border-brand-line hover:shadow-lift motion-safe:hover:-translate-y-0.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                    className="flex flex-col items-start gap-2 rounded-[18px] border border-line bg-panel p-4 text-start shadow-card transition-[box-shadow,border-color,translate] duration-200 hover:border-brand-line hover:shadow-lift motion-safe:hover:-translate-y-0.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                   >
                     {guest.tags?.[i] ? <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${TAG_TONES[i % TAG_TONES.length]}`}>{guest.tags[i]}</span> : null}
                     <span className="text-[15px] leading-[1.45]">{s}</span>
@@ -259,7 +259,7 @@ export function ChatPanel({ t, role, suggestions = [], guest }: { t: Dictionary[
           <a
             href={guest.signUpHref}
             title={guest.t.notSaved}
-            className="ms-auto flex h-8 flex-none items-center gap-1.5 rounded-full bg-white px-3 font-medium text-brand shadow-card hover:bg-brand-soft focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="ms-auto flex h-8 flex-none items-center gap-1.5 rounded-full bg-panel px-3 font-medium text-brand shadow-card hover:bg-brand-soft focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             <UserPlus className="size-3.5" aria-hidden="true" />
             {outOfQuestions ? guest.t.createAccount : guest.t.saveChat}
@@ -279,7 +279,7 @@ export function ChatPanel({ t, role, suggestions = [], guest }: { t: Dictionary[
             composer.current?.focus();
           }
         }}
-        className="m-3 mt-1 cursor-text rounded-[18px] border-[1.5px] border-input bg-white p-2 shadow-[0_12px_30px_-20px_rgba(36,86,214,.5)] transition-shadow focus-within:border-brand focus-within:ring-3 focus-within:ring-ring/30"
+        className="m-3 mt-1 cursor-text rounded-[18px] border-[1.5px] border-input bg-panel p-2 shadow-brand transition-shadow focus-within:border-brand focus-within:ring-3 focus-within:ring-ring/30"
       >
         <label className="sr-only" htmlFor="m3-composer">
           {placeholder}
