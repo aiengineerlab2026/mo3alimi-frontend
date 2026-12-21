@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { cn } from 'cn';
 import { ArrowRight, Atom, Code, LogIn, FlaskConical, KeyRound, Languages, Leaf, Presentation, Sigma } from 'lucide-react';
 import { GrowingBook } from '@/components/brand/Logo';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { buttonVariants } from '@/components/ui/button';
 import { ChatPanel } from '@/features/chat/ChatPanel';
 import { AppShell } from '@/features/shell/AppShell';
@@ -40,7 +41,7 @@ export async function PublicHome({ lang }: { lang: Locale }) {
     <AppShell
       lang={lang}
       t={{ shell: d.shell, nav: d.nav, signOut: d.auth.signOut }}
-      guest={{ signUpHref: signUp, signInHref: signIn, langHref: lang === 'ar' ? '/en' : '/ar', t: p }}
+      guest={{ signUpHref: signUp, signInHref: signIn, t: p }}
       nav={{
         items: [
           { href: `${home}?c=new`, label: p.newChat, icon: 'chat' },
@@ -68,6 +69,7 @@ export async function PublicHome({ lang }: { lang: Locale }) {
         <header className="flex flex-wrap items-center gap-3">
           <h2 className="text-[26px] font-semibold tracking-tight">{p.explore}</h2>
           <span className="flex-1" />
+          <LanguageSwitcher lang={lang} pathname={home} label={d.shell.language} className="hidden lg:block" />
           <Link href={signIn} className={cn(buttonVariants({ variant: 'outline' }), 'h-10 rounded-xl border-[1.5px] border-input px-4 text-[15px] shadow-card')}>
             <LogIn className="rtl:-scale-x-100" aria-hidden="true" />
             {p.signIn}

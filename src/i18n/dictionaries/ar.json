@@ -68,6 +68,7 @@
     "browseGuest": "تصفّح الدورات بدون حساب",
     "switchLang": "العربية · English",
     "switchLangLabel": "English version",
+    "language": "اللغة",
     "bannerTitle": "مساعدك الذكي في التدريس، مصمَّم للفصول العربية",
     "bannerSub": "للمعلمين والمرشدين والمدارس في مصر والشرق الأوسط، ولطلابهم.",
     "features": [
@@ -96,7 +97,8 @@
     "workspaceTab": "مساحة العمل",
     "recent": "المحادثات الأخيرة",
     "settings": "الإعدادات والحساب",
-    "noRecent": "لا توجد محادثات بعد"
+    "noRecent": "لا توجد محادثات بعد",
+    "language": "اللغة"
   },
   "nav": {
     "newChat": "محادثة جديدة",

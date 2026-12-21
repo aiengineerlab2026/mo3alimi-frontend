@@ -68,6 +68,7 @@
     "browseGuest": "Browse courses without an account",
     "switchLang": "English · عربي",
     "switchLangLabel": "النسخة العربية",
+    "language": "Language",
     "bannerTitle": "Your AI teaching assistant, built for Arabic classrooms",
     "bannerSub": "For teachers, mentors and schools in Egypt and the Middle East, and their students.",
     "features": [
@@ -96,7 +97,8 @@
     "workspaceTab": "Workspace",
     "recent": "Recent chats",
     "settings": "Settings & account",
-    "noRecent": "No conversations yet"
+    "noRecent": "No conversations yet",
+    "language": "Language"
   },
   "nav": {
     "newChat": "New chat",

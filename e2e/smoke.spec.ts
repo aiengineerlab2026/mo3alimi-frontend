@@ -21,6 +21,17 @@ test('English is LTR', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('What do you want to learn?');
 });
 
+test('language switcher keeps the page and flips locale', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/en/login');
+  const switcher = page.getByRole('navigation', { name: 'Language' });
+  await switcher.locator('summary').click();
+  await switcher.getByRole('link', { name: 'العربية' }).click();
+  await expect(page).toHaveURL(/\/ar\/login$/);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+});
+
 for (const [path, width] of [['/ar', 1440], ['/en/register', 1440], ['/en/login', 1440], ['/en', 390]] as const) {
   test(`no CSP violations on ${path} at ${width}px (shadcn/Base UI must not emit inline styles)`, async ({ page }) => {
     const violations: string[] = [];

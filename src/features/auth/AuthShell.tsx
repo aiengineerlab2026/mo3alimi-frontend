@@ -1,10 +1,11 @@
 'use client';
 
-import { BookOpenText, Check, Globe, MessageCircleQuestion } from 'lucide-react';
+import { BookOpenText, Check, MessageCircleQuestion } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { GrowingBook, Logo } from '@/components/brand/Logo';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import type { Dictionary } from '@/i18n/get-dictionary';
 
 type T = Dictionary['auth'];
@@ -13,8 +14,6 @@ const FEATURE_ICONS = [BookOpenText, Check, MessageCircleQuestion];
 /** Split auth layout from the "Arabic first (RTL)" design: form panel at the start, brand banner at the end (hidden < 900px). */
 export function AuthShell({ t, lang, title, subtitle, centered, children }: { t: T; lang: string; title: string; subtitle?: string; centered?: boolean; children: ReactNode }) {
   const pathname = usePathname();
-  const other = lang === 'ar' ? 'en' : 'ar';
-  const switchHref = pathname.replace(/^\/(ar|en)(?=\/|$)/, `/${other}`);
   return (
     <div className="flex min-h-dvh gap-3 bg-surface p-3 min-[900px]:h-dvh">
       <main className="flex w-full flex-col rounded-[28px] bg-white px-5 py-5 sm:px-9 sm:py-6 [@media(max-height:760px)]:py-3 min-[900px]:max-w-[560px] min-[900px]:flex-none min-[900px]:overflow-y-auto">
@@ -22,15 +21,7 @@ export function AuthShell({ t, lang, title, subtitle, centered, children }: { t:
           <Link href={`/${lang}`} className="rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
             <Logo size="lg" />
           </Link>
-          <Link
-            href={switchHref}
-            hrefLang={other}
-            aria-label={t.switchLangLabel}
-            className="flex h-10 items-center gap-2 rounded-[10px] px-3 text-[15px] hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-          >
-            <Globe className="size-5" aria-hidden="true" />
-            {t.switchLang}
-          </Link>
+          <LanguageSwitcher lang={lang} pathname={pathname} label={t.language} />
         </header>
         <div className="flex flex-1 items-center justify-center py-4 [@media(max-height:760px)]:py-2">
           <div className="flex w-full max-w-[440px] flex-col gap-4 [@media(max-height:760px)]:gap-2.5">

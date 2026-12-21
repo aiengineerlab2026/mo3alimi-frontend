@@ -1,11 +1,12 @@
 'use client';
 
-import { Globe, LogIn, UserPlus } from 'lucide-react';
+import { LogIn, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { GrowingBook, Logo } from '@/components/brand/Logo';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -22,8 +23,8 @@ interface Props {
   t: { shell: Dictionary['shell']; nav: Dictionary['nav']; signOut: string };
   user?: { displayName: string; role: string };
   roleLabel?: string;
-  /** Signed-out visitors: sign-up call to action and language switch instead of the account block. */
-  guest?: { signUpHref: string; signInHref: string; langHref: string; t: { signUpFree: string; signIn: string; createAccount: string; language: string; keepTitle: string; keepBody: string } };
+  /** Signed-out visitors: sign-up call to action instead of the account block. */
+  guest?: { signUpHref: string; signInHref: string; t: { signUpFree: string; signIn: string; createAccount: string; keepTitle: string; keepBody: string } };
   nav: { primary?: NavItem; items: NavItem[] };
   recent: { id: string; title: string }[];
   homeHref: string;
@@ -88,12 +89,6 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
             <Logo size="md" />
           </Link>
         )}
-        {guest && !collapsed ? (
-          <Link href={guest.langHref} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'ms-auto me-1 h-8 px-2.5 text-sm')}>
-            <Globe aria-hidden="true" />
-            {guest.t.language}
-          </Link>
-        ) : null}
         {collapsed ? null : (
           <Button variant="ghost" size="icon" onClick={() => setNavCollapsed(true)} aria-label={t.shell.collapseNav} aria-expanded className={cn(ghostIcon, 'hidden lg:inline-flex')}>
             <Icon name="collapse" size={18} className="rtl:-scale-x-100" />
@@ -192,12 +187,15 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
           <Icon name="menu" />
         </Button>
         <Logo size="sm" />
-        <Tabs value={tab} onValueChange={(v) => setTab(v as 'chat' | 'workspace')} className="ms-auto">
-          <TabsList>
-            <TabsTrigger value="chat">{t.shell.chatTab}</TabsTrigger>
-            <TabsTrigger value="workspace">{t.shell.workspaceTab}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="ms-auto flex min-w-0 items-center gap-1">
+          <LanguageSwitcher lang={lang} pathname={path} label={t.shell.language} variant="icon" />
+          <Tabs value={tab} onValueChange={(v) => setTab(v as 'chat' | 'workspace')}>
+            <TabsList>
+              <TabsTrigger value="chat">{t.shell.chatTab}</TabsTrigger>
+              <TabsTrigger value="workspace">{t.shell.workspaceTab}</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
       </header>
 
       <Sheet open={drawer} onOpenChange={setDrawer}>
@@ -251,6 +249,11 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
               {t.shell.expandChat}
             </Button>
           ) : null}
+          {guest ? null : (
+            <div className="hidden justify-end px-6 pt-4 lg:flex">
+              <LanguageSwitcher lang={lang} pathname={path} label={t.shell.language} />
+            </div>
+          )}
           {children}
         </main>
       </div>
