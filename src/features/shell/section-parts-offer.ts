@@ -49,8 +49,12 @@ export interface SectionPartsOffer {
     fileTooBig: string; // "{name}"
     removeFile: string; // "{name}"
     arVoiceHint: string;
+    voiceUnavailable: string;
+    useDeviceVoice: string;
   };
   lang: 'ar' | 'en';
+  /** Server narration endpoint (neural voice, cached per course). */
+  speechUrl?: string;
   parts: SectionPartView[];
   settings: { title: string; audience: string; description: string };
   suggestedAssessments: string[];

@@ -677,6 +677,8 @@
     "attachFiles": "Attach files",
     "fileTooBig": "{name} is over 1 MB and was not added.",
     "removeFile": "Remove {name}",
-    "arVoiceHint": "Your device only has a basic Arabic voice, so some words may sound wrong. For clear reading, add a better one: on a Mac, System Settings → Accessibility → Spoken Content → System voice → Manage voices → Arabic → Majed."
+    "arVoiceHint": "Your device only has a basic Arabic voice, so some words may sound wrong. For clear reading, add a better one: on a Mac, System Settings → Accessibility → Spoken Content → System voice → Manage voices → Arabic → Majed.",
+    "voiceUnavailable": "The high-quality Arabic voice isn't available right now.",
+    "useDeviceVoice": "Use device voice"
   }
 }

@@ -60,11 +60,14 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
       fileTooBig: t.fileTooBig,
       removeFile: t.removeFile,
       arVoiceHint: t.arVoiceHint,
+      voiceUnavailable: t.voiceUnavailable,
+      useDeviceVoice: t.useDeviceVoice,
     };
     setSectionPartsOffer({
       busy: busy || section.status === 'generating',
       labels,
       lang: courseLang,
+      speechUrl: `/api/v1/sections/${section.id}/speech`,
       parts: previewParts.map((p) => ({
         key: p.id,
         typeLabel: t.partType[p.type],

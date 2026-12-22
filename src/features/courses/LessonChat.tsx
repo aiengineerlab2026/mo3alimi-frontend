@@ -135,6 +135,14 @@ function Lesson({ t, lang, sectionTitle, parts, startAt, playRef, onClose }: { t
         chars = Math.min(text.length, Math.max(chars, n));
         setReading({ id, chars });
       };
+      const revealLater = () => {
+        ticker = setInterval(() => {
+          if (token.current !== my) return finish('cancelled');
+          if (pausedRef.current) return;
+          reveal(chars + Math.max(1, Math.round((CHARS_PER_SECOND * settings.current.rate) / 12)));
+          if (chars >= text.length) finish('ended');
+        }, 83);
+      };
       const { muted: m, voice: v, rate: r } = settings.current;
       const n = get();
       if (!m && n?.supported) {
@@ -149,16 +157,12 @@ function Lesson({ t, lang, sectionTitle, parts, startAt, playRef, onClose }: { t
             if (res === 'ended') {
               reveal(text.length);
               finish('ended');
-            } else finish('cancelled');
+            } else if (res === 'failed' && token.current === my) revealLater(); // no voice: still show the words
+            else finish('cancelled');
           });
         return;
       }
-      ticker = setInterval(() => {
-        if (token.current !== my) return finish('cancelled');
-        if (pausedRef.current) return;
-        reveal(chars + Math.max(1, Math.round((CHARS_PER_SECOND * settings.current.rate) / 12)));
-        if (chars >= text.length) finish('ended');
-      }, 83);
+      revealLater();
     });
   }
 

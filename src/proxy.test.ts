@@ -32,6 +32,7 @@ describe('buildCsp', () => {
     expect(csp).not.toContain('unsafe-eval');
     expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
     expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("media-src 'self' blob:"); // narration clips only; no remote media origins
   });
 });
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, ListChecks, Paperclip, Pause, Pencil, Play, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, Volume2, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, ListChecks, Paperclip, Pause, Pencil, Play, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, Volume2, VolumeX, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
@@ -452,8 +452,8 @@ export function ChatPanel({
 }
 
 function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNullable<ReturnType<typeof useSectionPartsOffer>>; saveLabel: string; cancelLabel: string }) {
-  const { get, supported } = useNarrator();
-  const basicArabicVoice = useBasicArabicVoice() && offer.lang === 'ar';
+  const { get, supported, serverFailed, deviceVoice, chooseDeviceVoice } = useNarrator(offer.speechUrl);
+  const basicArabicVoice = useBasicArabicVoice() && offer.lang === 'ar' && deviceVoice;
   const [editing, setEditing] = useState<number | null>(null);
   // Parts start collapsed; this holds the ones the teacher opened.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -560,6 +560,16 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
             <Sparkles className="size-4" aria-hidden="true" />
           </span>
           <p className="mt-0.5 text-[15px] leading-relaxed text-ink-muted">{offer.labels.draftIntro.replace('{n}', String(offer.parts.length))}</p>
+        </div>
+      ) : null}
+      {serverFailed && offer.lang === 'ar' ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-amber/40 bg-amber-soft px-3 py-2 text-[13px] leading-relaxed text-[#7A4E06]">
+          <VolumeX className="size-4 flex-none" aria-hidden="true" />
+          <span className="flex-1">{offer.labels.voiceUnavailable}</span>
+          <Button type="button" size="sm" variant="outline" onClick={chooseDeviceVoice} className="rounded-lg">
+            <Volume2 aria-hidden="true" />
+            {offer.labels.useDeviceVoice}
+          </Button>
         </div>
       ) : null}
       {basicArabicVoice ? (

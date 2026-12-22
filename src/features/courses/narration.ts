@@ -1,17 +1,23 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { speechText } from './lesson-text';
 
 /** Provider-independent narration. The browser engine is the first implementation; a server TTS can implement the same interface. */
 export interface Narrator {
   readonly supported: boolean;
-  /** Resolves when speech ends ('ended') or is interrupted ('cancelled'). Only one utterance plays at a time. */
-  /** `onWord` receives the character offset of each spoken word when the engine reports it (not all voices do). */
-  speak(text: string, opts: { lang: 'ar' | 'en'; voiceURI?: string; rate: number; onWord?: (charIndex: number) => void }): Promise<'ended' | 'cancelled'>;
+  /**
+   * Resolves when speech ends ('ended'), is interrupted ('cancelled') or can't be produced ('failed': no voice for
+   * the language, or the server voice is unavailable). Only one utterance plays at a time.
+   * `onWord` receives the character offset (in `text`) of the word being spoken.
+   */
+  speak(text: string, opts: { lang: 'ar' | 'en'; voiceURI?: string; rate: number; onWord?: (charIndex: number) => void }): Promise<SpeakResult>;
   stop(): void;
   pause(): void;
   resume(): void;
 }
+
+export type SpeakResult = 'ended' | 'cancelled' | 'failed';
 
 export interface VoiceChoice {
   uri: string;
@@ -41,7 +47,8 @@ export function scoreVoice(v: VoiceChoice, lang: 'ar' | 'en'): number {
 
 export function pickBestVoice(voices: VoiceChoice[], lang: 'ar' | 'en', preferredURI?: string): VoiceChoice | undefined {
   if (preferredURI) {
-    const chosen = voices.find((v) => v.uri === preferredURI);
+    // Never speak one language with another language's voice, even if it was chosen.
+    const chosen = voices.find((v) => v.uri === preferredURI && scoreVoice(v, lang) >= 0);
     if (chosen) return chosen;
   }
   return voices
@@ -120,13 +127,140 @@ export function speechChunks(text: string, max = 240): SpeechChunk[] {
   return out;
 }
 
+/** Whole sentences packed into chunks of up to `max` characters, so each request keeps its sentence context. */
+export function sentenceGroups(text: string, max: number): SpeechChunk[] {
+  const out: SpeechChunk[] = [];
+  for (const c of speechChunks(text, max)) {
+    const last = out.at(-1);
+    const end = c.start + c.text.length;
+    if (last && end - last.start <= max) last.text = text.slice(last.start, end);
+    else out.push({ ...c });
+  }
+  return out;
+}
+
+/** Spoken-text offset reached after `fraction` of the audio: characters plus a pause at punctuation. */
+export function charAtFraction(spoken: string, fraction: number): number {
+  const weights = [...spoken].map((ch) => (/[.!?؟،,؛;:\n]/.test(ch) ? 7 : 1));
+  const total = weights.reduce((a, b) => a + b, 0);
+  let acc = 0;
+  const target = Math.max(0, Math.min(1, fraction)) * total;
+  for (let i = 0; i < weights.length; i++) {
+    acc += weights[i] ?? 1;
+    if (acc >= target) return i;
+  }
+  return spoken.length;
+}
+
+/**
+ * Server neural voice (Gemini TTS through our backend, cached per course). Plays WAV chunks of whole sentences,
+ * fetching the next chunk while the current one plays. The highlight follows the audio clock.
+ */
+export function serverNarrator(url: string): Narrator & { lastError: () => number | null } {
+  const audio = typeof Audio !== 'undefined' ? new Audio() : null;
+  const clips = new Map<string, Promise<string>>(); // spoken text → object URL (replays are instant)
+  let settle: ((r: SpeakResult) => void) | null = null;
+  let generation = 0;
+  let lastError: number | null = null;
+  let controller: AbortController | null = null;
+  const fetchClip = (spoken: string) => {
+    let clip = clips.get(spoken);
+    if (!clip) {
+      const signal = controller?.signal;
+      clip = fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: spoken }), signal }).then(async (res) => {
+        if (!res.ok || !res.headers.get('content-type')?.startsWith('audio/')) throw new Error(String(res.status));
+        return URL.createObjectURL(await res.blob());
+      });
+      clip.catch(() => clips.delete(spoken));
+      // ponytail: unbounded per narrator (a section is a few MB); evict oldest if long sessions need it.
+      clips.set(spoken, clip);
+    }
+    return clip;
+  };
+  const cancel = () => {
+    generation += 1;
+    controller?.abort();
+    controller = null;
+    audio?.pause();
+    const s = settle;
+    settle = null;
+    s?.('cancelled');
+  };
+  return {
+    supported: !!audio,
+    lastError: () => lastError,
+    speak(text, { lang, rate, onWord }) {
+      if (!audio || !text.trim()) return Promise.resolve('ended');
+      cancel();
+      const my = generation;
+      controller = new AbortController();
+      const chunks = sentenceGroups(text, 450).map((c) => ({ ...c, ...speechText(c.text, lang) }));
+      return new Promise<SpeakResult>((resolve) => {
+        settle = resolve;
+        const finish = (r: SpeakResult) => {
+          if (settle !== resolve) return;
+          settle = null;
+          resolve(r);
+        };
+        const play = async (i: number) => {
+          const chunk = chunks[i];
+          if (!chunk) return finish('ended');
+          let src: string;
+          try {
+            src = await fetchClip(chunk.spoken);
+          } catch (e) {
+            if (generation !== my) return;
+            lastError = Number((e as Error).message) || 0;
+            return finish('failed');
+          }
+          if (generation !== my) return;
+          const following = chunks[i + 1];
+          if (following) void fetchClip(following.spoken).catch(() => {});
+          let raf = 0;
+          const tick = () => {
+            if (generation !== my) return;
+            if (audio.duration > 0) onWord?.(chunk.start + chunk.toShown(charAtFraction(chunk.spoken, audio.currentTime / audio.duration)));
+            raf = requestAnimationFrame(tick);
+          };
+          audio.onended = () => {
+            cancelAnimationFrame(raf);
+            if (generation !== my) return;
+            onWord?.(chunk.start + chunk.text.length);
+            void play(i + 1);
+          };
+          audio.onerror = () => {
+            cancelAnimationFrame(raf);
+            if (generation === my) finish('failed');
+          };
+          audio.src = src;
+          audio.defaultPlaybackRate = audio.playbackRate = Math.min(1.25, Math.max(0.7, rate));
+          try {
+            await audio.play();
+            if (onWord) raf = requestAnimationFrame(tick);
+          } catch {
+            if (generation === my) finish('failed');
+          }
+        };
+        void play(0);
+      });
+    },
+    stop: cancel,
+    pause() {
+      audio?.pause();
+    },
+    resume() {
+      if (audio?.src && settle) void audio.play().catch(() => {});
+    },
+  };
+}
+
 function asChoice(v: SpeechSynthesisVoice): VoiceChoice {
   return { uri: v.voiceURI, name: v.name, lang: v.lang, localService: v.localService };
 }
 
 export function browserNarrator(): Narrator {
   const synth = typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null;
-  let settle: ((r: 'ended' | 'cancelled') => void) | null = null;
+  let settle: ((r: SpeakResult) => void) | null = null;
   let generation = 0;
   let hold = 0;
   let holdFrom = 0;
@@ -143,6 +277,9 @@ export function browserNarrator(): Narrator {
     supported: !!synth,
     speak(text, { lang, voiceURI, rate, onWord }) {
       if (!synth || !text.trim()) return Promise.resolve('ended');
+      // Voices loaded but none speaks this language: fail rather than read it with a foreign voice.
+      const installed = synth.getVoices().map(asChoice);
+      if (installed.length && !pickBestVoice(installed, lang, voiceURI)) return Promise.resolve('failed');
       cancelPending();
       const my = generation;
       const wasBusy = synth.speaking || synth.pending;
@@ -153,10 +290,10 @@ export function browserNarrator(): Narrator {
       // Compact Arabic engines slur above ~0.9; keep English at the requested rate.
       const clampedRate = lang === 'ar' ? Math.min(0.92, Math.max(0.65, rate * 0.88)) : Math.min(1.15, Math.max(0.7, rate));
       const speedKey = `${lang}|${voiceURI ?? ''}|${clampedRate}`;
-      return new Promise((resolve) => {
+      return new Promise<SpeakResult>((resolve) => {
         settle = resolve;
         let i = 0;
-        const finish = (r: 'ended' | 'cancelled') => {
+        const finish = (r: SpeakResult) => {
           if (settle !== resolve) return;
           settle = null;
           resolve(r);
@@ -165,7 +302,9 @@ export function browserNarrator(): Narrator {
           if (generation !== my || settle !== resolve) return finish('cancelled');
           const chunk = chunks[i];
           if (!chunk) return finish('ended');
-          const u = new SpeechSynthesisUtterance(chunk.text);
+          // Numbers and acronyms are spoken as words; word events map back to the shown text.
+          const said = speechText(chunk.text, lang);
+          const u = new SpeechSynthesisUtterance(said.spoken);
           u.rate = clampedRate;
           u.pitch = lang === 'ar' ? 1.05 : 1;
           u.volume = 1;
@@ -179,7 +318,7 @@ export function browserNarrator(): Narrator {
             u.lang = lang === 'ar' ? 'ar' : 'en-US';
           }
           const base = chunk.start;
-          const spokenLen = Math.max(1, chunk.text.replace(/\s+/g, ' ').length);
+          const spokenLen = Math.max(1, said.spoken.replace(/\s+/g, ' ').length);
           const msPerChar = learned.get(speedKey) ?? 1000 / (DEFAULT_CPS[lang] * clampedRate);
           const durationMs = spokenLen * msPerChar;
           let lastBoundary = base;
@@ -205,7 +344,7 @@ export function browserNarrator(): Narrator {
             u.onboundary = (e) => {
               if (settle !== resolve) return;
               if (e.name && e.name !== 'word') return;
-              const ci = Math.max(0, Math.min(chunk.text.length, e.charIndex));
+              const ci = Math.max(0, Math.min(chunk.text.length, said.toShown(e.charIndex)));
               hasBoundaries = true;
               cancelAnimationFrame(raf);
               // The word's start is enough to highlight it. charLength is unreliable (Arabic voices report whole
@@ -288,7 +427,6 @@ export function useVoices(lang: 'ar' | 'en') {
   return voices;
 }
 
-/** One narrator per player; speech is cancelled when the player unmounts or the page is hidden. */
 /** Good Arabic voices score well above this (Majed premium ≈ 130); Apple's compact Maged ≈ 7. */
 const BASIC_VOICE_SCORE = 60;
 
@@ -313,23 +451,63 @@ export function useBasicArabicVoice(): boolean {
   );
 }
 
-export function useNarrator() {
-  const ref = useRef<Narrator | null>(null);
+/**
+ * One narrator per player; speech stops when the player unmounts or the page is hidden.
+ * With `speechUrl`, Arabic uses the server neural voice. If it fails, nothing plays until the user explicitly
+ * picks the device voice (`chooseDeviceVoice`): basic device Arabic voices misread words, so never silently.
+ * English always uses the device voice.
+ */
+export function useNarrator(speechUrl?: string) {
+  const device = useRef<Narrator | null>(null);
+  const server = useRef<ReturnType<typeof serverNarrator> | null>(null);
+  const composite = useRef<Narrator | null>(null);
+  const deviceChosen = useRef(false);
+  const [deviceVoice, setDeviceVoice] = useState(false);
+  const [serverFailed, setServerFailed] = useState(false);
   const [supported, setSupported] = useState(true);
-  if (typeof window !== 'undefined') ref.current ??= browserNarrator();
   useEffect(() => {
-    const n = ref.current ?? browserNarrator();
-    ref.current = n;
-    setSupported(n.supported);
-    const hide = () => {
-      n.stop();
+    const d = browserNarrator();
+    const sv = speechUrl ? serverNarrator(speechUrl) : null;
+    device.current = d;
+    server.current = sv;
+    const pick = (lang: 'ar' | 'en') => (sv && lang === 'ar' && !deviceChosen.current ? sv : d);
+    composite.current = {
+      supported: d.supported || !!sv?.supported,
+      async speak(text, opts) {
+        const n = pick(opts.lang);
+        d.stop();
+        sv?.stop();
+        const r = await n.speak(text, opts);
+        if (r === 'failed' && n === sv) setServerFailed(true);
+        return r;
+      },
+      stop() {
+        d.stop();
+        sv?.stop();
+      },
+      pause() {
+        d.pause();
+        sv?.pause();
+      },
+      resume() {
+        d.resume();
+        sv?.resume();
+      },
     };
+    setSupported(composite.current.supported);
+    const hide = () => composite.current?.stop();
     window.addEventListener('pagehide', hide);
     return () => {
       window.removeEventListener('pagehide', hide);
-      n.stop();
+      d.stop();
+      sv?.stop();
     };
+  }, [speechUrl]);
+  const get = useCallback(() => composite.current, []);
+  const chooseDeviceVoice = useCallback(() => {
+    deviceChosen.current = true;
+    setDeviceVoice(true);
+    setServerFailed(false);
   }, []);
-  const get = useCallback(() => ref.current, []);
-  return { get, supported };
+  return { get, supported, serverFailed, deviceVoice: deviceVoice || !speechUrl, chooseDeviceVoice };
 }

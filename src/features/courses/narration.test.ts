@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextMsPerChar, nextWordStart, pickBestVoice, scoreVoice, speechChunks, spokenChars, type VoiceChoice } from './narration';
+import { charAtFraction, nextMsPerChar, nextWordStart, pickBestVoice, scoreVoice, sentenceGroups, speechChunks, spokenChars, type VoiceChoice } from './narration';
 
 const v = (over: Partial<VoiceChoice> & Pick<VoiceChoice, 'uri' | 'name' | 'lang'>): VoiceChoice => ({
   localService: true,
@@ -81,5 +81,36 @@ describe('nextWordStart', () => {
     expect(nextWordStart(t, 0, t.length)).toBe(3);
     expect(nextWordStart(t, 3, t.length)).toBe(8);
     expect(nextWordStart(t, 8, t.length)).toBe(t.length);
+  });
+});
+
+describe('server narration chunks', () => {
+  const ar = 'هل لاحظت أن جسمك يندفع للأمام عندما تتوقف السيارة فجأة؟ هذا بسبب القصور الذاتي. '.repeat(12).trim();
+
+  it('packs whole sentences up to the limit and never splits an Arabic word', () => {
+    const groups = sentenceGroups(ar, 450);
+    expect(groups.length).toBeGreaterThan(1);
+    for (const g of groups) {
+      expect(g.text.length).toBeLessThanOrEqual(450);
+      expect(ar.slice(g.start, g.start + g.text.length)).toBe(g.text);
+      expect(g.text.trim()).toMatch(/[.؟]$/); // ends on a sentence boundary
+    }
+    expect(groups.map((g) => g.text).join(' ')).toBe(ar);
+  });
+
+  it('maps audio progress to characters, slowing at punctuation pauses', () => {
+    const s = 'أولاً، ثانياً';
+    expect(charAtFraction(s, 0)).toBe(0);
+    expect(charAtFraction(s, 1)).toBe(s.length - 1);
+    const comma = s.indexOf('،');
+    // the comma's pause takes a bigger slice of time than its single character
+    expect(charAtFraction(s, 0.5)).toBe(comma);
+  });
+
+  it('never uses a chosen voice of another language', () => {
+    const en = v({ uri: 'en', name: 'Samantha', lang: 'en-US' });
+    const arV = v({ uri: 'ar', name: 'Majed', lang: 'ar-SA' });
+    expect(pickBestVoice([en, arV], 'ar', 'en')?.uri).toBe('ar');
+    expect(pickBestVoice([en], 'ar', 'en')).toBeUndefined();
   });
 });

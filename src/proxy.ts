@@ -8,6 +8,8 @@ export function buildCsp(nonce: string, isDev: boolean) {
     `style-src 'self' ${isDev ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
     "img-src 'self' blob: data:",
     "font-src 'self'",
+    // Narration audio is fetched through the BFF and played from a blob: URL.
+    "media-src 'self' blob:",
     // Browser talks only to this origin; backend calls go through the server (BFF). Add origins explicitly.
     "connect-src 'self'",
     "object-src 'none'",
