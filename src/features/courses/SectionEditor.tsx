@@ -12,7 +12,7 @@ import type { Dictionary } from '@/i18n/get-dictionary';
 import { setSectionPartsOffer } from '@/features/shell/section-parts-offer';
 import { bff } from './client-api';
 import { errText } from './CourseForms';
-import { speakable } from './lesson-text';
+import { spokenFromShown } from './lesson-text';
 import { partsFromDraft } from './preview-parts';
 import { assessmentSchema, jobSchema, partSchema, QUESTION_TYPES, sectionDetailSchema, sectionSchema, tutorTurnSchema, type Audience, type Part, type Section, type SectionDraft } from './types';
 
@@ -89,7 +89,7 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         title: p.title,
         content: noSlots(p.content),
         question: p.question,
-        spoken: speakable(noSlots([p.narration.trim() || p.content, p.question].filter(Boolean).join('\n\n'))),
+        spoken: spokenFromShown(noSlots([p.content, p.question].filter(Boolean).join('\n\n'))),
         tone: p.type === 'multiple_choice' ? 'choice' : QUESTION_TYPES.has(p.type) ? 'question' : 'content',
         options: p.options,
         correctOptionId: p.correctOptionId,
@@ -105,7 +105,10 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
       tutor: async (req) => {
         // The draft under review is what the teacher sees; otherwise the saved parts.
         const turn = await bff(`/sections/${section.id}/tutor`, tutorTurnSchema, { method: 'POST', body: { source: review ? 'draft' : 'saved', ...req } });
-        return { ...turn, narration: speakable(turn.narration) };
+        return {
+          ...turn,
+          narration: turn.task === 'adapt' ? spokenFromShown(turn.content) : spokenFromShown(turn.feedback),
+        };
       },
       saveSettings: async (next) => {
         setError(null);

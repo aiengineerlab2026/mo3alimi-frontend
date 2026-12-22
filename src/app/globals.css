@@ -88,6 +88,23 @@ body {
   background-color: #ffffff;
 }
 
+/* Scrollbars follow the current accent (primary = brand). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-primary) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-primary);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
 html.dark,
 html.dark body {
   background-color: var(--panel);

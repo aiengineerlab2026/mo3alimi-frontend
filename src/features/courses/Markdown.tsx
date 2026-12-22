@@ -1,19 +1,32 @@
-import type { ComponentPropsWithoutRef, ElementType } from 'react';
+'use client';
+
+import { useLayoutEffect, useRef, type ComponentPropsWithoutRef, type ElementType, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type ExtraProps } from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
 
 const SAFE_URL = /^(https?:|mailto:)/i;
 const BLOCKS = ['p', 'li', 'h1', 'h2', 'h3', 'h4', 'blockquote'] as const;
-const READING = 'rounded-md bg-brand-soft text-brand-strong transition-colors';
+const READING = 'scroll-mt-3 rounded-md bg-brand-soft text-brand-strong transition-colors';
+
+/** Scrolls the highlighted block into view only when it sits outside the nearest scrollport. */
+export function scrollReadingIntoView(el: Element | null) {
+  if (!(el instanceof HTMLElement) || typeof el.scrollIntoView !== 'function') return;
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+  el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduce ? 'instant' : 'smooth' });
+}
 
 /**
  * Renders AI- or teacher-authored Markdown. No raw HTML (no rehype-raw), sanitized output,
  * only http(s)/mailto links, no images from arbitrary origins.
- * `reading` (0–1 share of the narration spoken) highlights the block being read, so the formatting stays while listening.
+ * `readingAt` (an offset in `children`, see readingOffset) highlights the block being read, so the formatting stays while listening.
  */
-export function Markdown({ children, reading }: { children: string; reading?: number }) {
-  // ponytail: proportional mapping, since narration is reworded/voweled and never matches the text word for word.
-  const at = reading == null ? null : Math.round(Math.min(1, Math.max(0, reading)) * children.length);
+export function Markdown({ children, readingAt }: { children: string; readingAt?: number }) {
+  const root = useRef<HTMLDivElement>(null);
+  const at = readingAt ?? null;
+  useLayoutEffect(() => {
+    if (at == null) return;
+    scrollReadingIntoView(root.current?.querySelector('[aria-current="true"]') ?? null);
+  }, [at, children]);
   const block = (Tag: ElementType) =>
     function Block({ node, className, ...rest }: ComponentPropsWithoutRef<'p'> & ExtraProps) {
       const s = node?.position?.start.offset;
@@ -22,7 +35,7 @@ export function Markdown({ children, reading }: { children: string; reading?: nu
       return <Tag {...rest} className={on ? `${className ?? ''} ${READING}` : className} aria-current={on ? 'true' : undefined} />;
     };
   return (
-    <div className="m3-prose m3-md max-w-full min-w-0 overflow-x-hidden text-[15px] break-words">
+    <div ref={root} className="m3-prose m3-md max-w-full min-w-0 overflow-x-hidden text-[15px] break-words">
       <ReactMarkdown
         rehypePlugins={[rehypeSanitize]}
         disallowedElements={['img']}
@@ -39,5 +52,18 @@ export function Markdown({ children, reading }: { children: string; reading?: nu
         {children}
       </ReactMarkdown>
     </div>
+  );
+}
+
+/** Plain-text line that uses the same karaoke highlight and follow-scroll as Markdown blocks. */
+export function ReadingLine({ active, className, children }: { active: boolean; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    if (active) scrollReadingIntoView(ref.current);
+  }, [active]);
+  return (
+    <p ref={ref} className={className} aria-current={active ? 'true' : undefined}>
+      {children}
+    </p>
   );
 }

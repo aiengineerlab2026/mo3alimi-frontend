@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arabicNumber, cleanArabic, sayArabicWord, speakable, speechText, tokenize, wordEnd } from './lesson-text';
+import { arabicNumber, cleanArabic, readingOffset, sayArabicWord, speakable, speechText, spokenFromShown, tokenize, wordEnd } from './lesson-text';
 
 describe('lesson text', () => {
   it('strips Markdown into readable text and keeps words intact', () => {
@@ -8,6 +8,17 @@ describe('lesson text', () => {
     );
     expect(speakable('snake_case and 2*3 stay')).toBe('snake_case and 2*3 stay');
     expect(speakable('القصور **الذاتي**')).toBe('القصور الذاتي');
+  });
+
+  it('reads the shown section text so highlight offsets stay on those words', () => {
+    const content = 'تخيل أنك ترغب في إعادة ترتيب **غرفتك**.\n\nتتقدم نحو الصندوق وتبدأ بالدفع.';
+    const question = 'لماذا قاوم الصندوق؟';
+    const spoken = spokenFromShown(content, question);
+    const source = `${content}\n\n${question}`;
+    expect(spoken).toBe('تخيل أنك ترغب في إعادة ترتيب غرفتك.\n\nتتقدم نحو الصندوق وتبدأ بالدفع.\n\nلماذا قاوم الصندوق؟');
+    expect(readingOffset(spoken, spoken.indexOf('غرفتك'), source)).toBe(content.indexOf('**غرفتك**'));
+    expect(readingOffset(spoken, spoken.indexOf('تتقدم'), source)).toBe(content.indexOf('تتقدم'));
+    expect(readingOffset(spoken, spoken.indexOf('لماذا'), source)).toBe(source.indexOf('لماذا'));
   });
 
   it('tokenizes with offsets that rebuild the text', () => {
@@ -69,5 +80,50 @@ describe('Arabic speech normalisation', () => {
     expect(toShown(spoken.indexOf('وثمانون'))).toBe(shown.indexOf('1687'));
     expect(toShown(spoken.indexOf('كتابه'))).toBe(shown.indexOf('كتابه'));
     expect(speechText('Newton in 1687 (AI)', 'en').spoken).toBe('Newton in 1687 (AI)');
+  });
+});
+
+describe('readingOffset', () => {
+  const source = 'تخيل أنك ترغب في إعادة ترتيب **غرفتك**.\n\nتتقدم نحو الصندوق وتبدأ بالدفع.\n\nلماذا قاوم الصندوق؟';
+  const at = (spoken: string, word: string) => readingOffset(spoken, spoken.indexOf(word), source);
+
+  it('follows voweled, reworded narration to the matching shown block', () => {
+    const spoken = 'تَخَيَّلْ مَعِي أَنَّكَ تَرْغَبُ فِي تَرْتِيبِ غُرْفَتِكَ. ثُمَّ تَتَقَدَّمُ نَحْوَ الصُّنْدُوقِ. فَلِمَاذَا قَاوَمَ؟';
+    expect(at(spoken, 'غُرْفَتِكَ')).toBe(source.indexOf('**غرفتك**'));
+    expect(at(spoken, 'تَتَقَدَّمُ')).toBe(source.indexOf('تتقدم'));
+    expect(at(spoken, 'قَاوَمَ')).toBe(source.indexOf('قاوم'));
+  });
+
+  it('holds the last match through words only said aloud, and short words never anchor', () => {
+    const spoken = 'تخيل يا صديقي العزيز هذا المشهد الجميل في';
+    expect(at(spoken, 'المشهد')).toBe(0);
+    expect(at(spoken, 'في')).toBe(0);
+  });
+});
+
+describe('readingOffset on a generated part (reworded, voweled narration)', () => {
+  const content =
+    'تخيل أنك ترغب في إعادة ترتيب غرفتك، وهناك **صندوق خشبي مليء بالكتب** موضوع على الأرضية.\n\n' +
+    'تتقدم نحوه وتبدأ بالدفع بقوة صغيرة، فلا يتحرك الصندوق إطلاقاً! تزيد من قوة دفعك تدريجياً، وعضلاتك تتوتر، وفجأة... **ينزلق الصندوق ويبدأ بالحركة**.\n\n' +
+    'المثير للدهشة هو أنك بمجرد أن جعلته يتحرك، تلاحظ أن الاستمرار في دفعه يتطلب جهداً أقل من الجهد الهائل الذي بذلته لبدء حركته في اللحظة الأولى.\n\n' +
+    '*لماذا قاوم الصندوق في البداية؟ ولماذا أصبح الدفع أسهل فجأة بعد بدء الحركة؟*';
+  const narration =
+    'تَخَيَّلْ أَنَّكَ تُرِيدُ إِعَادَةَ تَرْتِيبِ غُرْفَتِكَ، وَأَمَامَكَ صُنْدُوقٌ خَشَبِيٌّ ثَقِيلٌ مَلِيءٌ بِالْكُتُبِ. ' +
+    'حِينَ تَبْدَأُ بِدَفْعِهِ بِقُوَّةٍ بَسِيطَةٍ، لَا يَتَحَرَّكُ أَبَدًا. تَزِيدُ قُوَّتَكَ شَيْئًا فَشَيْئًا، وَفَجْأَةً، يَنْزَلِقُ الصُّنْدُوقُ. ' +
+    'وَلَكِنْ لَاحِظْ هَذَا الْأَمْرَ الْعَجِيبَ: بِمُجَرَّدِ أَنْ يَبْدَأَ بِالْحَرَكَةِ، يُصْبِحُ اسْتِمْرَارُ دَفْعِهِ أَسْهَلَ بِكَثِيرٍ! ' +
+    'تُرَى مَا هِيَ تِلْكَ الْقُوَّةُ الْخَفِيَّةُ الَّتِي كَانَتْ تُعَانِدُكَ فِي الْبِدَايَةِ، وَلِمَاذَا اسْتَسْلَمَتْ قَلِيلًا بَعْدَ أَنْ تَحَرَّك؟';
+  const paragraphs = content.split('\n\n');
+  const paragraphAt = (word: string) => {
+    const off = readingOffset(narration, narration.indexOf(word), content);
+    let end = 0;
+    return paragraphs.findIndex((p) => (end += p.length + 2) > off);
+  };
+
+  it('highlights the paragraph each spoken sentence comes from', () => {
+    expect(paragraphAt('خَشَبِيٌّ')).toBe(0);
+    expect(paragraphAt('بِدَفْعِهِ')).toBe(1);
+    expect(paragraphAt('يَنْزَلِقُ')).toBe(1);
+    expect(paragraphAt('اسْتِمْرَارُ')).toBe(2);
+    expect(paragraphAt('الْبِدَايَةِ')).toBe(3);
   });
 });

@@ -20,8 +20,8 @@ import { useCourseSectionsOffer } from '@/features/shell/course-sections-offer';
 import { useSectionPartsOffer } from '@/features/shell/section-parts-offer';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
-import { Markdown } from '@/features/courses/Markdown';
-import { wordEnd } from '@/features/courses/lesson-text';
+import { Markdown, ReadingLine } from '@/features/courses/Markdown';
+import { readingOffset, spokenFromShown, wordEnd } from '@/features/courses/lesson-text';
 import { setCompanion } from '@/features/courses/companion-view';
 import { useBasicArabicVoice, useNarrator } from '@/features/courses/narration';
 import { SectionAudienceFields } from '@/features/courses/AudienceFields';
@@ -548,8 +548,9 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
       .then(
         (turn) => {
           if (turn.task !== 'adapt') return;
-          setAdapted((cur) => ({ ...cur, [p.key]: { content: turn.content, spoken: turn.narration, sig } }));
-          if (token.current === my) play(p.key, turn.narration, p.visuals);
+          const spoken = spokenFromShown(turn.content, p.question);
+          setAdapted((cur) => ({ ...cur, [p.key]: { content: turn.content, spoken, sig } }));
+          if (token.current === my) play(p.key, spoken, p.visuals);
         },
         // ponytail: adaptation is an enhancement; on failure the part plays as written.
         () => {
@@ -596,7 +597,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
         if (turn.task !== 'feedback') return;
         setSubmitted((cur) => ({ ...cur, [p.key]: answer }));
         setFeedback((cur) => ({ ...cur, [p.key]: { verdict: turn.verdict, text: turn.feedback } }));
-        play(`${p.key}#fb`, turn.narration, p.visuals);
+        play(`${p.key}#fb`, spokenFromShown(turn.feedback), p.visuals);
       },
       () => setFeedback((cur) => ({ ...cur, [p.key]: 'error' })),
     );
@@ -657,9 +658,8 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
         const answer = answers[p.key];
         const fb = feedback[p.key];
         const shown = adapted[p.key]?.content ?? p.content;
-        // Share of the narration already spoken (0–1), mapped onto content + question.
-        const read = isThis && playing ? playing.chars / Math.max(1, playing.text.length) : null;
-        const qLen = p.question?.length ?? 0;
+        // Spoken script is the shown content + question, so the highlight stays on those words.
+        const read = isThis && playing ? readingOffset(playing.text, playing.chars, p.question ? `${shown}\n\n${p.question}` : shown) : null;
         return (
           <li key={p.key} className={cn('flex flex-col gap-2.5 rounded-[18px] p-3', tone.block)}>
             <div className="flex items-center gap-2 px-1">
@@ -769,8 +769,12 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                     </p>
                   ) : null}
                   {/* While spoken, the formatted text stays and the block being read is highlighted. */}
-                  {shown ? <Markdown reading={read == null ? undefined : read * (shown.length + qLen) / Math.max(1, shown.length)}>{shown}</Markdown> : null}
-                  {p.question ? <p className={cn('font-medium break-words', read != null && read * (shown.length + qLen) > shown.length && 'rounded-md bg-brand-soft text-brand-strong')}>{p.question}</p> : null}
+                  {shown ? <Markdown readingAt={read != null && read <= shown.length ? read : undefined}>{shown}</Markdown> : null}
+                  {p.question ? (
+                    <ReadingLine active={read != null && read > shown.length} className={cn('font-medium break-words', read != null && read > shown.length && 'rounded-md bg-brand-soft text-brand-strong')}>
+                      {p.question}
+                    </ReadingLine>
+                  ) : null}
                   {p.visuals.map((v) => (
                     <p key={`${v.documentId}:${v.unit}`} className="flex flex-col gap-0.5 rounded-lg bg-surface px-2.5 py-1.5 text-[13px]">
                       <span className="flex min-w-0 items-center gap-1.5 font-medium">
@@ -929,7 +933,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                       ) : fb && fb !== 'pending' ? (
                         <div role="status" className="flex flex-col gap-1 rounded-xl bg-surface px-3 py-2 text-[15px]">
                           <p className={cn('text-[13px] font-semibold', tone.text)}>{offer.labels.verdict[fb.verdict]}</p>
-                          <Markdown reading={playing?.key === `${p.key}#fb` ? playing.chars / Math.max(1, playing.text.length) : undefined}>{fb.text}</Markdown>
+                          <Markdown readingAt={playing?.key === `${p.key}#fb` ? readingOffset(playing.text, playing.chars, fb.text) : undefined}>{fb.text}</Markdown>
                         </div>
                       ) : null}
                     </div>

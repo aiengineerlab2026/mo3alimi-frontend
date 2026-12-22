@@ -99,7 +99,7 @@ export interface SectionPartsOffer {
   remove: (index: number) => Promise<void>;
   saveSettings: (next: SectionSettings) => Promise<void>;
   generateAssessment: (instructions: string) => Promise<void>;
-  /** Runtime tutor: adapts a part to earlier answers or gives feedback; narration comes back speakable. */
+  /** Runtime tutor: adapts a part to earlier answers or gives feedback; spoken text is the shown Markdown. */
   tutor: (req: TutorRequest) => Promise<TutorTurn>;
   add?: () => Promise<void>;
   acceptDraft?: () => Promise<void>;

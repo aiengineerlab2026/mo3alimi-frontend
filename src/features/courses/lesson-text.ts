@@ -19,6 +19,11 @@ export function speakable(md: string) {
     .trim();
 }
 
+/** TTS script for the on-screen Markdown so karaoke follows the same words, not a rewritten narration. */
+export function spokenFromShown(...chunks: Array<string | null | undefined>) {
+  return speakable(chunks.filter((c): c is string => Boolean(c?.trim())).join('\n\n'));
+}
+
 /**
  * Characters that make Arabic voices misread words: tatweel (ـ), Persian/Urdu letter forms (ی ک ۀ),
  * invisible joiners and direction marks inside words, and emoji.
@@ -144,4 +149,69 @@ export function speechText(text: string, lang: 'ar' | 'en'): { spoken: string; t
       return found;
     },
   };
+}
+
+// Word comparison that ignores tashkeel, tatweel, hamza/taa-marbuta spelling, case, punctuation/Markdown and
+// common Arabic clitics (و ف ب ل ك ال … / ه ها هم ك نا …), so "بِدَفْعِهِ" matches "بالدفع".
+const PREFIX = /^(?:وال|بال|فال|كال|لل|ال|و|ف|ب|ل|ك)/;
+const SUFFIX = /(?:هما|هم|ها|كم|نا|ات|ون|ين|ان|ه|ك|ي)$/;
+function stem(w: string) {
+  let x = w
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');
+  const p = x.replace(PREFIX, '');
+  if (p.length >= 3) x = p;
+  const q = x.replace(SUFFIX, '');
+  if (q.length >= 3) x = q;
+  return x;
+}
+const stemWords = (s: string) => Array.from(s.matchAll(/\S+/g), (m) => ({ w: stem(m[0]), start: m.index }));
+
+const alignCache = new Map<string, { said: { start: number }[]; at: number[]; shown: { start: number }[] }>();
+/** Best in-order word alignment (weighted LCS on stems of 3+ letters): for each spoken word, the last shown word matched so far (-1 = none). */
+function align(spoken: string, source: string) {
+  const key = `${spoken}\u0000${source}`;
+  const hit = alignCache.get(key);
+  if (hit) return hit;
+  const said = stemWords(spoken);
+  const shown = stemWords(source);
+  const n = said.length;
+  const m = shown.length;
+  const eq = (i: number, j: number) => (said[i]?.w.length ?? 0) >= 3 && said[i]?.w === shown[j]?.w;
+  // A match is worth 1–2: more when it sits where the narration's progress says it should, so a repeated word
+  // ("الصندوق") anchors to the nearby occurrence instead of one paragraphs ahead.
+  const worth = (i: number, j: number) => 2 - Math.abs(i / Math.max(1, n) - j / Math.max(1, m));
+  // ponytail: O(n·m) table once per text (cached); parts are a few hundred words.
+  const w = m + 1;
+  const dp = new Float64Array((n + 1) * w);
+  const take = (i: number, j: number) => worth(i, j) + (dp[(i + 1) * w + j + 1] ?? 0);
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--) dp[i * w + j] = Math.max(dp[(i + 1) * w + j] ?? 0, dp[i * w + j + 1] ?? 0, eq(i, j) ? take(i, j) : 0);
+  const at = new Array<number>(n).fill(-1);
+  for (let i = 0, j = 0, last = -1; i < n; ) {
+    if (j < m && eq(i, j) && dp[i * w + j] === take(i, j)) {
+      last = j;
+      at[i++] = last;
+      j++;
+    } else if (j < m && (dp[i * w + j + 1] ?? 0) >= (dp[(i + 1) * w + j] ?? 0)) j++;
+    else at[i++] = last;
+  }
+  const out = { said, at, shown };
+  if (alignCache.size > 16) alignCache.clear();
+  alignCache.set(key, out);
+  return out;
+}
+
+/**
+ * Offset in `source` (the shown Markdown) of the word being spoken at `chars` in `spoken`.
+ * Narration is voweled and reworded, so the two texts are word-aligned in order; words only said aloud keep the last match.
+ */
+export function readingOffset(spoken: string, chars: number, source: string): number {
+  const { said, at, shown } = align(spoken, source);
+  const i = said.findLastIndex((s) => s.start <= chars);
+  return shown[at[i] ?? -1]?.start ?? 0;
 }
