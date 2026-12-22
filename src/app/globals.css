@@ -20,6 +20,9 @@
   --color-line-soft: var(--line-soft);
   --color-surface: var(--surface);
   --color-field: var(--field);
+  --color-chat: var(--chat-bg);
+  --color-page: var(--page-bg);
+  --color-panel-line: var(--panel-line);
   --color-amber: #e9a23b;
   --color-amber-soft: #fcf1de;
   --color-alert: #c46a1a;
@@ -37,6 +40,7 @@
   --shadow-lift: 0 2px 4px rgba(20, 26, 38, 0.06), 0 18px 34px -16px rgba(20, 26, 38, 0.38);
   --shadow-hero: 0 22px 44px -20px var(--hero-glow);
   --shadow-brand: 0 10px 22px -10px var(--brand-glow);
+  --shadow-chat: 0 22px 46px -22px var(--chat-shadow);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -167,6 +171,11 @@ textarea {
   --brand-glow: rgb(36 86 214 / 65%);
   --hero: #10296e;
   --hero-glow: rgb(16 41 110 / 70%);
+  /* Warm grey layout: stone page, warm grey chat lifted by a soft shadow, white workspace. */
+  --page-bg: #f7f6f3;
+  --chat-bg: #efece7;
+  --chat-shadow: rgb(60 45 20 / 32%);
+  --panel-line: #e9e5de;
   /* shadcn/ui tokens follow the same surfaces and brand. */
   --background: var(--panel);
   --foreground: var(--ink);
@@ -235,6 +244,10 @@ html.dark {
   --input: #3a4456;
   --brand-soft: #1a2744;
   --brand-line: #3d5aa8;
+  --page-bg: #0f141c;
+  --chat-bg: #24221f;
+  --chat-shadow: rgb(0 0 0 / 60%);
+  --panel-line: #2a3344;
 }
 
 html.dark[data-accent='red'] {
@@ -258,3 +271,19 @@ html.dark[data-accent='green'] {
     @apply font-sans;
   }
 }
+/* Markdown from react-markdown (sanitized). Logical properties keep RTL correct. */
+.m3-md { line-height: 1.85; }
+.m3-md > * + * { margin-block-start: 0.95em; }
+.m3-md ul { list-style: disc; padding-inline-start: 1.4em; }
+.m3-md ol { list-style: decimal; padding-inline-start: 1.4em; }
+.m3-md h1, .m3-md h2, .m3-md h3 { font-weight: 600; font-size: 1.08em; }
+.m3-md strong { font-weight: 600; }
+.m3-md code { background: var(--color-field); border-radius: 6px; padding: 0 0.3em; font-size: 0.92em; }
+.m3-md blockquote { border-inline-start: 3px solid var(--color-brand-line); padding-inline-start: 0.8em; color: var(--color-ink-muted); }
+.m3-md pre,
+.m3-md code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.m3-md table { border-collapse: collapse; max-width: 100%; }
+.m3-md th, .m3-md td { border: 1px solid var(--color-line); padding: 0.3em 0.6em; overflow-wrap: anywhere; }

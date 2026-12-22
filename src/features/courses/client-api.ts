@@ -1,0 +1,43 @@
+import type { z } from 'zod';
+
+export class ClientApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(code);
+  }
+}
+
+/**
+ * Browser → same-origin BFF (/api/v1/…), which adds the session and forwards to the backend.
+ * Responses are validated; the backend authorizes every call.
+ */
+async function fail(res: Response): Promise<never> {
+  const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
+  throw new ClientApiError(res.status, body?.error?.code ?? (res.status === 413 ? 'FILE_TOO_LARGE' : 'UNKNOWN'));
+}
+
+/** Sends a file as the raw request body; the backend checks type by content, size and ownership. */
+export async function bffUpload<S extends z.ZodType>(path: `/${string}`, schema: S, file: File): Promise<z.output<S>> {
+  const res = await fetch(`/api/v1${path}`, {
+    method: 'POST',
+    headers: { accept: 'application/json', 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(file.name) },
+    body: file,
+    cache: 'no-store',
+  });
+  if (!res.ok) return fail(res);
+  return schema.parse(await res.json());
+}
+
+export async function bff<S extends z.ZodType>(path: `/${string}`, schema: S, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<z.output<S>> {
+  const res = await fetch(`/api/v1${path}`, {
+    method: init.method ?? 'GET',
+    headers: { accept: 'application/json', ...(init.body === undefined ? {} : { 'content-type': 'application/json' }), ...init.headers },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    cache: 'no-store',
+  });
+  if (!res.ok) return fail(res);
+  const text = await res.text();
+  return schema.parse(text ? JSON.parse(text) : undefined);
+}

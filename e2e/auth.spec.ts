@@ -29,7 +29,7 @@ test('signed-out users are sent to login; BFF refuses without a session', async 
 
 test('teacher registers, sees the 3-panel workspace, and chat reports AI not configured', async ({ page }) => {
   await register(page, 'teacher');
-  await expect(page.getByRole('link', { name: 'Create course' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Home' }).getByRole('link', { name: 'Create course' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Assistant' })).toBeVisible();
   await page.getByLabel(/Describe the course/).fill('Hello');
   await page.getByRole('button', { name: 'Send' }).click();
@@ -53,7 +53,7 @@ test('dev admin signs in and sees AI models without credentials', async ({ page 
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.waitForURL('**/en/admin');
   await page.getByRole('link', { name: 'AI models' }).click();
-  await expect(page.getByRole('heading', { name: 'Gemini Flash 3.5' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gemini Flash 3.8' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'GPT Sol' })).toBeVisible();
   const html = await page.content();
   expect(html).not.toMatch(/AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,}/);

@@ -9,7 +9,9 @@ import { serverEnv } from '@/lib/server-env';
  * - State-changing requests must be same-origin (CSRF defence for cookie auth).
  * - The backend still authorizes every request.
  */
-const ALLOWED = /^(conversations|admin|guest)(\/|$)/;
+const ALLOWED = /^(conversations|admin|guest|courses|sections|parts|jobs|documents|assessments|assessment-questions|prompts)(\/|$)/;
+const FILE_NAME = /^[A-Za-z0-9%._~()'!*-]{1,600}$/; // encodeURIComponent output only
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
 const GUEST = /^guest(\/|$)/;
 const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
@@ -41,6 +43,10 @@ async function handle(req: NextRequest, ctx: RouteContext<'/api/v1/[...path]'>) 
   const target = new URL(`/api/v1/${path.join('/')}${req.nextUrl.search}`, serverEnv.API_BASE_URL);
   const contentType = req.headers.get('content-type');
   if (contentType) headers.set('content-type', contentType);
+  const idem = req.headers.get('idempotency-key');
+  if (idem && IDEMPOTENCY_KEY.test(idem)) headers.set('idempotency-key', idem);
+  const fileName = req.headers.get('x-file-name');
+  if (fileName && FILE_NAME.test(fileName)) headers.set('x-file-name', fileName);
 
   const upstream = await fetch(target, {
     method: req.method,

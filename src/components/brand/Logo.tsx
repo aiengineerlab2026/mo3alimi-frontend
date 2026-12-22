@@ -18,12 +18,12 @@ const WORD_SIZE = { sm: 'text-lg', md: 'text-[22px]', lg: 'text-[28px]', xl: 'te
 const ICON_PX = { sm: 19, md: 23, lg: 30, xl: 46 } as const;
 
 /** Lockup: icon + Arabic wordmark معلمي (always RTL, Readex Pro bold), or the icon alone. */
-export function Logo({ size = 'md', iconOnly = false }: { size?: keyof typeof WORD_SIZE; iconOnly?: boolean }) {
+export function Logo({ size = 'md', iconOnly = false, inverse = false }: { size?: keyof typeof WORD_SIZE; iconOnly?: boolean; /** White, for dark surfaces such as the menu. */ inverse?: boolean }) {
   return (
-    <span role="img" aria-label="معلمي Mo3alimi" dir="rtl" className="inline-flex flex-none items-center gap-1.5 text-brand">
+    <span role="img" aria-label="معلمي Mo3alimi" dir="rtl" className={cn('inline-flex flex-none items-center gap-1.5', inverse ? 'text-white' : 'text-brand')}>
       <GrowingBook size={ICON_PX[size]} />
       {iconOnly ? null : (
-        <span lang="ar" className={cn('font-logo leading-[1.15] font-bold whitespace-nowrap text-brand', WORD_SIZE[size])}>
+        <span lang="ar" className={cn('font-logo leading-[1.15] font-bold whitespace-nowrap', inverse ? 'text-white' : 'text-brand', WORD_SIZE[size])}>
           معلمي
         </span>
       )}

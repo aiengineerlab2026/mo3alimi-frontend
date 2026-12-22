@@ -1,8 +1,11 @@
-import { cn } from 'cn';
+import { BookOpen, ChevronRight, ClipboardList, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { buttonVariants } from '@/components/ui/button';
 import { notFound } from 'next/navigation';
-import { EmptyState, Page, PageHeader } from '@/components/page-layout';
+import { cn } from 'cn';
+import { Page } from '@/components/page-layout';
+import { buttonVariants } from '@/components/ui/button';
+import { CourseCards } from '@/features/courses/CourseCards';
+import { listCourses } from '@/features/courses/server';
 import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 import { getUser } from '@/lib/session';
@@ -10,19 +13,38 @@ import { getUser } from '@/lib/session';
 export default async function TeacherHome({ params }: PageProps<'/[lang]/teacher'>) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const [{ workspace: t }, user] = await Promise.all([getDictionary(lang), getUser()]);
+  const [d, user, list] = await Promise.all([getDictionary(lang), getUser(), listCourses(6)]);
+  const t = d.courses;
+  const newHref = `/${lang}/teacher/courses/new`;
   return (
     <Page>
-      <PageHeader title={t.teacherWelcome.replace('{name}', user?.displayName ?? '')}>{t.teacherIntro}</PageHeader>
-      <EmptyState title={t.noCourses} body={t.noCoursesBody} />
-      <h2 className="mt-8 mb-3 text-sm font-medium text-subtle">{t.quickStart}</h2>
-      <div className="flex flex-wrap gap-2">
-        {[t.q1, t.q2, t.q3].map((q) => (
-          <Link key={q} href={`?c=new&q=${encodeURIComponent(q)}`} className={cn(buttonVariants({ variant: 'outline' }), 'h-auto rounded-full px-3 py-1.5 font-normal whitespace-normal text-ink-muted hover:border-brand-line hover:bg-brand-soft')}>
-            {q}
+      {/* Welcome hero: deep blue card with the two primary create actions. */}
+      <section className="relative mb-6 flex flex-col gap-3.5 overflow-hidden rounded-[22px] bg-hero px-7 py-6 text-white shadow-hero">
+        <span aria-hidden="true" className="absolute -end-12 -top-16 size-64 rounded-full bg-brand opacity-60" />
+        <BookOpen aria-hidden="true" className="absolute end-8 top-5 size-16 opacity-25" />
+        <span className="relative text-sm text-white/75">{d.workspace.welcomeBack}</span>
+        <h1 className="relative text-[28px] font-semibold break-words">{user?.displayName}</h1>
+        <div className="relative flex flex-wrap gap-2.5">
+          <Link href={newHref} className="flex h-[42px] items-center gap-2 rounded-xl bg-amber px-4 text-[15px] font-medium text-ink hover:bg-amber/90 focus-visible:ring-3 focus-visible:ring-white/60 focus-visible:outline-none">
+            <Plus className="size-4" aria-hidden="true" />
+            {t.createCourse}
           </Link>
-        ))}
+          <Link href={`/${lang}/teacher/exams`} className="flex h-[42px] items-center gap-2 rounded-xl bg-white/15 px-4 text-[15px] hover:bg-white/20 focus-visible:ring-3 focus-visible:ring-white/60 focus-visible:outline-none">
+            <ClipboardList className="size-4" aria-hidden="true" />
+            {t.createExam}
+          </Link>
+        </div>
+      </section>
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-lg font-semibold">{t.myCourses}</h2>
+        {list.items.length ? (
+          <Link href={`/${lang}/teacher/courses`} className={cn(buttonVariants({ variant: 'link' }), 'text-brand')}>
+            {t.seeAll}
+            <ChevronRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+          </Link>
+        ) : null}
       </div>
+      <CourseCards t={t} lang={lang} courses={list.items} newCourse={{ href: newHref, label: t.newCourse }} />
     </Page>
   );
 }

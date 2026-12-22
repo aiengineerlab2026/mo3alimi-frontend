@@ -32,13 +32,16 @@ export async function PublicHome({ lang }: { lang: Locale }) {
       t={{ shell: d.shell, nav: d.nav, signOut: d.auth.signOut }}
       guest={{ signUpHref: signUp, signInHref: signIn, t: p }}
       nav={{
-        items: [
-          { href: home, label: p.explore, icon: 'compass' },
-          { href: `${home}#subjects`, label: p.categories, icon: 'grid' },
-          { href: signUp, label: p.forTeachers, icon: 'book' },
+        groups: [
+          {
+            items: [
+              { href: home, label: p.explore, icon: 'compass' },
+              { href: `${home}#subjects`, label: p.categories, icon: 'grid' },
+              { href: signUp, label: p.forTeachers, icon: 'book' },
+            ],
+          },
         ],
       }}
-      recent={[]}
       homeHref={home}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-5 lg:px-7 lg:pt-2 lg:pb-5">

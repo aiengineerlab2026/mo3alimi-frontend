@@ -1,6 +1,6 @@
 'use client';
 
-import { LogIn, UserPlus } from 'lucide-react';
+import { LogIn, PanelLeftClose, PanelLeftOpen, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -11,13 +11,12 @@ import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { logoutAction } from '@/features/auth/actions';
 import { Icon } from './icons';
-import type { NavItem } from './nav-items';
+import type { NavGroup, NavItem } from './nav-items';
 
 interface Props {
   lang: string;
@@ -26,8 +25,7 @@ interface Props {
   roleLabel?: string;
   /** Signed-out visitors: sign-up call to action instead of the account block. */
   guest?: { signUpHref: string; signInHref: string; t: { signUpFree: string; signIn: string; createAccount: string; keepTitle: string; keepBody: string } };
-  nav: { primary?: NavItem; items: NavItem[] };
-  recent: { id: string; title: string }[];
+  nav: { primary?: NavItem; groups: NavGroup[] };
   homeHref: string;
   chat?: ReactNode;
   children: ReactNode;
@@ -37,12 +35,26 @@ interface Props {
 const clamp = (n: number) => Math.min(48, Math.max(24, n));
 
 /** Three-panel workspace: nav (16%) · assistant (32%, resizable) · workspace (flex). Guests see nav + workspace only. Tabs + drawer below lg. */
-export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHref, chat, children }: Props) {
+export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat, children }: Props) {
   const path = usePathname();
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [chatWidth, setChatWidth] = useState(32);
   const [drawer, setDrawer] = useState(false);
   const [tab, setTab] = useState<'chat' | 'workspace'>('workspace');
+  useEffect(() => {
+    const showChat = () => {
+      setTab('chat');
+    };
+    const showWorkspace = () => {
+      setTab('workspace');
+    };
+    window.addEventListener('m3:show-chat', showChat);
+    window.addEventListener('m3:show-workspace', showWorkspace);
+    return () => {
+      window.removeEventListener('m3:show-chat', showChat);
+      window.removeEventListener('m3:show-workspace', showWorkspace);
+    };
+  }, []);
   const row = useRef<HTMLDivElement>(null);
   const chatEl = useRef<HTMLElement>(null);
   // Set via CSSOM, not a style attribute (blocked by the nonce style-src CSP).
@@ -74,42 +86,52 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
     setChatWidth((w) => clamp(w + (rtl ? -step : step)));
   };
 
-  const ghostIcon = 'text-subtle hover:bg-surface';
+  // Timeline menu: deep accent ground (hero), white text, saffron for the main action.
+  const onNav = 'focus-visible:ring-3 focus-visible:ring-white/60 focus-visible:outline-none';
   const showChat = Boolean(chat) && !guest;
 
   const navPanel = (collapsed: boolean) => (
-    <nav aria-label={t.nav.home} className="flex h-full flex-col gap-1 overflow-y-auto p-3">
-      <div className={cn('mb-3 flex items-center px-1', collapsed ? 'justify-center' : 'justify-between')}>
+    <nav aria-label={t.nav.home} className={cn('flex h-full min-h-0 flex-col gap-3.5 overflow-hidden bg-hero text-white', collapsed ? 'px-2.5 py-4' : 'px-4 py-[18px]')}>
+      <div className={cn('flex items-center px-1', collapsed ? 'justify-center' : 'justify-between')}>
         {collapsed ? (
           // Collapsed: the small logo is the expand control.
-          <Button variant="ghost" onClick={() => setNavCollapsed(false)} aria-label={t.shell.expandNav} aria-expanded={false} className="h-auto p-0.5 hover:bg-surface">
-            <GrowingBook size={40} className="size-10" />
+          <Button variant="ghost" onClick={() => setNavCollapsed(false)} aria-label={t.shell.expandNav} title={t.shell.expandNav} aria-expanded={false} className={cn('group relative h-auto p-0.5 text-white hover:bg-white/10', onNav)}>
+            <GrowingBook size={40} className="size-10 transition-opacity group-hover:opacity-0 group-focus-visible:opacity-0" />
+            <PanelLeftOpen className="absolute inset-0 m-auto size-5 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 rtl:-scale-x-100" aria-hidden="true" />
           </Button>
         ) : (
-          <Link href={homeHref} aria-label={t.nav.home}>
-            <Logo size="md" />
+          <Link href={homeHref} aria-label={t.nav.home} className={cn('rounded-lg', onNav)}>
+            <Logo size="lg" inverse />
           </Link>
         )}
         {collapsed ? null : (
-          <Button variant="ghost" size="icon" onClick={() => setNavCollapsed(true)} aria-label={t.shell.collapseNav} aria-expanded className={cn(ghostIcon, 'hidden lg:inline-flex')}>
-            <Icon name="collapse" size={18} className="rtl:-scale-x-100" />
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setNavCollapsed(true)}
+            aria-label={t.shell.collapseNav}
+            title={t.shell.collapseNav}
+            aria-expanded
+            className={cn('hidden size-9 rounded-[10px] bg-white/10 text-white hover:bg-white/20 hover:text-white dark:hover:bg-white/20 lg:inline-flex [&_svg]:text-white', onNav)}
+          >
+            <PanelLeftClose className="size-[18px] text-white rtl:-scale-x-100" aria-hidden="true" />
           </Button>
         )}
       </div>
       {user ? (
-        <div className={cn('mb-2 flex items-center gap-2.5 rounded-xl bg-field p-2', collapsed && 'justify-center')}>
-          <Avatar className="size-8 rounded-lg after:rounded-lg">
-            <AvatarFallback className="rounded-lg bg-brand text-sm font-semibold text-white">{user.displayName.slice(0, 1)}</AvatarFallback>
+        <div className={cn('flex items-center gap-2.5 rounded-[14px] bg-white/10 p-2.5', collapsed && 'justify-center p-1.5')}>
+          <Avatar className="size-[38px] rounded-xl after:rounded-xl">
+            <AvatarFallback className="rounded-xl bg-amber font-semibold text-ink">{user.displayName.slice(0, 1).toUpperCase()}</AvatarFallback>
           </Avatar>
           {collapsed ? null : (
             <span className="min-w-0 leading-tight">
-              <span className="block truncate text-sm font-medium">{user.displayName}</span>
-              <span className="block text-xs text-subtle">{roleLabel}</span>
+              <span className="block truncate text-[15px] font-semibold text-white">{user.displayName}</span>
+              <span className="block text-xs text-white/65">{roleLabel}</span>
             </span>
           )}
         </div>
       ) : guest ? (
-        <Link href={guest.signUpHref} title={collapsed ? guest.t.signUpFree : undefined} className={cn(buttonVariants(), 'mb-2 h-11 flex-none rounded-xl text-[15px] shadow-brand')}>
+        <Link href={guest.signUpHref} title={collapsed ? guest.t.signUpFree : undefined} className={cn('flex h-[42px] flex-none items-center justify-center gap-2 rounded-xl bg-amber text-[15px] font-medium text-ink hover:bg-amber/90', onNav)}>
           {collapsed ? (
             <>
               <UserPlus className="size-[18px]" aria-hidden="true" />
@@ -125,43 +147,51 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
       ) : null}
       {guest ? null : (
         <>
-          {[{ href: `${homeHref}?c=new`, label: t.nav.newChat, icon: 'chat' as const }, ...(nav.primary ? [nav.primary] : [])].map((it) => (
-            <NavLink key={it.href} item={it} collapsed={collapsed} active={false} strong />
-          ))}
-          <Separator className="my-2" />
-        </>
-      )}
-      {nav.items.map((it) => (
-        <NavLink key={it.href} item={it} collapsed={collapsed} active={path === it.href || (it.href !== homeHref && path.startsWith(it.href + '/'))} />
-      ))}
-      {collapsed || guest ? null : (
-        <>
-          <p className="mt-4 mb-1 px-2 text-xs font-medium text-subtle">{t.shell.recent}</p>
-          {recent.length === 0 ? <p className="px-2 text-sm text-subtle">{t.shell.noRecent}</p> : null}
-          {recent.map((c) => (
-            <Link key={c.id} href={`${homeHref}?c=${c.id}`} className="truncate rounded-lg px-2 py-1.5 text-sm text-ink-muted hover:bg-surface">
-              {c.title}
+          {/* Main action as the saffron button, then New chat as a plain row. */}
+          {nav.primary ? (
+            <Link
+              href={nav.primary.href}
+              title={collapsed ? nav.primary.label : undefined}
+              className={cn('flex h-[42px] flex-none items-center justify-center gap-2 rounded-xl bg-amber text-[15px] font-medium text-ink hover:bg-amber/90', onNav)}
+            >
+              <Icon name={nav.primary.icon} size={18} />
+              {collapsed ? <span className="sr-only">{nav.primary.label}</span> : nav.primary.label}
             </Link>
-          ))}
+          ) : null}
+          <NavLink item={{ href: `${homeHref}?c=new`, label: t.nav.newChat, icon: 'chat' }} collapsed={collapsed} active={false} />
         </>
       )}
-      <div className="mt-auto flex flex-col gap-3 pt-3">
-        <ThemeSwitcher compact={collapsed} />
+      <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-hidden">
+        {nav.groups.map((group) => (
+          <div key={group.label ?? group.items.map((it) => it.href).join()} role={group.label ? 'group' : undefined} aria-label={group.label} className="flex flex-col gap-0.5">
+            {collapsed || !group.label ? null : (
+              <p aria-hidden="true" className="mb-1 px-3 text-[11px] font-medium tracking-[.1em] text-white/65 uppercase">
+                {group.label}
+              </p>
+            )}
+            {group.items.map((it) => (
+              <NavLink key={it.href} item={it} collapsed={collapsed} active={path === it.href || (it.href !== homeHref && path.startsWith(it.href + '/'))} />
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="mt-auto flex flex-none flex-col gap-2.5 border-t border-white/15 pt-3">
+        <ThemeSwitcher compact={collapsed} inverse />
         {guest && collapsed ? (
-          <Link href={guest.signInHref} title={guest.t.signIn} className={cn(buttonVariants({ variant: 'ghost', size: 'icon-lg' }), 'self-center text-ink-muted')}>
+          <Link href={guest.signInHref} title={guest.t.signIn} className={cn('flex size-10 items-center justify-center self-center rounded-xl text-white/70 hover:bg-white/10 hover:text-white', onNav)}>
             <Icon name="logout" size={18} className="-scale-x-100 rtl:scale-x-100" />
             <span className="sr-only">{guest.t.signIn}</span>
           </Link>
         ) : guest ? (
-          <Card size="sm" className="rounded-2xl shadow-card ring-line">
+          <Card size="sm" className="rounded-2xl bg-white/10 text-white shadow-none ring-0">
             <CardContent className="flex flex-col gap-2.5">
               <strong className="text-sm font-semibold">{guest.t.keepTitle}</strong>
-              <span className="text-[13px] leading-normal text-ink-muted">{guest.t.keepBody}</span>
-              <Link href={guest.signUpHref} className={cn(buttonVariants(), 'h-[38px] rounded-[10px] bg-ink shadow-card hover:bg-ink/85')}>
+              <span className="text-[13px] leading-normal text-white/75">{guest.t.keepBody}</span>
+              <Link href={guest.signUpHref} className={cn('flex h-[38px] items-center justify-center gap-2 rounded-[10px] bg-white text-sm font-medium text-hero hover:bg-white/90 [&_svg]:size-4', onNav)}>
                 <UserPlus aria-hidden="true" />
                 {guest.t.createAccount}
               </Link>
-              <Link href={guest.signInHref} className={cn(buttonVariants({ variant: 'link' }), 'text-brand')}>
+              <Link href={guest.signInHref} className={cn(buttonVariants({ variant: 'link' }), 'text-white', onNav)}>
                 <LogIn className="rtl:-scale-x-100" aria-hidden="true" />
                 {guest.t.signIn}
               </Link>
@@ -170,7 +200,7 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
         ) : (
           <form action={logoutAction}>
             <input type="hidden" name="lang" value={lang} />
-            <Button type="submit" variant="ghost" className={cn('h-10 w-full gap-3 rounded-xl px-2.5 text-ink-muted hover:bg-surface', collapsed ? 'justify-center' : 'justify-start')}>
+            <Button type="submit" variant="ghost" className={cn('h-9 w-full gap-2.5 rounded-xl px-3 text-sm font-normal text-white/65 hover:bg-white/10 hover:text-white', onNav, collapsed ? 'justify-center' : 'justify-start')}>
               <Icon name="logout" size={18} className="rtl:-scale-x-100" />
               {collapsed ? <span className="sr-only">{t.signOut}</span> : t.signOut}
             </Button>
@@ -180,11 +210,10 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
     </nav>
   );
 
-  const panel = 'rounded-[var(--radius-panel)] border border-line bg-white dark:bg-panel';
-  const lgPanel = 'bg-white lg:rounded-[var(--radius-panel)] lg:border lg:border-line dark:bg-panel';
+  const lgPanel = 'bg-white lg:rounded-[var(--radius-panel)] lg:border lg:border-panel-line dark:bg-panel';
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-white lg:p-3 dark:bg-panel">
+    <div className="flex h-dvh flex-col overflow-hidden bg-page lg:p-3.5">
       {/* Mobile top bar */}
       <header className="relative z-50 flex items-center gap-2 border-b border-line bg-panel p-2 lg:hidden">
         <Button variant="ghost" size="icon-lg" onClick={() => setDrawer(true)} aria-label={t.shell.menu} className="hover:bg-surface">
@@ -209,7 +238,7 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
         <SheetContent
           side={lang === 'ar' ? 'right' : 'left'}
           showCloseButton={false}
-          className="w-72 gap-0 p-0 lg:hidden"
+          className="w-72 gap-0 border-0 bg-hero p-0 lg:hidden"
           onClick={(e) => {
             if ((e.target as Element).closest('a')) setDrawer(false);
           }}
@@ -219,15 +248,15 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
         </SheetContent>
       </Sheet>
 
-      <div ref={row} className="flex min-h-0 flex-1 gap-2.5">
-        <aside className={cn('hidden flex-none lg:block', panel, navCollapsed ? 'w-[68px]' : 'w-[18%] min-w-[248px]')}>{navPanel(navCollapsed)}</aside>
+      <div ref={row} className="flex min-h-0 flex-1 gap-3.5">
+        <aside className={cn('hidden flex-none overflow-hidden rounded-[var(--radius-panel)] lg:block', navCollapsed ? 'w-[68px]' : 'w-[18%] min-w-[252px]')}>{navPanel(navCollapsed)}</aside>
 
         {showChat ? (
           <>
             <section
               ref={chatEl}
               aria-label={t.shell.chatTab}
-              className={cn(tab === 'chat' ? 'flex' : 'hidden', 'min-h-0 flex-1 flex-col lg:flex lg:min-w-[340px] lg:flex-none lg:basis-[32%]', lgPanel)}
+              className={cn(tab === 'chat' ? 'flex' : 'hidden', 'relative min-h-0 flex-1 flex-col overflow-hidden bg-chat lg:flex lg:min-w-[340px] lg:flex-none lg:basis-[32%] lg:rounded-[var(--radius-panel)] lg:shadow-chat')}
             >
               {chat}
             </section>
@@ -249,16 +278,20 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, recent, homeHre
         <main
           className={cn(
             !showChat || tab === 'workspace' ? 'flex' : 'hidden',
-            'min-h-0 min-w-0 flex-1 flex-col lg:flex',
-            guest ? 'overflow-hidden' : 'overflow-y-auto',
+            'relative min-h-0 min-w-0 flex-1 flex-col overflow-hidden break-words lg:flex',
             lgPanel,
           )}
         >
-          <div className="relative z-50 hidden items-center justify-end gap-2 px-6 pt-4 lg:flex">
+          <div className="relative z-50 hidden shrink-0 items-center justify-end gap-2 px-6 pt-4 lg:flex">
             <LanguageSwitcher lang={lang} pathname={path} label={t.shell.language} />
             {guest ? <SignInLink href={guest.signInHref} label={guest.t.signIn} /> : null}
           </div>
-          {children}
+          <div className={cn('min-h-0 min-w-0 flex-1', guest ? 'overflow-hidden' : 'overflow-x-hidden overflow-y-auto')}>{children}</div>
+          {/* Covers the workspace (parts included), not the assistant. Height follows this panel. */}
+          <div
+            id="lesson-stage"
+            className="absolute inset-0 z-[60] flex h-full min-h-0 w-full flex-col overflow-hidden bg-white empty:hidden [&>*]:h-full [&>*]:min-h-0 dark:bg-panel"
+          />
         </main>
       </div>
     </div>
@@ -281,22 +314,19 @@ function SignInLink({ href, label, compact }: { href: string; label: string; com
   );
 }
 
-function NavLink({ item, collapsed, active, strong }: { item: NavItem; collapsed: boolean; active: boolean; strong?: boolean }) {
+function NavLink({ item, collapsed, active }: { item: NavItem; collapsed: boolean; active: boolean }) {
   return (
     <Link
       href={item.href}
       aria-current={active ? 'page' : undefined}
       title={collapsed ? item.label : undefined}
       className={cn(
-        buttonVariants({ variant: 'ghost' }),
-        'h-10 flex-none justify-start gap-3 rounded-xl px-2.5 text-sm font-normal',
-        collapsed && 'justify-center',
-        active ? 'bg-brand-soft font-medium text-brand-strong hover:bg-brand-soft hover:text-brand-strong' : 'text-ink-muted hover:bg-surface',
+        'flex h-10 flex-none items-center justify-start gap-3 rounded-xl px-3 text-[15px] focus-visible:ring-3 focus-visible:ring-white/60 focus-visible:outline-none',
+        collapsed && 'justify-center px-0',
+        active ? 'bg-white/15 font-medium text-white' : 'text-white/85 hover:bg-white/10 hover:text-white',
       )}
     >
-      <span className={strong ? 'flex size-6 items-center justify-center rounded-md bg-brand text-white' : ''}>
-        <Icon name={item.icon} size={strong ? 16 : 20} />
-      </span>
+      <Icon name={item.icon} size={20} />
       {collapsed ? <span className="sr-only">{item.label}</span> : <span className="truncate">{item.label}</span>}
     </Link>
   );
