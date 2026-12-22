@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 export function PreviewPills({ extras }: { extras?: { label: string; onClick: () => void }[] }) {
   if (!extras?.length) return null;
   return (
-    <div className="mx-3 mb-1 flex flex-wrap gap-2">
+    <div className="mx-3 mt-3 mb-1 flex flex-wrap gap-2">
       {extras.map((a) => (
         <Button variant="ghost"
           key={a.label}

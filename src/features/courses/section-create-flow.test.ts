@@ -15,6 +15,12 @@ describe('applyCreateAnswer', () => {
     expect(done.ok && done.step).toBe('done');
   });
 
+  it('lets the AI name the section when the name is skipped', () => {
+    const skipped = applyCreateAnswer('name', '  ', empty);
+    expect(skipped.ok && skipped.step).toBe('refs');
+    expect(skipped.ok && skipped.draft.title).toBe('');
+  });
+
   it('asks restrict vs general knowledge after documents are attached', () => {
     const named = applyCreateAnswer('name', 'Inertia', { ...empty, hasRefs: true });
     const refs = applyCreateAnswer('refs', 'uploaded', named.ok ? { ...named.draft, hasRefs: true } : empty);

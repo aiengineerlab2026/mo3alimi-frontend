@@ -9,7 +9,8 @@ export function applyCreateAnswer(
 ): { ok: true; step: CreateStep; draft: CreateDraft } | { ok: false; reason: 'name' | 'description' } {
   const text = raw.trim();
   if (step === 'name') {
-    if (text.length < 2) return { ok: false, reason: 'name' };
+    // Empty = let the AI name the section from its content.
+    if (text.length === 1) return { ok: false, reason: 'name' };
     return { ok: true, step: 'refs', draft: { ...draft, title: text } };
   }
   if (step === 'refs') {

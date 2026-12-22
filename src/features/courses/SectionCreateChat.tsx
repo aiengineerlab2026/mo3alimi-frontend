@@ -76,7 +76,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
       const section = await bff(`/courses/${courseId}/sections`, sectionSchema, {
         method: 'POST',
         body: {
-          title: next.title,
+          ...(next.title && { title: next.title }), // omitted: the AI names it
           targetAudience: '', // inherit the course audience
           description: next.description,
           references: nextRefs,
@@ -101,8 +101,9 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
         router.push(teacherAssessmentHref(path, courseId, assessment.id));
         return;
       }
-      router.refresh();
-      push('assistant', t.build.ready);
+      // Open the new section straight away, with all its parts.
+      onLeave?.();
+      router.push(teacherSectionHref(path, courseId, section.id));
     } catch (e) {
       router.refresh();
       setError(errText(t, e));
@@ -137,10 +138,10 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
       await skipRefs();
       return;
     }
-    if (!text && step !== 'description') return;
+    if (!text && step !== 'description' && step !== 'name') return;
     setInput('');
     setError(null);
-    push('user', text || t.build.skipDesc);
+    push('user', text || (step === 'name' ? t.build.skipName : t.build.skipDesc));
     const result = applyCreateAnswer(step, text, draft);
     if (!result.ok) {
       push('assistant', result.reason === 'description' ? t.build.needDesc : t.build.needName);
@@ -439,7 +440,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
           ) : (
             <span />
           )}
-          <Button type="submit" size="icon-lg" disabled={busy || (step !== 'description' && step !== 'refs' && !input.trim())} aria-label={chat.send} className="rounded-full disabled:opacity-40">
+          <Button type="submit" size="icon-lg" disabled={busy || ((step === 'mode' || step === 'done') && !input.trim())} aria-label={chat.send} className="rounded-full disabled:opacity-40">
             <Icon name="send" size={18} />
           </Button>
         </div>
