@@ -221,7 +221,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
           maxLength={2000}
           disabled={busy}
           placeholder={placeholder}
-          className="max-h-[300px] min-h-0 resize-none overflow-y-auto border-0 bg-transparent px-2 py-1 text-[15px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none dark:bg-transparent"
+          className="max-h-[300px] min-h-0 resize-none overflow-y-auto border-0 bg-transparent px-2 py-1 text-[15px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"
         />
         <div className="flex items-center justify-end">
           <Button type="submit" size="icon-lg" disabled={busy || (!canSendEmpty && !input.trim())} aria-label={chat.send} className="rounded-full disabled:opacity-40">

@@ -20,7 +20,6 @@ import { useCourseSectionsOffer } from '@/features/shell/course-sections-offer';
 import { useSectionPartsOffer } from '@/features/shell/section-parts-offer';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
-import { KaraokeText } from '@/features/courses/KaraokeText';
 import { Markdown } from '@/features/courses/Markdown';
 import { wordEnd } from '@/features/courses/lesson-text';
 import { setCompanion } from '@/features/courses/companion-view';
@@ -436,7 +435,7 @@ export function ChatPanel({
             maxLength={guest ? 2000 : 8000}
             disabled={outOfQuestions}
             placeholder={placeholder}
-            className="max-h-[400px] min-h-9 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-0 py-[7px] text-[15px] leading-[22px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none dark:bg-transparent"
+            className="max-h-[400px] min-h-9 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-0 py-[7px] text-[15px] leading-[22px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"
           />
           {busy ? (
             <Button type="button" variant="secondary" onClick={() => abort.current?.abort()} className="h-9 flex-none rounded-full bg-amber-soft px-3 text-alert hover:bg-amber-soft/80">
@@ -658,6 +657,9 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
         const answer = answers[p.key];
         const fb = feedback[p.key];
         const shown = adapted[p.key]?.content ?? p.content;
+        // Share of the narration already spoken (0–1), mapped onto content + question.
+        const read = isThis && playing ? playing.chars / Math.max(1, playing.text.length) : null;
+        const qLen = p.question?.length ?? 0;
         return (
           <li key={p.key} className={cn('flex flex-col gap-2.5 rounded-[18px] p-3', tone.block)}>
             <div className="flex items-center gap-2 px-1">
@@ -766,14 +768,9 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                       {offer.labels.adapting}
                     </p>
                   ) : null}
-                  {isThis && playing ? (
-                    <KaraokeText text={playing.text} chars={playing.chars} />
-                  ) : (
-                    <>
-                      {shown ? <Markdown>{shown}</Markdown> : null}
-                      {p.question ? <p className="font-medium break-words">{p.question}</p> : null}
-                    </>
-                  )}
+                  {/* While spoken, the formatted text stays and the block being read is highlighted. */}
+                  {shown ? <Markdown reading={read == null ? undefined : read * (shown.length + qLen) / Math.max(1, shown.length)}>{shown}</Markdown> : null}
+                  {p.question ? <p className={cn('font-medium break-words', read != null && read * (shown.length + qLen) > shown.length && 'rounded-md bg-brand-soft text-brand-strong')}>{p.question}</p> : null}
                   {p.visuals.map((v) => (
                     <p key={`${v.documentId}:${v.unit}`} className="flex flex-col gap-0.5 rounded-lg bg-surface px-2.5 py-1.5 text-[13px]">
                       <span className="flex min-w-0 items-center gap-1.5 font-medium">
@@ -932,7 +929,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                       ) : fb && fb !== 'pending' ? (
                         <div role="status" className="flex flex-col gap-1 rounded-xl bg-surface px-3 py-2 text-[15px]">
                           <p className={cn('text-[13px] font-semibold', tone.text)}>{offer.labels.verdict[fb.verdict]}</p>
-                          {playing?.key === `${p.key}#fb` ? <KaraokeText text={playing.text} chars={playing.chars} /> : <Markdown>{fb.text}</Markdown>}
+                          <Markdown reading={playing?.key === `${p.key}#fb` ? playing.chars / Math.max(1, playing.text.length) : undefined}>{fb.text}</Markdown>
                         </div>
                       ) : null}
                     </div>
