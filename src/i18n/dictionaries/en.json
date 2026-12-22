@@ -333,14 +333,10 @@
     "newTitle": "Create a course",
     "newSub": "Just the basics. You can change everything later.",
     "title": "Course title",
-    "titlePh": "e.g. Physics – Grade 10, term 1",
     "language": "Teaching language",
     "arabic": "Arabic",
     "english": "English",
     "description": "Description (optional)",
-    "descriptionPh": "Who is this course for and what will they achieve?",
-    "create": "Create course",
-    "creating": "Creating…",
     "tabs": {
       "sections": "Sections",
       "references": "References",
@@ -377,7 +373,7 @@
     "build": {
       "askName": "What is the section name?",
       "needName": "Please give the section a short name.",
-      "askRefs": "Add the reference documents for this section (PDF, DOCX, PPTX or TXT), or skip if you will teach from a description only.",
+      "askRefs": "Add the reference documents for this section (PDF, DOCX, PPTX, TXT or PNG/JPEG/WebP images), or skip if you will teach from a description only.",
       "askMode": "Should the lesson stay inside these documents only, or may I also use general knowledge?",
       "askDesc": "Do you want to add a description of what to teach? You can skip this if the documents are enough.",
       "askDescRequired": "What should this section teach?",
@@ -394,8 +390,9 @@
       "refsPh": "Attach files, or send empty to skip…",
       "modePh": "Only these documents, or also general knowledge…",
       "descPh": "Optional brief, or send empty to skip…",
-      "defaultAudience": "Learners of this course",
-      "previewPill": "Preview lesson"
+      "previewPill": "Preview lesson",
+      "tooManyFiles": "You can attach up to {n} files at a time.",
+      "creating": "Mo3alimi is creating your section"
     },
     "sectionTitle": "Section title",
     "sectionTitleHint": "Optional. Leave it empty and AI will suggest one.",
@@ -436,7 +433,7 @@
       "SECTION_GENERATING": "This section is being generated.",
       "VALIDATION_ERROR": "Please check the highlighted fields.",
       "UNKNOWN": "Something went wrong. Please try again.",
-      "UNSUPPORTED_FILE": "Only PDF, DOCX, PPTX and TXT files are supported, and the content must match the extension.",
+      "UNSUPPORTED_FILE": "Only PDF, DOCX, PPTX, TXT, PNG, JPEG and WebP files are supported, and the content must match the extension.",
       "FILE_TOO_LARGE": "This file is too large.",
       "EMPTY_FILE": "The file is empty.",
       "MACROS_NOT_ALLOWED": "Files with macros are not allowed.",
@@ -555,7 +552,7 @@
       "manageHint": "Reference files for this course. Each section picks which files and ranges to teach from.",
       "drop": "Drop files here or",
       "browse": "browse",
-      "types": "PDF, DOCX, PPTX or TXT · up to 20 MB each · several at once",
+      "types": "PDF, DOCX, PPTX, TXT · PNG, JPEG or WebP images · up to 20 MB each (images 10 MB)",
       "uploading": "Uploading",
       "processing": "Reading",
       "ready": "Ready",
@@ -568,13 +565,19 @@
         "pdf": "pages",
         "pptx": "slides",
         "docx": "sections",
-        "txt": "sections"
+        "txt": "sections",
+        "png": "images",
+        "jpeg": "images",
+        "webp": "images"
       },
       "unit": {
         "pdf": "Page",
         "pptx": "Slide",
         "docx": "Section",
-        "txt": "Section"
+        "txt": "Section",
+        "png": "Image",
+        "jpeg": "Image",
+        "webp": "Image"
       },
       "flagged": "This file contains text that looks like instructions to an AI. It is only ever used as source material; review it before publishing.",
       "remove": "Remove file",
@@ -587,11 +590,13 @@
       "modeMix": "References + general knowledge",
       "modeMixHint": "Ground in the files, add explanations and examples where helpful.",
       "waitReady": "Wait until the selected files are ready.",
-      "tooLarge": "is larger than 20 MB",
-      "badType": "is not a PDF, DOCX, PPTX or TXT file",
+      "tooLarge": "is too large (20 MB, images 10 MB)",
+      "badType": "is not a PDF, DOCX, PPTX, TXT, PNG, JPEG or WebP file",
       "save": "Save references",
       "saved": "References saved",
-      "needsTopicOrRefs": "Add a reference file or describe what to teach."
+      "needsTopicOrRefs": "Add a reference file or describe what to teach.",
+      "showDuring": "Show during explanation",
+      "showDuringHint": "Students see it while the related part is explained. Unchecked: used only as AI knowledge."
     },
     "indexing": "Reading your references…",
     "indexingBody": "Indexing the selected ranges so the lesson follows your material.",
@@ -663,7 +668,6 @@
     "actSettings": "Settings",
     "seeAll": "See all",
     "newCourse": "New course",
-    "askCourse": "Let's build your course. Start with the basics: you can change everything later, and next we'll add the first section together.",
     "answerPh": "Type the answer as a student would…",
     "removeAnswer": "Remove answer box",
     "filterAll": "All",
@@ -679,6 +683,84 @@
     "removeFile": "Remove {name}",
     "arVoiceHint": "Your device only has a basic Arabic voice, so some words may sound wrong. For clear reading, add a better one: on a Mac, System Settings → Accessibility → Spoken Content → System voice → Manage voices → Arabic → Majed.",
     "voiceUnavailable": "The high-quality Arabic voice isn't available right now.",
-    "useDeviceVoice": "Use device voice"
+    "useDeviceVoice": "Use device voice",
+    "companionTitle": "Lesson material",
+    "companionMissing": "This page could not be shown.",
+    "unusedVisuals": "Not shown in any part: {names}. The AI found no part where it fits; it is still used as knowledge.",
+    "aud": {
+      "title": "Audience and teaching style",
+      "hint": "Every section follows these settings in its explanations, narration, examples, questions and exams. A section can override them.",
+      "audiencePh": "e.g. engineering faculty students, primary school pupils, experienced developers",
+      "recommend": "Suggest with AI",
+      "recommending": "Suggesting…",
+      "recommended": "AI suggestion applied. Change anything you like.",
+      "recommendFailed": "Couldn't get a suggestion. Choose the settings yourself.",
+      "aiDecides": "Let AI choose",
+      "inherit": "Course setting ({value})",
+      "difficulty": "Difficulty",
+      "vocabulary": "Vocabulary",
+      "depth": "Explanation depth",
+      "style": "Teaching style",
+      "opts": {
+        "difficulty": {
+          "beginner": "Beginner",
+          "intermediate": "Intermediate",
+          "advanced": "Advanced"
+        },
+        "vocabulary": {
+          "simple": "Simple",
+          "standard": "Standard",
+          "technical": "Technical"
+        },
+        "depth": {
+          "overview": "Overview",
+          "standard": "Standard",
+          "in_depth": "In depth"
+        },
+        "style": {
+          "friendly": "Friendly",
+          "academic": "Academic",
+          "practical": "Practical, hands-on",
+          "socratic": "Question-led (Socratic)"
+        }
+      },
+      "optional": "Prerequisites and prior knowledge (optional)",
+      "prerequisites": "Prerequisites",
+      "prerequisitesPh": "e.g. Calculus I, basic algebra",
+      "priorKnowledge": "What learners already know",
+      "priorKnowledgePh": "e.g. they have written simple Python scripts",
+      "sectionHint": "Empty fields use the course settings.",
+      "sectionAudiencePh": "Course audience: {value}",
+      "missingAudience": "Add a target audience so AI can adapt the content to your learners.",
+      "affected": "{n} generated sections were made with the previous settings.",
+      "regenerateAffected": "Regenerate them",
+      "confirmRegenerate": "Regenerate {n} sections with the new settings? Each gets a new draft to review; the saved parts stay until you save that draft.",
+      "regenerated": "Regeneration started for {n} sections. Open each one to review its draft.",
+      "confirmRegenerateSection": "These settings change how this section is taught. Regenerate it now? You'll review the new draft before it replaces the saved parts."
+    },
+    "cbuild": {
+      "askTitle": "Let's build your course. What is it called?",
+      "titlePh": "Course title…",
+      "needTitle": "The course needs a name of at least 2 characters.",
+      "askDescription": "Describe the course in a sentence or two: what will learners achieve? You can skip this.",
+      "descriptionPh": "Optional description, or send empty to skip…",
+      "skipped": "Skip",
+      "askAudience": "Who is this course for? For example: engineering faculty students, primary school pupils or experienced developers.",
+      "audiencePh": "Target audience…",
+      "needAudience": "Tell me who the learners are (at least 3 characters) so I can adapt the content to them.",
+      "levels": "Here's how I suggest teaching this audience. Change anything below, then send to continue.",
+      "levelsFailed": "I couldn't suggest settings right now. Choose them below or leave them to AI, then send to continue.",
+      "levelsPh": "Send to continue…",
+      "askLanguageClear": "I'll teach it in {language}. Send to confirm, or choose another language.",
+      "askLanguageUnclear": "Which language should this course be taught in?",
+      "languagePh": "Arabic or English…",
+      "needLanguage": "Please choose Arabic or English.",
+      "askPrerequisites": "Are there prerequisites learners should have? You can skip this.",
+      "prerequisitesPh": "e.g. Calculus I, or send empty to skip…",
+      "askPriorKnowledge": "What do the learners already know about this topic? You can skip this.",
+      "priorKnowledgePh": "e.g. they've written simple Python scripts, or send empty to skip…",
+      "creating": "Mo3alimi is creating your course",
+      "failed": "I couldn't create the course. Send again to retry."
+    }
   }
 }

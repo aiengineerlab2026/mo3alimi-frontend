@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { z } from 'zod';
 import { EmptyPanel } from '@/components/page-layout';
+import { CompanionView } from './CompanionView';
+import { setCompanion, useCompanion } from './companion-view';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { setSectionPartsOffer } from '@/features/shell/section-parts-offer';
@@ -12,16 +14,19 @@ import { bff } from './client-api';
 import { errText } from './CourseForms';
 import { speakable } from './lesson-text';
 import { partsFromDraft } from './preview-parts';
-import { assessmentSchema, jobSchema, partSchema, QUESTION_TYPES, sectionDetailSchema, sectionSchema, type Part, type Section, type SectionDraft } from './types';
+import { assessmentSchema, jobSchema, partSchema, QUESTION_TYPES, sectionDetailSchema, sectionSchema, type Audience, type Part, type Section, type SectionDraft } from './types';
 
 type T = Dictionary['courses'];
+const sortedJson = (o: object) => JSON.stringify(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 
-export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; initial: { section: Section; parts: Part[]; draft: SectionDraft | null } }) {
+export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; initial: { section: Section; parts: Part[]; draft: SectionDraft | null; courseAudience: Audience } }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { section, parts, draft } = data;
+  const companion = useCompanion();
+  useEffect(() => () => setCompanion(null), [section.id]);
   const review = section.status === 'review' && draft ? draft : null;
   const previewParts = review ? partsFromDraft(section.id, review) : parts;
 
@@ -60,6 +65,9 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
       fileTooBig: t.fileTooBig,
       removeFile: t.removeFile,
       arVoiceHint: t.arVoiceHint,
+      unusedVisuals: t.unusedVisuals,
+      companionTitle: t.companionTitle,
+      unitNames: t.refs.unit,
       voiceUnavailable: t.voiceUnavailable,
       useDeviceVoice: t.useDeviceVoice,
     };
@@ -67,7 +75,6 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
       busy: busy || section.status === 'generating',
       labels,
       lang: courseLang,
-      speechUrl: `/api/v1/sections/${section.id}/speech`,
       parts: previewParts.map((p) => ({
         key: p.id,
         typeLabel: t.partType[p.type],
@@ -79,16 +86,25 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         options: p.options,
         correctOptionId: p.correctOptionId,
         attachmentRequired: p.attachmentRequired,
+        visuals: p.visuals,
       })),
-      settings: { title: section.title, audience: section.targetAudience, description: section.description },
+      unusedVisuals: review?.unusedVisuals ?? [],
+      settings: { title: section.title, audience: section.targetAudience, description: section.description, override: section.audienceOverride, courseAudience: data.courseAudience },
+      coursesT: t,
       suggestedAssessments: review?.suggestedAssessments ?? section.suggestedAssessments,
       saveSettings: async (next) => {
         setError(null);
         try {
           await bff(`/sections/${section.id}`, sectionSchema, {
             method: 'PATCH',
-            body: { title: next.title, targetAudience: next.audience, description: next.description },
+            body: { title: next.title, targetAudience: next.audience, description: next.description, audienceOverride: next.override },
           });
+          // Content made with the old audience settings: offer to regenerate (a new draft; saved parts stay until accepted).
+          const audienceChanged = next.audience !== section.targetAudience || sortedJson(next.override) !== sortedJson(section.audienceOverride);
+          const generated = section.status === 'review' || data.parts.length > 0;
+          if (audienceChanged && generated && confirm(t.aud.confirmRegenerateSection)) {
+            await bff(`/sections/${section.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `aud-${section.id}-${Date.now()}` } });
+          }
           setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
         } catch (e) {
           setError(errText(t, e));
@@ -207,7 +223,7 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         : undefined,
     });
     return () => setSectionPartsOffer(null);
-  }, [busy, courseId, courseLang, data.parts, lang, previewParts, review, router, section.description, section.id, section.status, section.suggestedAssessments, section.targetAudience, section.title, t]);
+  }, [busy, courseId, courseLang, data.courseAudience, data.parts, lang, previewParts, review, router, section.description, section.audienceOverride, section.id, section.status, section.suggestedAssessments, section.targetAudience, section.title, t]);
 
   const reload = useCallback(async () => {
     setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
@@ -275,6 +291,8 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
           <Sparkles aria-hidden="true" />
           {t.generate}
         </Button>
+      ) : companion ? (
+        <CompanionView t={t} visuals={companion} />
       ) : (
         <EmptyPanel />
       )}

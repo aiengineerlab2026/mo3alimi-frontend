@@ -18,11 +18,48 @@ export const QUESTION_TYPES: ReadonlySet<PartType> = new Set(['interactive_quest
 
 const date = z.coerce.date();
 
+/** Audience and teaching settings: set on the course, inherited by sections. A null level = the AI chooses. */
+export const DIFFICULTY = ['beginner', 'intermediate', 'advanced'] as const;
+export const VOCABULARY = ['simple', 'standard', 'technical'] as const;
+export const DEPTH = ['overview', 'standard', 'in_depth'] as const;
+export const STYLE = ['friendly', 'academic', 'practical', 'socratic'] as const;
+export const LEVELS = { difficulty: DIFFICULTY, vocabulary: VOCABULARY, depth: DEPTH, style: STYLE } as const;
+export type LevelKey = keyof typeof LEVELS;
+export const audienceSchema = z.object({
+  targetAudience: z.string().default(''),
+  difficulty: z.enum(DIFFICULTY).nullable().default(null),
+  vocabulary: z.enum(VOCABULARY).nullable().default(null),
+  depth: z.enum(DEPTH).nullable().default(null),
+  style: z.enum(STYLE).nullable().default(null),
+  prerequisites: z.string().default(''),
+  priorKnowledge: z.string().default(''),
+});
+export type Audience = z.output<typeof audienceSchema>;
+export const EMPTY_AUDIENCE: Audience = audienceSchema.parse({});
+/** Section overrides: an absent key inherits the course. */
+export const audienceOverrideSchema = z.object({
+  difficulty: z.enum(DIFFICULTY).nullable().optional(),
+  vocabulary: z.enum(VOCABULARY).nullable().optional(),
+  depth: z.enum(DEPTH).nullable().optional(),
+  style: z.enum(STYLE).nullable().optional(),
+  prerequisites: z.string().optional(),
+  priorKnowledge: z.string().optional(),
+});
+export type AudienceOverride = z.output<typeof audienceOverrideSchema>;
+export const recommendationSchema = z.object({
+  difficulty: z.enum(DIFFICULTY),
+  vocabulary: z.enum(VOCABULARY),
+  depth: z.enum(DEPTH),
+  style: z.enum(STYLE),
+  language: z.enum(['ar', 'en']).nullable(),
+});
+
 export const courseSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   language: z.enum(['ar', 'en']),
   description: z.string(),
+  audience: audienceSchema.default(EMPTY_AUDIENCE),
   status: z.string(),
   sectionCount: z.number(),
   createdAt: date,
@@ -35,6 +72,7 @@ export const sectionSchema = z.object({
   position: z.number(),
   title: z.string(),
   targetAudience: z.string(),
+  audienceOverride: audienceOverrideSchema.default({}),
   description: z.string(),
   sourceMode: z.string(),
   status: z.enum(['draft', 'generating', 'review', 'ready', 'failed']),
@@ -47,12 +85,18 @@ export const sectionSchema = z.object({
   autoAssessment: z.boolean(),
   contextWarning: z.string().nullable(),
   phase: z.string().nullable().optional(),
-  references: z.array(z.object({ documentId: z.uuid(), fromUnit: z.number(), toUnit: z.number() })),
+  references: z.array(z.object({ documentId: z.uuid(), fromUnit: z.number(), toUnit: z.number(), showDuringExplanation: z.boolean().default(false) })),
   partCount: z.number(),
   updatedAt: date,
 });
 
 /** Teacher view of a part. Includes private grading fields: never pass this shape to a student page. */
+export const DOC_KINDS = ['pdf', 'docx', 'pptx', 'txt', 'png', 'jpeg', 'webp'] as const;
+
+/** A reference page/image shown in the material panel while a part is narrated. */
+export const visualSchema = z.object({ documentId: z.uuid(), unit: z.number(), kind: z.enum(DOC_KINDS), caption: z.string(), fileName: z.string().optional() });
+export type PartVisual = z.output<typeof visualSchema>;
+
 export const partSchema = z.object({
   id: z.uuid(),
   sectionId: z.uuid(),
@@ -72,6 +116,7 @@ export const partSchema = z.object({
   maxAttempts: z.number(),
   allowSkip: z.boolean(),
   attachmentRequired: z.boolean().default(false),
+  visuals: z.array(visualSchema).default([]),
   expectedAnswer: z.string().nullable(),
   correctOptionId: z.string().nullable(),
   rubric: z.string().nullable(),
@@ -80,7 +125,12 @@ export const partSchema = z.object({
   updatedAt: date,
 });
 
-export const DOC_KINDS = ['pdf', 'docx', 'pptx', 'txt'] as const;
+export const isImageKind = (k: string) => k === 'png' || k === 'jpeg' || k === 'webp';
+/** Same limits as the backend (which re-checks by file bytes). */
+export const REF_ACCEPT = '.pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg,.webp';
+const REF_EXT = /\.(pdf|docx|pptx|txt|png|jpe?g|webp)$/i;
+export const refFileProblem = (f: File): 'badType' | 'tooLarge' | null =>
+  !REF_EXT.test(f.name) ? 'badType' : f.size > (/\.(png|jpe?g|webp)$/i.test(f.name) ? 10 : 20) * 1024 * 1024 ? 'tooLarge' : null;
 export const documentSchema = z.object({
   id: z.uuid(),
   fileName: z.string(),
@@ -96,6 +146,8 @@ export const documentListSchema = z.object({ items: z.array(documentSchema) });
 export const jobSchema = z.object({ id: z.uuid(), status: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']), errorCode: z.string().nullable(), phase: z.string().nullable() });
 
 export const courseDetailSchema = z.object({ course: courseSchema, sections: z.array(sectionSchema) });
+/** PATCH /courses/:id: generated sections whose content no longer matches the new settings. */
+export const courseUpdateSchema = courseSchema.extend({ affectedSections: z.array(z.object({ id: z.uuid(), title: z.string() })).default([]) });
 /** AI-generated plan awaiting the teacher's review; nothing is saved to the section until it is accepted. */
 export const draftSchema = z.object({
   title: z.string(),
@@ -104,12 +156,13 @@ export const draftSchema = z.object({
   durationMinutes: z.number(),
   suggestedAssessments: z.array(z.string()).default([]),
   parts: z.array(
-    partSchema.pick({ type: true, title: true, content: true, narration: true, question: true, options: true, correctOptionId: true, expectedAnswer: true, rubric: true, interactionRequired: true, attachmentRequired: true, hint: true, correctFeedback: true, incorrectFeedback: true, objectives: true, citations: true }),
+    partSchema.pick({ type: true, title: true, content: true, narration: true, question: true, options: true, correctOptionId: true, expectedAnswer: true, rubric: true, interactionRequired: true, attachmentRequired: true, visuals: true, hint: true, correctFeedback: true, incorrectFeedback: true, objectives: true, citations: true }),
   ),
   contextWarning: z.string().nullable(),
+  unusedVisuals: z.array(z.string()).default([]),
 });
 export type SectionDraft = z.infer<typeof draftSchema>;
-export const sectionDetailSchema = z.object({ section: sectionSchema, parts: z.array(partSchema), draft: draftSchema.nullable() });
+export const sectionDetailSchema = z.object({ section: sectionSchema, parts: z.array(partSchema), draft: draftSchema.nullable(), courseAudience: audienceSchema.default(EMPTY_AUDIENCE) });
 
 export type Course = z.output<typeof courseSchema>;
 export type Section = z.output<typeof sectionSchema>;

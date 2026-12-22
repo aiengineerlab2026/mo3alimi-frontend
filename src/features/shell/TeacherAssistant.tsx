@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BookOpen, ClipboardCheck, ClipboardList, Plus, RefreshCw, Settings2, Users } from 'lucide-react';
 import { ChatPanel, type SectionChatTool } from '@/features/chat/ChatPanel';
-import { CreateCourseForm } from '@/features/courses/CourseForms';
+import { CourseCreateChat } from '@/features/courses/CourseCreateChat';
 import { SectionCreateChat } from '@/features/courses/SectionCreateChat';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { useCourseSectionsOffer } from './course-sections-offer';
@@ -49,6 +49,7 @@ export function TeacherAssistant({ chat, courses, name }: { chat: Dictionary['ch
     setTool((x) => (x === 'pickSection' ? null : 'pickSection'));
   };
 
+  if (creatingCourse) return <CourseCreateChat key={path} t={courses} chat={chat} lang={lang} />;
   if (building && courseId) {
     return <SectionCreateChat t={courses} chat={chat} courseId={courseId} onLeave={() => setStartedFor(null)} />;
   }
@@ -82,14 +83,6 @@ export function TeacherAssistant({ chat, courses, name }: { chat: Dictionary['ch
       />
     ) : undefined;
   const shownTool = editing ? (tool === 'pickSection' ? null : tool) : tool === 'pickSection' ? tool : null;
-  const intro = creatingCourse ? (
-    <div className="flex flex-col gap-3">
-      <p className="m3-prose text-[15px]">{courses.askCourse}</p>
-      <div className="rounded-2xl border border-line bg-white p-4 shadow-card dark:bg-panel">
-        <CreateCourseForm key={path} t={courses} lang={lang} next={(id) => `/${lang}/teacher/courses/${id}?build=1`} />
-      </div>
-    </div>
-  ) : undefined;
   const welcome = {
     name: name.split(/\s+/)[0] ?? name,
     suggestions: [
@@ -99,5 +92,5 @@ export function TeacherAssistant({ chat, courses, name }: { chat: Dictionary['ch
       { title: chat.sugClasses, sub: chat.sugClassesSub, icon: Users, tone: 'bg-violet-soft text-violet', prompt: chat.sugClassesPrompt },
     ],
   };
-  return <ChatPanel t={chat} role="teacher" extraPills={pills} actions={card} intro={intro} welcome={welcome} sectionTool={shownTool} onSectionTool={setTool} />;
+  return <ChatPanel t={chat} role="teacher" extraPills={pills} actions={card} welcome={welcome} sectionTool={shownTool} onSectionTool={setTool} />;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { Paperclip } from 'lucide-react';
+import { Paperclip, X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -24,6 +24,8 @@ import {
   sectionDetailSchema,
   sectionSchema,
   type CourseDocument,
+  refFileProblem,
+  REF_ACCEPT,
   type SectionRef,
   type SourceMode,
 } from './types';
@@ -34,11 +36,11 @@ interface Line {
   id: number;
   role: 'user' | 'assistant';
   text: string;
+  /** Documents this message sent: their show-during toggles render under it. */
+  docs?: string[];
 }
 
-const ACCEPT = '.pdf,.docx,.pptx,.txt';
-const EXT = /\.(pdf|docx|pptx|txt)$/i;
-const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_PENDING = 10;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: ChatT; courseId: string; onLeave?: () => void }) {
@@ -47,6 +49,10 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   const [step, setStep] = useState<CreateStep>('name');
   const [draft, setDraft] = useState<CreateDraft>({ title: '', description: '', sourceMode: 'general', hasRefs: false });
   const [refs, setRefs] = useState<SectionRef[]>([]);
+  const [refNames, setRefNames] = useState<Readonly<Record<string, string>>>({});
+  // Picked but not sent yet: the teacher can remove any before sending.
+  const [pending, setPending] = useState<File[]>([]);
+  const [fileNote, setFileNote] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([{ id: 1, role: 'assistant', text: t.build.askName }]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
@@ -58,7 +64,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   const nextId = useRef(2);
   const wantAssessment = useRef(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
-  const push = (role: Line['role'], text: string) => setLines((m) => [...m, { id: nextId.current++, role, text }]);
+  const push = (role: Line['role'], text: string, docs?: string[]) => setLines((m) => [...m, { id: nextId.current++, role, text, docs }]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
@@ -71,7 +77,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
         method: 'POST',
         body: {
           title: next.title,
-          targetAudience: t.build.defaultAudience,
+          targetAudience: '', // inherit the course audience
           description: next.description,
           references: nextRefs,
           ...(nextRefs.length && { sourceMode: next.sourceMode }),
@@ -120,6 +126,13 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   async function answer(raw: string) {
     const text = raw.trim();
     if (busy) return;
+    if (step === 'refs' && pending.length) {
+      const files = pending;
+      setPending([]);
+      setFileNote(null);
+      await onFiles(files);
+      return;
+    }
     if (!text && step === 'refs') {
       await skipRefs();
       return;
@@ -150,27 +163,36 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
     push('assistant', t.build.askDescRequired);
   }
 
-  async function onFiles(list: FileList | null) {
-    if (!list?.length || busy || step !== 'refs') return;
+  /** Validates and stages picked files; uploading waits for send. */
+  function pick(list: FileList | null) {
+    const picked = Array.from(list ?? []); // copy first: the FileList empties when the input resets
+    if (fileRef.current) fileRef.current.value = '';
+    const bad = picked.map((f) => ({ f, problem: refFileProblem(f) })).filter((x) => x.problem);
+    const ok = picked.filter((f) => !refFileProblem(f) && !pending.some((p) => p.name === f.name && p.size === f.size));
+    setPending([...pending, ...ok].slice(0, MAX_PENDING));
+    const first = bad[0];
+    setFileNote(first?.problem ? `${first.f.name}: ${t.refs[first.problem]}` : pending.length + ok.length > MAX_PENDING ? t.build.tooManyFiles.replace('{n}', String(MAX_PENDING)) : null);
+  }
+
+  async function onFiles(list: File[]) {
+    if (!list.length || busy || step !== 'refs') return;
     setBusy(true);
     setError(null);
     const added: SectionRef[] = [];
     const names: string[] = [];
     try {
-      for (const file of [...list]) {
-        if (!EXT.test(file.name)) {
-          push('assistant', `${file.name}: ${t.refs.badType}`);
-          continue;
-        }
-        if (file.size > MAX_BYTES) {
-          push('assistant', `${file.name}: ${t.refs.tooLarge}`);
+      for (const file of list) {
+        const problem = refFileProblem(file);
+        if (problem) {
+          push('assistant', `${file.name}: ${t.refs[problem]}`);
           continue;
         }
         try {
           const doc = await bffUpload(`/courses/${courseId}/documents`, documentSchema, file);
           const ready = await waitDoc(doc);
-          added.push({ documentId: ready.id, fromUnit: 1, toUnit: Math.max(1, ready.unitCount) });
+          added.push({ documentId: ready.id, fromUnit: 1, toUnit: Math.max(1, ready.unitCount), showDuringExplanation: false });
           names.push(ready.fileName);
+          setRefNames((n) => ({ ...n, [ready.id]: ready.fileName }));
         } catch (e) {
           push('assistant', `${file.name}: ${errText(t, e)}`);
         }
@@ -180,7 +202,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
       setRefs(nextRefs);
       const next = { ...draft, hasRefs: true };
       setDraft(next);
-      push('user', names.join(', '));
+      push('user', names.join(', '), added.map((r) => r.documentId));
       setStep('mode');
       push('assistant', t.build.askMode);
     } catch (e) {
@@ -252,6 +274,36 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   const placeholder =
     step === 'name' ? t.build.namePh : step === 'refs' ? t.build.refsPh : step === 'mode' ? t.build.modePh : t.build.descPh;
 
+  // Editable until the section is created, then a read-only record of the choice.
+  const editable = step === 'mode' || step === 'description';
+  function docToggles(ids: string[]) {
+    return (
+      <fieldset className="flex w-full flex-col gap-2 rounded-xl border border-line bg-panel p-3">
+        <legend className="sr-only">{t.refs.showDuring}</legend>
+        {refs
+          .filter((r) => ids.includes(r.documentId))
+          .map((r) => (
+            <label key={r.documentId} className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 flex-none accent-[var(--color-brand)]"
+                checked={r.showDuringExplanation}
+                disabled={!editable}
+                onChange={(e) => setRefs((all) => all.map((x) => (x.documentId === r.documentId ? { ...x, showDuringExplanation: e.target.checked } : x)))}
+              />
+              <span className="min-w-0">
+                <span className="block truncate font-medium" dir="auto">
+                  {refNames[r.documentId] ?? ''}
+                </span>
+                <span className="block">{t.refs.showDuring}</span>
+              </span>
+            </label>
+          ))}
+        {editable ? <p className="text-xs text-subtle">{t.refs.showDuringHint}</p> : null}
+      </fieldset>
+    );
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-none items-center px-4 pt-3 pb-1">
@@ -261,9 +313,10 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
         <div className="flex flex-col gap-4">
           {lines.map((m) =>
             m.role === 'user' ? (
-              <p key={m.id} className="m3-prose max-w-[85%] self-end whitespace-pre-wrap rounded-[16px_16px_4px_16px] bg-line-soft px-3.5 py-2.5 text-[15px] rtl:rounded-[16px_16px_16px_4px]">
-                {m.text}
-              </p>
+              <div key={m.id} className="flex max-w-[85%] flex-col items-end gap-2 self-end">
+                <p className="m3-prose whitespace-pre-wrap rounded-[16px_16px_4px_16px] bg-line-soft px-3.5 py-2.5 text-[15px] rtl:rounded-[16px_16px_16px_4px]">{m.text}</p>
+                {m.docs?.length ? docToggles(m.docs) : null}
+              </div>
             ) : (
               <div key={m.id} className="flex gap-2">
                 <Avatar className="mt-0.5 size-7 rounded-lg after:rounded-lg">
@@ -278,7 +331,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
               </div>
             ),
           )}
-          {waiting ? <ThinkingStatus label={chat.thinking} /> : null}
+          {waiting ? <ThinkingStatus label={t.build.creating} /> : null}
         </div>
         {error ? (
           <p role="alert" className="mt-3 text-sm text-danger">
@@ -329,16 +382,47 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
           placeholder={placeholder}
           className="max-h-[400px] min-h-0 resize-none overflow-y-auto border-0 bg-transparent px-2 py-1 text-[15px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none dark:bg-transparent"
         />
+        {step === 'refs' && pending.length ? (
+          <ul className="flex flex-wrap gap-1.5 px-1 pb-1">
+            {pending.map((f, i) => (
+              <li key={`${f.name}-${f.size}`} className="flex h-7 max-w-full items-center gap-1 rounded-full bg-brand-soft ps-2.5 pe-1 text-xs text-brand">
+                <Paperclip className="size-3 flex-none" aria-hidden="true" />
+                <span className="min-w-0 truncate" dir="auto">
+                  {f.name}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="size-5 rounded-full hover:bg-white/60 dark:hover:bg-white/10"
+                  aria-label={chat.removeFile.replace('{name}', f.name)}
+                  title={chat.removeFile.replace('{name}', f.name)}
+                  onClick={() => {
+                    setPending((all) => all.filter((_, j) => j !== i));
+                    setFileNote(null);
+                  }}
+                >
+                  <X className="size-3" aria-hidden="true" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {fileNote ? (
+          <p role="status" className="px-1 pb-1 text-xs text-alert">
+            {fileNote}
+          </p>
+        ) : null}
         <div data-composer-pad className="flex items-center justify-between gap-2">
           {step === 'refs' ? (
             <>
               <input
                 ref={fileRef}
                 type="file"
-                accept={ACCEPT}
+                accept={REF_ACCEPT}
                 multiple
                 className="sr-only"
-                onChange={(e) => void onFiles(e.target.files)}
+                onChange={(e) => pick(e.target.files)}
               />
               <Button
                 type="button"

@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, CheckCircle2, FileText, Loader2, Presentation, Trash2, Upload, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileText, ImageIcon, Loader2, Presentation, Trash2, Upload, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Badge } from '@/components/ui/badge';
@@ -10,12 +10,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff, bffUpload, ClientApiError } from './client-api';
 import { errText } from './CourseForms';
-import { documentListSchema, documentSchema, type CourseDocument, type SectionRef, type SourceMode } from './types';
+import { documentListSchema, documentSchema, isImageKind, REF_ACCEPT, refFileProblem, type CourseDocument, type SectionRef, type SourceMode } from './types';
 
 type T = Dictionary['courses'];
-const MAX_BYTES = 20 * 1024 * 1024;
-const ACCEPT = '.pdf,.docx,.pptx,.txt';
-const EXT = /\.(pdf|docx|pptx|txt)$/i;
 const fileSize = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 
 /** Course documents with live status: polls while any file is still being read. */
@@ -41,7 +38,8 @@ export function useCourseDocuments(courseId: string) {
     const accepted: CourseDocument[] = [];
     for (const file of files) {
       const key = `${file.name}-${file.size}-${file.lastModified}`;
-      const local = !EXT.test(file.name) ? `${file.name} ${t.refs.badType}` : file.size > MAX_BYTES ? `${file.name} ${t.refs.tooLarge}` : null;
+      const problem = refFileProblem(file);
+      const local = problem ? `${file.name} ${t.refs[problem]}` : null;
       setUploads((u) => [...u.filter((x) => x.key !== key), { key, name: file.name, error: local }]);
       if (local) continue;
       try {
@@ -93,7 +91,7 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
     const done = docs.filter((d) => autoSelect.current.has(d.id) && d.status !== 'processing');
     if (!done.length) return;
     for (const d of done) autoSelect.current.delete(d.id);
-    const fresh = done.filter((d) => d.status === 'ready' && !selected(d.id)).map((d) => ({ documentId: d.id, fromUnit: 1, toUnit: d.unitCount }));
+    const fresh = done.filter((d) => d.status === 'ready' && !selected(d.id)).map((d) => ({ documentId: d.id, fromUnit: 1, toUnit: d.unitCount, showDuringExplanation: false }));
     if (fresh.length) selection.onChange([...selection.value, ...fresh]);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when document statuses change
   }, [docs]);
@@ -125,7 +123,7 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
           id={inputId}
           type="file"
           multiple
-          accept={ACCEPT}
+          accept={REF_ACCEPT}
           className="sr-only"
           onChange={(e) => {
             void add(e.target.files);
@@ -168,12 +166,22 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
                       checked={!!ref}
                       disabled={d.status !== 'ready' && !ref}
                       onChange={(e) =>
-                        selection.onChange(e.target.checked ? [...selection.value, { documentId: d.id, fromUnit: 1, toUnit: Math.max(1, d.unitCount) }] : selection.value.filter((r) => r.documentId !== d.id))
+                        selection.onChange(e.target.checked ? [...selection.value, { documentId: d.id, fromUnit: 1, toUnit: Math.max(1, d.unitCount), showDuringExplanation: false }] : selection.value.filter((r) => r.documentId !== d.id))
                       }
                       aria-label={`${t.refs.use}: ${d.fileName}`}
                     />
                   ) : null}
-                  {d.kind === 'pptx' ? <Presentation className="size-5 flex-none text-subtle" aria-hidden="true" /> : <FileText className="size-5 flex-none text-subtle" aria-hidden="true" />}
+                  {isImageKind(d.kind) && d.status === 'ready' ? (
+                    // Same-origin through the BFF; the backend serves only verified PNG/JPEG/WebP to the owner.
+                    // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated image
+                    <img src={`/api/v1/documents/${d.id}/units/1/image`} alt="" className="size-10 flex-none rounded-md border border-line object-cover" />
+                  ) : isImageKind(d.kind) ? (
+                    <ImageIcon className="size-5 flex-none text-subtle" aria-hidden="true" />
+                  ) : d.kind === 'pptx' ? (
+                    <Presentation className="size-5 flex-none text-subtle" aria-hidden="true" />
+                  ) : (
+                    <FileText className="size-5 flex-none text-subtle" aria-hidden="true" />
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium" dir="auto">
                       {d.fileName}
@@ -206,7 +214,21 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
                   ) : null}
                 </div>
                 {d.status === 'failed' && d.errorCode ? <p className="text-xs text-danger">{errText(t, new ClientApiError(422, d.errorCode))}</p> : null}
-                {ref && d.status === 'ready' ? <RangePicker t={t} doc={d} value={ref} onChange={(patch) => setRange(d.id, patch)} /> : null}
+                {ref && d.status === 'ready' && d.unitCount > 1 ? <RangePicker t={t} doc={d} value={ref} onChange={(patch) => setRange(d.id, patch)} /> : null}
+                {ref && d.status === 'ready' ? (
+                  <label className="flex items-start gap-2 ps-7 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 size-4 flex-none accent-[var(--color-brand)]"
+                      checked={ref.showDuringExplanation}
+                      onChange={(e) => setRange(d.id, { showDuringExplanation: e.target.checked })}
+                    />
+                    <span>
+                      <span className="block">{t.refs.showDuring}</span>
+                      <span className="text-xs text-subtle">{t.refs.showDuringHint}</span>
+                    </span>
+                  </label>
+                ) : null}
               </li>
             );
           })}

@@ -1,6 +1,17 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
+import type { Audience, AudienceOverride, PartVisual } from '@/features/courses/types';
+import type { Dictionary } from '@/i18n/get-dictionary';
+
+export interface SectionSettings {
+  title: string;
+  audience: string;
+  description: string;
+  override: AudienceOverride;
+  /** What the section inherits. */
+  courseAudience: Audience;
+}
 
 export interface SectionPartView {
   key: string;
@@ -15,6 +26,7 @@ export interface SectionPartView {
   options: { id: string; text: string }[] | null;
   correctOptionId: string | null;
   attachmentRequired: boolean;
+  visuals: PartVisual[];
 }
 
 export interface SectionPartsOffer {
@@ -41,6 +53,8 @@ export interface SectionPartsOffer {
     correct: string;
     draftIntro: string; // "{n}" = number of draft parts
     yourAnswer: string;
+    companionTitle: string;
+    unitNames: Record<PartVisual['kind'], string>; // "Page", "Slide", …
     answerPh: string;
     removeAnswer: string;
     requireAttachment: string;
@@ -49,18 +63,23 @@ export interface SectionPartsOffer {
     fileTooBig: string; // "{name}"
     removeFile: string; // "{name}"
     arVoiceHint: string;
+    unusedVisuals: string; // "{names}"
     voiceUnavailable: string;
     useDeviceVoice: string;
   };
   lang: 'ar' | 'en';
   /** Server narration endpoint (neural voice, cached per course). */
   speechUrl?: string;
+  /** Draft review: references marked "show" that no part uses. */
+  unusedVisuals: string[];
   parts: SectionPartView[];
-  settings: { title: string; audience: string; description: string };
+  settings: SectionSettings;
+  /** Labels for the audience fields. */
+  coursesT: Dictionary['courses'];
   suggestedAssessments: string[];
   save: (index: number, next: { title: string; content: string; question: string | null; attachmentRequired: boolean }) => Promise<void>;
   remove: (index: number) => Promise<void>;
-  saveSettings: (next: { title: string; audience: string; description: string }) => Promise<void>;
+  saveSettings: (next: SectionSettings) => Promise<void>;
   generateAssessment: (instructions: string) => Promise<void>;
   add?: () => Promise<void>;
   acceptDraft?: () => Promise<void>;

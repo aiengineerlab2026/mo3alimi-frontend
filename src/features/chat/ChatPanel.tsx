@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, ListChecks, Paperclip, Pause, Pencil, Play, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, Volume2, VolumeX, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, FileImage, ImageOff, ListChecks, Paperclip, Pause, Pencil, Play, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, Volume2, VolumeX, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
@@ -23,7 +23,10 @@ import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { KaraokeText } from '@/features/courses/KaraokeText';
 import { Markdown } from '@/features/courses/Markdown';
 import { wordEnd } from '@/features/courses/lesson-text';
+import { setCompanion } from '@/features/courses/companion-view';
 import { useBasicArabicVoice, useNarrator } from '@/features/courses/narration';
+import { SectionAudienceFields } from '@/features/courses/AudienceFields';
+import { isImageKind } from '@/features/courses/types';
 
 type Role = 'admin' | 'teacher' | 'student';
 export type SectionChatTool = 'settings' | 'assessment' | 'pickSection' | null;
@@ -455,10 +458,10 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
   const { get, supported, serverFailed, deviceVoice, chooseDeviceVoice } = useNarrator(offer.speechUrl);
   const basicArabicVoice = useBasicArabicVoice() && offer.lang === 'ar' && deviceVoice;
   const [editing, setEditing] = useState<number | null>(null);
-  // Parts start collapsed; this holds the ones the teacher opened.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  // Parts start open; this holds the ones the teacher collapsed.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (key: string) =>
-    setExpanded((cur) => {
+    setCollapsed((cur) => {
       const next = new Set(cur);
       if (!next.delete(key)) next.add(key);
       return next;
@@ -494,6 +497,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
     get()?.stop();
     setPlaying(null);
     setPaused(false);
+    setCompanion(null);
   }, [get]);
   useEffect(() => () => stopPlay(), [partKeys, stopPlay]);
   const startEdit = (i: number) => {
@@ -521,6 +525,8 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
     const my = ++token.current;
     setPaused(false);
     setPlaying({ key: p.key, chars: 0 });
+    // The part's pages/images stay in the material panel while it is spoken (and while paused).
+    setCompanion(p.visuals);
     if (!n?.supported) {
       setPlaying(null);
       return;
@@ -538,6 +544,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
         if (token.current !== my) return;
         setPlaying(null);
         setPaused(false);
+        setCompanion(null);
       });
   };
   const save = async () => {
@@ -562,6 +569,12 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
           <p className="mt-0.5 text-[15px] leading-relaxed text-ink-muted">{offer.labels.draftIntro.replace('{n}', String(offer.parts.length))}</p>
         </div>
       ) : null}
+      {offer.unusedVisuals.length ? (
+        <p role="note" className="flex gap-2 rounded-xl border border-amber/40 bg-amber-soft px-3 py-2 text-[13px] leading-relaxed text-[#7A4E06]">
+          <ImageOff className="mt-0.5 size-4 flex-none" aria-hidden="true" />
+          {offer.labels.unusedVisuals.replace('{names}', offer.unusedVisuals.join('، '))}
+        </p>
+      ) : null}
       {serverFailed && offer.lang === 'ar' ? (
         <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-amber/40 bg-amber-soft px-3 py-2 text-[13px] leading-relaxed text-[#7A4E06]">
           <VolumeX className="size-4 flex-none" aria-hidden="true" />
@@ -584,7 +597,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
         const isThis = playing?.key === p.key;
         const previewLabel = isThis ? (paused ? offer.labels.resume : offer.labels.pause) : offer.labels.preview;
         // Playing, editing or an answer box keeps a part open.
-        const open = expanded.has(p.key) || isThis || editing === i || answers[p.key] !== undefined;
+        const open = !collapsed.has(p.key) || isThis || editing === i || answers[p.key] !== undefined;
         const tone = TONES[p.tone];
         const ToneIcon = tone.icon;
         const answer = answers[p.key];
@@ -698,6 +711,27 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                       {p.question ? <p className="font-medium break-words">{p.question}</p> : null}
                     </>
                   )}
+                  {p.visuals.map((v) => (
+                    <p key={`${v.documentId}:${v.unit}`} className="flex flex-col gap-0.5 rounded-lg bg-surface px-2.5 py-1.5 text-[13px]">
+                      <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                        <FileImage className="size-3.5 flex-none" aria-hidden="true" />
+                        <span className="flex-none">{offer.labels.companionTitle}:</span>
+                        <span className="truncate" dir="auto">
+                          {v.fileName}
+                        </span>
+                        {isImageKind(v.kind) ? null : (
+                          <span className="flex-none text-subtle">
+                            · {offer.labels.unitNames[v.kind]} {v.unit}
+                          </span>
+                        )}
+                      </span>
+                      {v.caption ? (
+                        <span className="block text-subtle break-words" dir="auto">
+                          {v.caption}
+                        </span>
+                      ) : null}
+                    </p>
+                  ))}
                   {p.attachmentRequired ? (
                     <p className={cn('flex items-center gap-1.5 text-[13px] font-medium', tone.text)}>
                       <Paperclip className="size-3.5 flex-none" aria-hidden="true" />
@@ -909,6 +943,8 @@ function SectionToolForm({
         title: settings.title.trim().slice(0, 200),
         audience: settings.audience.trim().slice(0, 500),
         description: settings.description.slice(0, 6000),
+        override: settings.override,
+        courseAudience: settings.courseAudience,
       });
       onClose();
     } catch {
@@ -942,18 +978,25 @@ function SectionToolForm({
               <Input id="section-settings-title" value={settings.title} maxLength={200} disabled={offer.busy} onChange={(e) => setSettings((s) => ({ ...s, title: e.target.value }))} className="rounded-xl" />
             </div>
             <div className="flex flex-col gap-1">
-              <Label htmlFor="section-settings-audience">{offer.labels.audience}</Label>
-              <Textarea id="section-settings-audience" rows={2} value={settings.audience} maxLength={500} disabled={offer.busy} onChange={(e) => setSettings((s) => ({ ...s, audience: e.target.value }))} className="min-h-[4.5rem] rounded-xl" />
-            </div>
-            <div className="flex flex-col gap-1">
               <Label htmlFor="section-settings-description">{offer.labels.description}</Label>
               <Textarea id="section-settings-description" rows={5} value={settings.description} maxLength={6000} disabled={offer.busy} onChange={(e) => setSettings((s) => ({ ...s, description: e.target.value }))} className="min-h-28 rounded-xl" />
             </div>
+            <SectionAudienceFields
+              t={offer.coursesT}
+              course={settings.courseAudience}
+              audience={settings.audience}
+              override={settings.override}
+              disabled={offer.busy}
+              onChange={(audience, override) => setSettings((s) => ({ ...s, audience, override }))}
+            />
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="sm" disabled={offer.busy || !settings.title.trim() || settings.audience.trim().length < 3} className="rounded-xl">
+              {/* Empty audience inherits the course; otherwise it needs a real description. */}
+              <Button type="submit" size="sm" disabled={offer.busy || !settings.title.trim() || [1, 2].includes(settings.audience.trim().length)} className="rounded-xl">
+                <Check aria-hidden="true" />
                 {saveLabel}
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={onClose} className="rounded-xl">
+                <X aria-hidden="true" />
                 {cancelLabel}
               </Button>
             </div>
