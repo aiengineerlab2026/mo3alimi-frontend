@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import type { Audience, AudienceOverride, PartVisual } from '@/features/courses/types';
+import type { Audience, AudienceOverride, PartVisual, TutorTurn } from '@/features/courses/types';
 import type { Dictionary } from '@/i18n/get-dictionary';
 
 export interface SectionSettings {
@@ -27,6 +27,19 @@ export interface SectionPartView {
   correctOptionId: string | null;
   attachmentRequired: boolean;
   visuals: PartVisual[];
+  /** 1-based earlier questions whose answers this part adapts to. */
+  usesAnswers: number[];
+  /** Saved before the tutor redesign: still holds {{pN}}/{{answer}} slots, so it is always adapted before playing. */
+  legacySlots: boolean;
+}
+
+/** One lesson turn sent to the tutor; answers are the learner's (untrusted on the server). */
+export interface TutorRequest {
+  task: 'adapt' | 'feedback';
+  part: number;
+  /** Feedback only; null = skipped. */
+  answer?: string | null;
+  history: { part: number; answer: string | null }[];
 }
 
 export interface SectionPartsOffer {
@@ -66,6 +79,11 @@ export interface SectionPartsOffer {
     unusedVisuals: string; // "{names}"
     voiceUnavailable: string;
     useDeviceVoice: string;
+    checkAnswer: string;
+    skipQuestion: string;
+    adapting: string;
+    tutorFailed: string;
+    verdict: Record<Extract<TutorTurn, { task: 'feedback' }>['verdict'], string>;
   };
   lang: 'ar' | 'en';
   /** Server narration endpoint (neural voice, cached per course). */
@@ -81,6 +99,8 @@ export interface SectionPartsOffer {
   remove: (index: number) => Promise<void>;
   saveSettings: (next: SectionSettings) => Promise<void>;
   generateAssessment: (instructions: string) => Promise<void>;
+  /** Runtime tutor: adapts a part to earlier answers or gives feedback; narration comes back speakable. */
+  tutor: (req: TutorRequest) => Promise<TutorTurn>;
   add?: () => Promise<void>;
   acceptDraft?: () => Promise<void>;
   regenerate?: () => Promise<void>;

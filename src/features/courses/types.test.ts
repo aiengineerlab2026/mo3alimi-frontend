@@ -26,3 +26,17 @@ describe('part visuals', () => {
   });
 
 });
+
+describe('tutor', () => {
+  it('reads parts saved before the tutor redesign as adapting to nothing', async () => {
+    const { partSchema } = await import('./types');
+    expect(partSchema.shape.usesAnswers.parse(undefined)).toEqual([]);
+  });
+
+  it('accepts adapt and feedback turns and strips anything else the server might add', async () => {
+    const { tutorTurnSchema } = await import('./types');
+    expect(tutorTurnSchema.parse({ task: 'adapt', content: 'c', narration: 'n' })).toEqual({ task: 'adapt', content: 'c', narration: 'n' });
+    expect(tutorTurnSchema.parse({ task: 'feedback', verdict: 'skipped', feedback: 'f', narration: 'n', expectedAnswer: 'secret' })).toEqual({ task: 'feedback', verdict: 'skipped', feedback: 'f', narration: 'n' });
+    expect(tutorTurnSchema.safeParse({ task: 'feedback', verdict: 'great', feedback: 'f', narration: 'n' }).success).toBe(false);
+  });
+});

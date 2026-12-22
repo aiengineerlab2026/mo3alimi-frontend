@@ -117,6 +117,8 @@ export const partSchema = z.object({
   allowSkip: z.boolean(),
   attachmentRequired: z.boolean().default(false),
   visuals: z.array(visualSchema).default([]),
+  /** 1-based earlier collect-only questions whose answers this part adapts to (runtime AI adaptation). */
+  usesAnswers: z.array(z.number().int()).default([]),
   expectedAnswer: z.string().nullable(),
   correctOptionId: z.string().nullable(),
   rubric: z.string().nullable(),
@@ -156,12 +158,18 @@ export const draftSchema = z.object({
   durationMinutes: z.number(),
   suggestedAssessments: z.array(z.string()).default([]),
   parts: z.array(
-    partSchema.pick({ type: true, title: true, content: true, narration: true, question: true, options: true, correctOptionId: true, expectedAnswer: true, rubric: true, interactionRequired: true, attachmentRequired: true, visuals: true, hint: true, correctFeedback: true, incorrectFeedback: true, objectives: true, citations: true }),
+    partSchema.pick({ type: true, title: true, content: true, narration: true, question: true, options: true, correctOptionId: true, expectedAnswer: true, rubric: true, interactionRequired: true, attachmentRequired: true, visuals: true, usesAnswers: true, hint: true, correctFeedback: true, incorrectFeedback: true, objectives: true, citations: true }),
   ),
   contextWarning: z.string().nullable(),
   unusedVisuals: z.array(z.string()).default([]),
 });
 export type SectionDraft = z.infer<typeof draftSchema>;
+/** POST /sections/:id/tutor: an adapted part or feedback on an answer (never carries answer keys). */
+export const tutorTurnSchema = z.discriminatedUnion('task', [
+  z.object({ task: z.literal('adapt'), content: z.string(), narration: z.string() }),
+  z.object({ task: z.literal('feedback'), verdict: z.enum(['correct', 'partial', 'incorrect', 'noted', 'skipped']), feedback: z.string(), narration: z.string() }),
+]);
+export type TutorTurn = z.output<typeof tutorTurnSchema>;
 export const sectionDetailSchema = z.object({ section: sectionSchema, parts: z.array(partSchema), draft: draftSchema.nullable(), courseAudience: audienceSchema.default(EMPTY_AUDIENCE) });
 
 export type Course = z.output<typeof courseSchema>;

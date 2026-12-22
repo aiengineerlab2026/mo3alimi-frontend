@@ -154,7 +154,10 @@
     "delete": "Delete prompt",
     "confirmDelete": "Remove this prompt from your list? Section generation still uses the built-in templates.",
     "empty": "No prompts",
-    "emptyBody": "Prompts you remove stay off this list for you. Generating a section still uses the built-in templates."
+    "emptyBody": "Prompts you remove stay off this list for you. Generating a section still uses the built-in templates.",
+    "sectionStoryline": "Storyline planning",
+    "sectionReview": "Lesson review",
+    "tutorSystem": "Live tutor (adaptation and feedback)"
   },
   "chat": {
     "assistant": "Mo3alimi",
@@ -761,6 +764,23 @@
       "priorKnowledgePh": "e.g. they've written simple Python scripts, or send empty to skip…",
       "creating": "Mo3alimi is creating your course",
       "failed": "I couldn't create the course. Send again to retry."
+    },
+    "planning": "Planning the storyline…",
+    "planningBody": "Choosing one scenario that carries the whole lesson, and what each part builds on.",
+    "reviewing": "Reviewing the lesson…",
+    "reviewingBody": "Checking that the story flows, the questions help and everything matches your references.",
+    "tutor": {
+      "check": "Check answer",
+      "skip": "Skip",
+      "adapting": "Adapting to the earlier answers…",
+      "failed": "The tutor could not respond. Try again.",
+      "verdict": {
+        "correct": "Correct",
+        "partial": "Partly right",
+        "incorrect": "Not quite",
+        "noted": "Thanks",
+        "skipped": "Skipped"
+      }
     }
   }
 }

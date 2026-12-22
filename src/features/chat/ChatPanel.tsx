@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, FileImage, ImageOff, ListChecks, Paperclip, Pause, Pencil, Play, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, Volume2, VolumeX, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, FileImage, ImageOff, ListChecks, Loader2, Paperclip, Pause, Pencil, Play, Plus, Send, SkipForward, Sparkles, TriangleAlert, Trash2, UserPlus, Volume2, VolumeX, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
@@ -26,7 +26,7 @@ import { wordEnd } from '@/features/courses/lesson-text';
 import { setCompanion } from '@/features/courses/companion-view';
 import { useBasicArabicVoice, useNarrator } from '@/features/courses/narration';
 import { SectionAudienceFields } from '@/features/courses/AudienceFields';
-import { isImageKind } from '@/features/courses/types';
+import { isImageKind, type PartVisual } from '@/features/courses/types';
 
 type Role = 'admin' | 'teacher' | 'student';
 export type SectionChatTool = 'settings' | 'assessment' | 'pickSection' | null;
@@ -488,7 +488,19 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
   };
   const dropFile = (key: string, i: number) =>
     setFiles((cur) => ({ ...cur, [key]: { list: (cur[key]?.list ?? []).filter((_, j) => j !== i), error: null } }));
-  const [playing, setPlaying] = useState<{ key: string; chars: number } | null>(null);
+  // Lesson turns sent to the tutor (part key → answer; null = skipped), its feedback and the parts it adapted.
+  const [submitted, setSubmitted] = useState<Readonly<Record<string, string | null>>>({});
+  const [feedback, setFeedback] = useState<Readonly<Record<string, { verdict: keyof typeof offer.labels.verdict; text: string } | 'pending' | 'error'>>>({});
+  const [adapted, setAdapted] = useState<Readonly<Record<string, { content: string; spoken: string; sig: string }>>>({});
+  const [adapting, setAdapting] = useState<string | null>(null);
+  const history = (i: number) => offer.parts.slice(0, i).flatMap((q, j) => (q.key in submitted ? [{ part: j, answer: submitted[q.key] ?? null }] : []));
+  const forget = (key: string) => {
+    const drop = <V,>(cur: Readonly<Record<string, V>>) => Object.fromEntries(Object.entries(cur).filter(([k]) => k !== key));
+    setSubmitted(drop);
+    setFeedback(drop);
+  };
+  // `key` is a part key, or `<part key>#fb` while its feedback is spoken.
+  const [playing, setPlaying] = useState<{ key: string; chars: number; text: string } | null>(null);
   const [paused, setPaused] = useState(false);
   const token = useRef(0);
   const partKeys = offer.parts.map((p) => p.key).join('\0');
@@ -522,22 +534,49 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
       return;
     }
     if (p.tone !== 'content' && answers[p.key] === undefined) setAnswer(p.key, '');
+    // Parts that build on earlier answers (or still hold legacy {{pN}} slots) are rewritten by the tutor first.
+    const hist = history(i);
+    const needs = p.legacySlots || p.usesAnswers.some((n) => hist.some((h) => h.part === n - 1));
+    if (!needs) return play(p.key, p.spoken, p.visuals);
+    const sig = JSON.stringify(hist);
+    const cached = adapted[p.key];
+    if (cached?.sig === sig) return play(p.key, cached.spoken, p.visuals);
+    stopPlay();
+    const my = token.current;
+    setAdapting(p.key);
+    offer
+      .tutor({ task: 'adapt', part: i, history: hist })
+      .then(
+        (turn) => {
+          if (turn.task !== 'adapt') return;
+          setAdapted((cur) => ({ ...cur, [p.key]: { content: turn.content, spoken: turn.narration, sig } }));
+          if (token.current === my) play(p.key, turn.narration, p.visuals);
+        },
+        // ponytail: adaptation is an enhancement; on failure the part plays as written.
+        () => {
+          if (token.current === my) play(p.key, p.spoken, p.visuals);
+        },
+      )
+      .finally(() => setAdapting(null));
+  };
+  const play = (key: string, text: string, visuals: PartVisual[]) => {
+    const n = get();
     const my = ++token.current;
     setPaused(false);
-    setPlaying({ key: p.key, chars: 0 });
+    setPlaying({ key, chars: 0, text });
     // The part's pages/images stay in the material panel while it is spoken (and while paused).
-    setCompanion(p.visuals);
-    if (!n?.supported) {
+    setCompanion(visuals);
+    if (!n?.supported || !text.trim()) {
       setPlaying(null);
       return;
     }
     void n
-      .speak(p.spoken, {
+      .speak(text, {
         lang: offer.lang,
         rate: 1,
         onWord: (ci) => {
           if (token.current !== my) return;
-          setPlaying({ key: p.key, chars: wordEnd(p.spoken, ci) });
+          setPlaying({ key, chars: wordEnd(text, ci), text });
         },
       })
       .then(() => {
@@ -546,6 +585,22 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
         setPaused(false);
         setCompanion(null);
       });
+  };
+  // Check (answer) or Skip (null): the tutor explains, corrects misconceptions, then the lesson goes on.
+  const check = (i: number, answer: string | null) => {
+    const p = offer.parts[i];
+    if (!p) return;
+    stopPlay();
+    setFeedback((cur) => ({ ...cur, [p.key]: 'pending' }));
+    offer.tutor({ task: 'feedback', part: i, answer, history: history(i) }).then(
+      (turn) => {
+        if (turn.task !== 'feedback') return;
+        setSubmitted((cur) => ({ ...cur, [p.key]: answer }));
+        setFeedback((cur) => ({ ...cur, [p.key]: { verdict: turn.verdict, text: turn.feedback } }));
+        play(`${p.key}#fb`, turn.narration, p.visuals);
+      },
+      () => setFeedback((cur) => ({ ...cur, [p.key]: 'error' })),
+    );
   };
   const save = async () => {
     if (editing == null) return;
@@ -601,6 +656,8 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
         const tone = TONES[p.tone];
         const ToneIcon = tone.icon;
         const answer = answers[p.key];
+        const fb = feedback[p.key];
+        const shown = adapted[p.key]?.content ?? p.content;
         return (
           <li key={p.key} className={cn('flex flex-col gap-2.5 rounded-[18px] p-3', tone.block)}>
             <div className="flex items-center gap-2 px-1">
@@ -616,14 +673,14 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                 <span className="flex flex-none gap-0.5">
                   <Button variant="ghost"
                     type="button"
-                    disabled={offer.busy || !supported || !p.spoken.trim()}
+                    disabled={offer.busy || !supported || !p.spoken.trim() || adapting === p.key}
                     aria-pressed={isThis && !paused}
                     aria-label={previewLabel}
                     title={previewLabel}
                     onClick={() => preview(i)}
                     className={cn(iconBtn, 'text-ink-muted hover:bg-white/70')}
                   >
-                    {isThis && !paused ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+                    {adapting === p.key ? <Loader2 className="animate-spin" aria-hidden="true" /> : isThis && !paused ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
                   </Button>
                   <Button variant="ghost" type="button" disabled={offer.busy} aria-label={offer.labels.edit} title={offer.labels.edit} onClick={() => startEdit(i)} className={cn(iconBtn, 'text-ink-muted hover:bg-white/70')}>
                     <Pencil aria-hidden="true" />
@@ -703,11 +760,17 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
               </Button>
               {open ? (
                 <div id={`part-${p.key}-body`} className="flex flex-col gap-2.5">
+                  {adapting === p.key ? (
+                    <p role="status" className="flex items-center gap-1.5 text-[13px] text-ink-muted">
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                      {offer.labels.adapting}
+                    </p>
+                  ) : null}
                   {isThis && playing ? (
-                    <KaraokeText text={p.spoken} chars={playing.chars} />
+                    <KaraokeText text={playing.text} chars={playing.chars} />
                   ) : (
                     <>
-                      {p.content ? <Markdown>{p.content}</Markdown> : null}
+                      {shown ? <Markdown>{shown}</Markdown> : null}
                       {p.question ? <p className="font-medium break-words">{p.question}</p> : null}
                     </>
                   )}
@@ -789,6 +852,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                           title={offer.labels.removeAnswer}
                           onClick={() => {
                             setAnswer(p.key, null);
+                            forget(p.key);
                             setFiles((cur) => {
                               const next = { ...cur };
                               delete next[p.key];
@@ -849,6 +913,26 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                               {files[p.key]?.error}
                             </p>
                           ) : null}
+                        </div>
+                      ) : null}
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" size="sm" disabled={offer.busy || fb === 'pending' || !answer.trim()} onClick={() => check(i, answer)} className="rounded-xl">
+                          {fb === 'pending' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send className="rtl:-scale-x-100" aria-hidden="true" />}
+                          {offer.labels.checkAnswer}
+                        </Button>
+                        <Button type="button" size="sm" variant="ghost" disabled={offer.busy || fb === 'pending'} onClick={() => check(i, null)} className="rounded-xl">
+                          <SkipForward className="rtl:-scale-x-100" aria-hidden="true" />
+                          {offer.labels.skipQuestion}
+                        </Button>
+                      </div>
+                      {fb === 'error' ? (
+                        <p role="alert" className="text-xs text-danger">
+                          {offer.labels.tutorFailed}
+                        </p>
+                      ) : fb && fb !== 'pending' ? (
+                        <div role="status" className="flex flex-col gap-1 rounded-xl bg-surface px-3 py-2 text-[15px]">
+                          <p className={cn('text-[13px] font-semibold', tone.text)}>{offer.labels.verdict[fb.verdict]}</p>
+                          {playing?.key === `${p.key}#fb` ? <KaraokeText text={playing.text} chars={playing.chars} /> : <Markdown>{fb.text}</Markdown>}
                         </div>
                       ) : null}
                     </div>

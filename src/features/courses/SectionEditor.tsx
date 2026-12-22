@@ -14,9 +14,12 @@ import { bff } from './client-api';
 import { errText } from './CourseForms';
 import { speakable } from './lesson-text';
 import { partsFromDraft } from './preview-parts';
-import { assessmentSchema, jobSchema, partSchema, QUESTION_TYPES, sectionDetailSchema, sectionSchema, type Audience, type Part, type Section, type SectionDraft } from './types';
+import { assessmentSchema, jobSchema, partSchema, QUESTION_TYPES, sectionDetailSchema, sectionSchema, tutorTurnSchema, type Audience, type Part, type Section, type SectionDraft } from './types';
 
 type T = Dictionary['courses'];
+// Parts saved before the tutor redesign may hold {{pN}}/{{answer}} slots; the tutor rewrites them at play time.
+const SLOT = /\{\{\s*(?:answer|p\d+)\s*\}\}/g;
+const noSlots = (s: string) => s.replace(SLOT, '').replace(/ {2,}/g, ' ');
 const sortedJson = (o: object) => JSON.stringify(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 
 export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; initial: { section: Section; parts: Part[]; draft: SectionDraft | null; courseAudience: Audience } }) {
@@ -70,6 +73,11 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
       unitNames: t.refs.unit,
       voiceUnavailable: t.voiceUnavailable,
       useDeviceVoice: t.useDeviceVoice,
+      checkAnswer: t.tutor.check,
+      skipQuestion: t.tutor.skip,
+      adapting: t.tutor.adapting,
+      tutorFailed: t.tutor.failed,
+      verdict: t.tutor.verdict,
     };
     setSectionPartsOffer({
       busy: busy || section.status === 'generating',
@@ -79,19 +87,26 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         key: p.id,
         typeLabel: t.partType[p.type],
         title: p.title,
-        content: p.content,
+        content: noSlots(p.content),
         question: p.question,
-        spoken: speakable([p.narration.trim() || p.content, p.question].filter(Boolean).join('\n\n')),
+        spoken: speakable(noSlots([p.narration.trim() || p.content, p.question].filter(Boolean).join('\n\n'))),
         tone: p.type === 'multiple_choice' ? 'choice' : QUESTION_TYPES.has(p.type) ? 'question' : 'content',
         options: p.options,
         correctOptionId: p.correctOptionId,
         attachmentRequired: p.attachmentRequired,
         visuals: p.visuals,
+        usesAnswers: p.usesAnswers,
+        legacySlots: /\{\{\s*(?:answer|p\d+)\s*\}\}/.test(`${p.content}\n${p.narration}`),
       })),
       unusedVisuals: review?.unusedVisuals ?? [],
       settings: { title: section.title, audience: section.targetAudience, description: section.description, override: section.audienceOverride, courseAudience: data.courseAudience },
       coursesT: t,
       suggestedAssessments: review?.suggestedAssessments ?? section.suggestedAssessments,
+      tutor: async (req) => {
+        // The draft under review is what the teacher sees; otherwise the saved parts.
+        const turn = await bff(`/sections/${section.id}/tutor`, tutorTurnSchema, { method: 'POST', body: { source: review ? 'draft' : 'saved', ...req } });
+        return { ...turn, narration: speakable(turn.narration) };
+      },
       saveSettings: async (next) => {
         setError(null);
         try {
@@ -257,6 +272,12 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
     });
 
 
+  const phase =
+    section.phase === 'indexing' ? { title: t.indexing, body: t.indexingBody }
+    : section.phase === 'planning' ? { title: t.planning, body: t.planningBody }
+    : section.phase === 'reviewing' ? { title: t.reviewing, body: t.reviewingBody }
+    : { title: t.generating, body: t.generatingBody };
+
   return (
     <div className="flex min-h-full min-w-0 flex-1 flex-col gap-5">
       {error ? (
@@ -270,8 +291,8 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         <div role="status" className="flex items-center gap-3 rounded-2xl bg-brand-soft p-4 text-brand-strong shadow-card">
           <Loader2 className="size-5 animate-spin" aria-hidden="true" />
           <div>
-            <p className="font-semibold">{section.phase === 'indexing' ? t.indexing : t.generating}</p>
-            <p className="text-sm">{section.phase === 'indexing' ? t.indexingBody : t.generatingBody}</p>
+            <p className="font-semibold">{phase.title}</p>
+            <p className="text-sm">{phase.body}</p>
           </div>
         </div>
       ) : section.status === 'failed' ? (
