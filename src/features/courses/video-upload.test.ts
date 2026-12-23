@@ -75,4 +75,16 @@ describe('companion video', () => {
     setCompanionVideo(null);
     expect(getCompanion()?.video ?? null).toBeNull();
   });
+
+  it('keeps a playing part without a chart or image when a section without diagrams primes the panel', () => {
+    setCompanion(null);
+    playCompanion({ diagrams: [], focus: null, visuals: [], highlight: { nodes: [], edges: [] } });
+    primeCompanion([]);
+    expect(getCompanion()).not.toBeNull();
+    // An idle panel that still shows diagrams the section no longer has is cleared.
+    setCompanion(null);
+    primeCompanion([{ id: 'd', kind: 'flowchart', title: 'D', nodes: [], edges: [], chartType: 'bar', series: [], citedExcerpts: [] }]);
+    primeCompanion([]);
+    expect(getCompanion()).toBeNull();
+  });
 });

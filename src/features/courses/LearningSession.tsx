@@ -23,6 +23,7 @@ import { learningSessionSchema, type LearningSession as Session } from './types'
 
 type Msg = Session['messages'][number];
 const RATES = [0.75, 1, 1.25, 1.5] as const;
+const TOOL = 'flex size-[34px] flex-none items-center justify-center rounded-[10px] border border-[#E2E6EC] bg-white text-ink-muted hover:bg-surface dark:border-line dark:bg-panel [&_svg]:size-4';
 type Action = 'message' | 'understood' | 'again' | 'skip' | 'video_continue' | 'video_skip';
 
 /**
@@ -326,70 +327,78 @@ export function LearningSession({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-none flex-col gap-2 px-4 pt-3 pb-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-6 flex-none items-center gap-1.5 rounded-full bg-violet-soft px-2.5 text-xs font-semibold text-violet">
-            <GraduationCap className="size-3.5" aria-hidden="true" />
-            {view?.scope === 'part' ? t.partBadge : t.badge}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold" dir="auto">
-            {view?.section.title}
-          </span>
+      <header className="flex flex-none flex-col">
+        {/* Preview banner: says plainly this is a student's view and nothing is saved. */}
+        <div role="note" className="flex items-center gap-2.5 border-b border-[#F3DDB5] bg-[#FCF1DE] px-[18px] py-3 lg:rounded-t-[var(--radius-panel)] dark:border-amber/30 dark:bg-amber/10">
+          <GraduationCap className="size-[18px] flex-none text-[#7A4E06] dark:text-amber" aria-hidden="true" />
+          <p className="min-w-0 flex-1 text-[13px] font-medium text-[#7A4E06] dark:text-amber" title={t.previewNote}>
+            {t.bannerNote}
+            <span className="sr-only"> {t.previewNote}</span>
+          </p>
+          <Button type="button" onClick={exit} className="h-[34px] flex-none rounded-[10px] bg-[#141A26] px-3 text-white hover:bg-[#141A26]/90 dark:bg-white dark:text-[#141A26]">
+            <LogOut className="rtl:-scale-x-100" aria-hidden="true" />
+            {t.exit}
+          </Button>
+        </div>
+        <div className="flex items-center gap-2 px-4 pt-3 pb-2">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <p className="flex min-w-0 gap-1 text-xs text-[#5E6779] dark:text-ink-muted">
+              <bdi className="min-w-0 truncate">{view?.section.title || t.untitled}</bdi>
+              {p ? <span className="flex-none">· {t.partOf.replace('{p}', String(p.index + 1)).replace('{pc}', String(p.total))}</span> : null}
+            </p>
+            <p className="truncate text-[15px] font-semibold" dir="auto">
+              {p?.title ?? '\u00a0'}
+            </p>
+          </div>
+          {speaking ? (
+            <>
+              <Button type="button" variant="ghost" aria-label={paused ? t.resume : t.pause} title={paused ? t.resume : t.pause} onClick={togglePause} className={TOOL}>
+                {paused ? <Play className="rtl:-scale-x-100" aria-hidden="true" /> : <Pause aria-hidden="true" />}
+              </Button>
+              <Button type="button" variant="ghost" aria-label={t.stop} title={t.stop} onClick={stopVoice} className={TOOL}>
+                <Square aria-hidden="true" />
+              </Button>
+            </>
+          ) : null}
+          <Button type="button" variant="ghost" disabled={busy} aria-label={t.restart} title={t.restart} onClick={() => void restart()} className={TOOL}>
+            <RotateCcw aria-hidden="true" />
+          </Button>
+          {canSpeak ? (
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label={t.speed.replace('{rate}', `${rate}×`)}
+              title={t.speed.replace('{rate}', `${rate}×`)}
+              onClick={nextRate}
+              className="h-[30px] flex-none gap-1 rounded-full bg-[#F3F5F9] px-2.5 text-xs font-semibold text-ink-muted tabular-nums hover:bg-[#E9EDF3] dark:bg-surface [&_svg]:size-3.5"
+            >
+              <Gauge aria-hidden="true" />
+              {rate}×
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
             disabled={!view}
             aria-expanded={syllabusOpen}
             aria-controls="learning-syllabus"
             aria-label={t.syllabus}
             title={t.syllabus}
             onClick={() => setSyllabusOpen((o) => !o)}
-            className={cn('rounded-lg', syllabusOpen && 'bg-brand-soft text-brand-strong')}
+            className={cn(TOOL, syllabusOpen && 'border-brand/40 bg-brand-soft text-brand-strong')}
           >
             <ListOrdered aria-hidden="true" />
           </Button>
-          {speaking ? (
-            <>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={paused ? t.resume : t.pause} title={paused ? t.resume : t.pause} onClick={togglePause} className="rounded-lg">
-                {paused ? <Play className="rtl:-scale-x-100" aria-hidden="true" /> : <Pause aria-hidden="true" />}
-              </Button>
-              <Button type="button" variant="ghost" size="icon-sm" aria-label={t.stop} title={t.stop} onClick={stopVoice} className="rounded-lg">
-                <Square aria-hidden="true" />
-              </Button>
-            </>
-          ) : null}
-          {canSpeak ? (
-            <Button type="button" variant="ghost" size="sm" aria-label={t.speed.replace('{rate}', `${rate}×`)} title={t.speed.replace('{rate}', `${rate}×`)} onClick={nextRate} className="rounded-lg px-1.5 tabular-nums">
-              <Gauge aria-hidden="true" />
-              {rate}×
-            </Button>
-          ) : null}
-          <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={t.restart} title={t.restart} onClick={() => void restart()} className="rounded-lg">
-            <RotateCcw aria-hidden="true" />
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={exit} className="rounded-lg">
-            <LogOut className="rtl:-scale-x-100" aria-hidden="true" />
-            {t.exit}
-          </Button>
         </div>
         {view && p ? (
-          <div className="flex items-center gap-2 text-xs text-ink-muted">
-            <progress
-              value={p.index + 1}
-              max={p.total}
-              aria-label={progress}
-              className="h-1.5 flex-1 appearance-none overflow-hidden rounded-full bg-line-soft [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:bg-line-soft [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-brand"
-            />
-            <span className="flex-none">{progress}</span>
-          </div>
+          <progress
+            value={p.index + 1}
+            max={p.total}
+            aria-label={progress}
+            title={progress}
+            className="mx-4 mb-2 h-[5px] appearance-none overflow-hidden rounded-full bg-[#DCE2EC] [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:bg-[#DCE2EC] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-brand"
+          />
         ) : null}
-        {p && active ? (
-          <p className="truncate text-xs font-medium text-ink-muted" dir="auto">
-            {t.now.replace('{title}', p.title)}
-          </p>
-        ) : null}
-        <p className="text-xs text-subtle">{t.previewNote}</p>
       </header>
 
       {syllabusOpen && view ? (

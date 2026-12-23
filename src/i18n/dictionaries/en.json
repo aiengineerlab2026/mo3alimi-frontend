@@ -752,7 +752,7 @@
         "example": "Example",
         "close": "Close details"
       },
-      "more": "More"
+      "noMaterial": "No chart or image for this part. Follow along in the chat."
     },
     "notes": {
       "title": "Notes board",
@@ -887,7 +887,24 @@
     },
     "draftUnsavedShort": "{n} unsaved",
     "saveShort": "Save",
-    "moreActions": "More actions"
+    "moreActions": "More actions",
+    "partEdit": {
+      "editing": "Editing",
+      "optional": "optional",
+      "contentLabel": "On-screen content",
+      "questionHint": "students answer this",
+      "write": "Write",
+      "preview": "Preview",
+      "emptyPreview": "Nothing to preview yet.",
+      "bold": "Bold",
+      "italic": "Italic",
+      "bullets": "Bulleted list",
+      "numbered": "Numbered list",
+      "highlight": "Highlight on the diagram",
+      "none": "None",
+      "attachment": "Answer needs an attachment",
+      "savePart": "Save part"
+    }
   },
   "learning": {
     "badge": "Student preview",
@@ -908,7 +925,6 @@
     "send": "Send",
     "partBadge": "Part preview",
     "syllabus": "Syllabus",
-    "now": "Now: {title}",
     "done": "Done",
     "current": "Current part",
     "partAgain": "Preview this part again",
@@ -926,6 +942,8 @@
     "notes": {
       "add": "Add to notes",
       "added": "Added to notes"
-    }
+    },
+    "bannerNote": "You're previewing as a student · nothing is saved",
+    "partOf": "Part {p} of {pc}"
   }
 }

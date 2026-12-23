@@ -338,7 +338,8 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, init
           <Sparkles aria-hidden="true" />
           {t.generate}
         </Button>
-      ) : diagrams.length || companion?.visuals.length || companion?.video ? (
+      ) : diagrams.length || companion ? (
+        // A playing preview always shows the material frame, with a placeholder for parts without a chart or image.
         <CompanionView t={t} sectionId={section.id} onChanged={reload} />
       ) : (
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">

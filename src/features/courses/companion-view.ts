@@ -14,8 +14,6 @@ export interface CompanionState {
   highlight: CompanionHighlight;
   visuals: PartVisual[];
   view: MaterialView;
-  autoView: MaterialView;
-  override: boolean;
   follow: boolean;
   /**
    * Progressive mode (lessons): the elements explained so far; the rest of the diagram is dimmed. Grows as
@@ -72,11 +70,12 @@ export function setCompanion(next: CompanionState | null) {
 /** Keep section diagrams in the panel when nothing is playing. */
 export function primeCompanion(diagrams: SectionDiagram[]) {
   if (!diagrams.length) {
-    // A lesson's visuals or video stay; only an idle panel is cleared.
+    // A lesson's visuals or video stay, and so does a playing part without material (the panel shows its
+    // placeholder). Only a panel still showing diagrams the section no longer has is cleared.
     if (current?.visuals.length || current?.video) {
       current = { ...current, diagrams: [] };
       emit();
-    } else if (current) {
+    } else if (current?.diagrams.length) {
       current = null;
       emit();
     }
@@ -90,8 +89,6 @@ export function primeCompanion(diagrams: SectionDiagram[]) {
       highlight: { nodes: [], edges: [] },
       visuals: [],
       view: first ? 'diagram' : 'chat',
-      autoView: first ? 'diagram' : 'chat',
-      override: false,
       follow: true,
       revealed: null,
     };
@@ -107,16 +104,13 @@ export function playCompanion(opts: { diagrams: SectionDiagram[]; focus: Diagram
   const fromFocus = opts.focus ? opts.diagrams.find((d) => d.id === opts.focus?.diagramId) : undefined;
   const keepPrev = !opts.focus && !opts.visuals.length ? opts.diagrams.find((d) => d.id === current?.diagramId) : undefined;
   const diagram = fromFocus ?? keepPrev;
-  const autoView = pickAutoView(diagram, opts.visuals);
   const sameDiagram = !!diagram && current?.diagramId === diagram.id;
   current = {
     diagrams: opts.diagrams,
     diagramId: diagram?.id ?? null,
     highlight: opts.highlight,
     visuals: [...opts.visuals],
-    autoView,
-    view: current?.override && sameDiagram ? current.view : autoView,
-    override: !!(current?.override && sameDiagram),
+    view: pickAutoView(diagram, opts.visuals),
     follow: current?.follow ?? true,
     revealed: opts.progressive ? (sameDiagram && current?.revealed ? union(current.revealed, opts.highlight) : opts.highlight) : null,
     video: current?.video ?? null,
@@ -130,19 +124,13 @@ export function setCompanionVideo(video: CompanionVideo | null) {
   if ((current?.video?.id ?? null) === (video?.id ?? null)) return;
   current = current
     ? { ...current, video }
-    : { diagrams: [], diagramId: null, highlight: { nodes: [], edges: [] }, visuals: [], view: 'chat', autoView: 'chat', override: false, follow: true, revealed: null, video };
+    : { diagrams: [], diagramId: null, highlight: { nodes: [], edges: [] }, visuals: [], view: 'chat', follow: true, revealed: null, video };
   emit();
 }
 
 export function endCompanionNarration() {
   if (!current) return;
   current = { ...current, highlight: { nodes: [], edges: [] } };
-  emit();
-}
-
-export function setCompanionView(view: MaterialView | 'auto') {
-  if (!current) return;
-  current = view === 'auto' ? { ...current, view: current.autoView, override: false } : { ...current, view, override: true };
   emit();
 }
 

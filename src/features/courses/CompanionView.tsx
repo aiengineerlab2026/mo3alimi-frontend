@@ -1,6 +1,6 @@
 'use client';
 
-import { BookmarkPlus, ChartColumn, Download, Ellipsis, FileText, Film, Image as ImageIcon, Loader2, Locate, Maximize2, MessageSquare, Minimize2, Pencil, RefreshCw, Trash2, Wand2, Workflow, X } from 'lucide-react';
+import { BookmarkPlus, Download, FileText, Film, Loader2, Locate, Maximize2, MessageSquare, Minimize2, Pencil, RefreshCw, Trash2, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from 'cn';
@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff } from './client-api';
-import { setCompanionFollow, setCompanionView, useCompanion } from './companion-view';
+import { setCompanionFollow, useCompanion } from './companion-view';
 import { downloadFromPanel, NOTE_SVG_MAX, panelToSvg } from './download-material';
 import { LessonNotes } from './LessonNotes';
 import { clipLessonNote, type NoteClip } from './lesson-notes';
@@ -30,10 +30,6 @@ const detailSchema = z.object({ diagrams: z.array(diagramSchema).default([]) });
 
 type T = Dictionary['courses'];
 
-const VIEWS = ['diagram', 'image', 'page'] as const;
-const VIEW_ICON = { diagram: Workflow, image: ImageIcon, page: FileText } as const;
-const tab = 'h-8 gap-1.5 rounded-[9px] px-2.5 text-[13px] font-normal text-ink-muted hover:bg-white/60 dark:hover:bg-white/10';
-const selectedTab = 'bg-white font-medium text-[#7A4E06] dark:text-amber shadow-[0_1px_3px_rgba(20,26,38,.14)] hover:bg-white dark:bg-panel dark:hover:bg-panel';
 const tile = 'size-9 rounded-[10px] bg-[#F3ECDF] text-ink-muted hover:bg-[#EADFCB] hover:text-ink dark:bg-field dark:hover:bg-line-soft';
 
 /** Lesson material: shared diagrams, reference pages/images, or chat-only. Playback highlight lives in the companion store. */
@@ -50,7 +46,6 @@ export function CompanionView({
   const [full, setFull] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [more, setMore] = useState(false);
   const [dlError, setDlError] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const m = t.material;
@@ -80,12 +75,6 @@ export function CompanionView({
   const diagram = state.diagrams.find((d) => d.id === state.diagramId) ?? state.diagrams[0];
   const visual = state.visuals[0];
   const view = state.view;
-  const can = {
-    diagram: state.diagrams.length > 0,
-    image: !!visual && isImageKind(visual.kind),
-    page: !!visual && !isImageKind(visual.kind),
-    chat: true,
-  };
   // Diagram tools live in the dark dock at the bottom of the canvas.
   const tools = diagram ? (
     <>
@@ -143,58 +132,10 @@ export function CompanionView({
      
       className={cn('relative flex min-h-80 min-w-0 flex-1 flex-col gap-2', full && 'fixed inset-0 z-50 bg-page p-4')}
     >
-      {/* Segmented view tabs; the rarer modes (chat only, automatic) sit under More. */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div role="tablist" aria-label={t.companionTitle} className="flex flex-wrap rounded-xl bg-[#F3ECDF] p-1 dark:bg-field">
-          {VIEWS.map((v) => {
-            const ViewIcon = v === 'diagram' && diagram?.kind === 'chart' ? ChartColumn : VIEW_ICON[v];
-            return (
-              <Button
-                key={v}
-                type="button"
-                role="tab"
-                size="sm"
-                variant="ghost"
-                aria-selected={view === v}
-                disabled={!can[v]}
-                onClick={() => setCompanionView(v)}
-                className={cn(tab, view === v && selectedTab)}
-              >
-                <ViewIcon aria-hidden="true" />
-                {v === 'diagram' && diagram?.kind === 'chart' ? m.chart : m[v]}
-              </Button>
-            );
-          })}
-          <span className="relative">
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-expanded={more}
-              title={`${m.chat} · ${m.auto}`}
-              onClick={() => setMore((o) => !o)}
-              className={cn(tab, view === 'chat' && selectedTab)}
-            >
-              <Ellipsis aria-hidden="true" />
-              {m.more}
-            </Button>
-            {more ? (
-              <span className="absolute top-full z-20 mt-1 flex min-w-40 flex-col gap-0.5 rounded-xl border border-line bg-white p-1 shadow-card start-0 dark:bg-panel">
-                <Button type="button" size="sm" variant="ghost" role="tab" aria-selected={view === 'chat'} onClick={() => { setCompanionView('chat'); setMore(false); }} className="justify-start rounded-lg">
-                  <MessageSquare aria-hidden="true" />
-                  {m.chat}
-                </Button>
-                <Button type="button" size="sm" variant="ghost" aria-pressed={!state.override} onClick={() => { setCompanionView('auto'); setMore(false); }} className="justify-start rounded-lg">
-                  <Wand2 aria-hidden="true" />
-                  {m.auto}
-                </Button>
-              </span>
-            ) : null}
-          </span>
-        </div>
-        <span className="flex-1" />
+      {/* Material follows the playing part; only the clip/download actions sit above it. */}
+      <div className="flex flex-wrap items-center gap-2.5 empty:hidden">
         {view !== 'chat' && (diagram || visual) ? (
-          <div className="flex items-center gap-1.5">
+          <div className="ms-auto flex items-center gap-1.5">
             <Button
               type="button"
               size="icon"
@@ -281,7 +222,12 @@ export function CompanionView({
       ) : null}
       <div ref={panel} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-[#EFE6D4] bg-[#FFFDF8] dark:border-line dark:bg-panel">
         {view === 'chat' ? (
-          <div className="flex flex-1 items-center justify-center p-6 text-sm text-subtle">{m.chat}</div>
+          <div className="m-4 flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[#E7DCC6] p-6 text-center dark:border-line">
+            <span className="flex size-12 items-center justify-center rounded-full bg-[#F3ECDF] text-[#7A4E06] dark:bg-field dark:text-amber">
+              <MessageSquare className="size-5" aria-hidden="true" />
+            </span>
+            <p className="max-w-64 text-sm text-ink-muted">{m.noMaterial}</p>
+          </div>
         ) : view === 'diagram' && diagram ? (
           editing ? (
             <DiagramEditor

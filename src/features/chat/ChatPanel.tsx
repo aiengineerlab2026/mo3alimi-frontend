@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, FileImage, GraduationCap, ImageOff, ListChecks, Paperclip, Pencil, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, X } from 'lucide-react';
+import { Bold, BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, Eye, FileImage, GraduationCap, ImageOff, Italic, List, ListOrdered, ListChecks, Paperclip, Pencil, PenLine, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
@@ -286,7 +286,7 @@ export function ChatPanel({
             <Assistant label={label}>{intro}</Assistant>
           </div>
         ) : null}
-        {sectionParts?.parts.length ? <SectionPartMessages offer={sectionParts} saveLabel={t.save} cancelLabel={t.cancel} /> : null}
+        {sectionParts?.parts.length ? <SectionPartMessages offer={sectionParts} cancelLabel={t.cancel} /> : null}
         {sectionTool === 'pickSection' && courseSections ? (
           <SectionPickForm offer={courseSections} cancelLabel={t.cancel} onClose={() => onSectionTool?.(null)} />
         ) : null}
@@ -485,7 +485,14 @@ export function ChatPanel({
   );
 }
 
-function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNullable<ReturnType<typeof useSectionPartsOffer>>; saveLabel: string; cancelLabel: string }) {
+const FORMATS = [
+  { key: 'bold', icon: Bold, wrap: '**' },
+  { key: 'italic', icon: Italic, wrap: '_' },
+  { key: 'bullets', icon: List, wrap: '- ' },
+  { key: 'numbered', icon: ListOrdered, wrap: '1. ' },
+] as const;
+
+function SectionPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnType<typeof useSectionPartsOffer>>; cancelLabel: string }) {
   const [editing, setEditing] = useState<number | null>(null);
   // Parts start collapsed; this holds the ones the teacher opened.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -496,9 +503,26 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
       return next;
     });
   const [draft, setDraft] = useState({ title: '', content: '', question: '', attachmentRequired: false, diagramId: '', nodes: [] as string[], material: 'diagram' as 'diagram' | 'visual' });
+  const pe = offer.coursesT.partEdit;
+  const [contentMode, setContentMode] = useState<'write' | 'preview'>('write');
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+  /** Wraps the selection in Markdown, or prefixes its lines for lists. */
+  const format = (wrap: string) => {
+    const el = contentRef.current;
+    if (!el) return;
+    const { selectionStart: from, selectionEnd: to, value } = el;
+    const picked = value.slice(from, to);
+    const next = wrap.endsWith(' ') ? picked.split('\n').map((l, n) => (wrap === '1. ' ? `${n + 1}. ` : wrap) + l).join('\n') : `${wrap}${picked}${wrap}`;
+    setDraft((d) => ({ ...d, content: (value.slice(0, from) + next + value.slice(to)).slice(0, 6000) }));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(from, from + next.length);
+    });
+  };
   const startEdit = (i: number) => {
     const p = offer.parts[i];
     if (!p) return;
+    setContentMode('write');
     setDraft({
       title: p.title,
       content: p.content,
@@ -540,6 +564,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
       material,
     });
   };
+  const field = 'min-h-11 rounded-xl border-[1.5px] border-[#D6DCE6] dark:border-line';
   const iconBtn = 'flex size-8 items-center justify-center rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4';
   return (
     <div className="mb-4 flex flex-col gap-3.5">
@@ -565,7 +590,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
         const tone = TONES[p.tone];
         const ToneIcon = tone.icon;
         return (
-          <li key={p.key} className={cn('flex flex-col gap-2.5 rounded-[18px] p-3', tone.block)}>
+          <li key={p.key} className={cn('flex flex-col gap-2.5 rounded-[18px] p-3', editing === i ? 'bg-[#FCF1DE] ring-2 ring-[#E9A23B] dark:bg-amber/10' : tone.block)}>
             <div className="flex items-center gap-2 px-1">
               <span className={cn('inline-flex h-6 flex-none items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-white', tone.pill)}>
                 <ToneIcon className="size-3.5" aria-hidden="true" />
@@ -575,7 +600,12 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                 {offer.labels.partOf.replace('{n}', String(i + 1)).replace('{total}', String(offer.parts.length))}
               </span>
               <span className="flex-1" />
-              {editing === i ? null : (
+              {editing === i ? (
+                <span className="inline-flex flex-none items-center gap-1 text-[13px] font-semibold text-brand">
+                  <Pencil className="size-3.5" aria-hidden="true" />
+                  {pe.editing}
+                </span>
+              ) : (
                 <span className="flex flex-none gap-0.5">
                   <Button variant="ghost"
                     type="button"
@@ -606,79 +636,133 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
             <div className="flex flex-col gap-2.5 rounded-xl bg-white px-4 py-3.5 dark:bg-panel">
           {editing === i ? (
             <form
-              className="flex flex-col gap-2"
+              className="flex flex-col gap-3.5"
               onSubmit={(e) => {
                 e.preventDefault();
                 void save();
               }}
             >
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`part-${p.key}-title`}>{offer.labels.title}</Label>
-                <Input id={`part-${p.key}-title`} value={draft.title} maxLength={200} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} className="rounded-xl" />
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`part-${p.key}-title`} className="text-[13px] font-semibold">
+                  {offer.labels.title}
+                </Label>
+                <Input id={`part-${p.key}-title`} dir="auto" value={draft.title} maxLength={200} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} className={field} />
               </div>
-              <div className="flex flex-col gap-1">
-                <Label htmlFor={`part-${p.key}-content`}>{offer.labels.content}</Label>
-                <Textarea id={`part-${p.key}-content`} rows={6} value={draft.content} maxLength={6000} onChange={(e) => setDraft((d) => ({ ...d, content: e.target.value }))} className="min-h-32 rounded-xl" />
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`part-${p.key}-content`} className="text-[13px] font-semibold">
+                  {pe.contentLabel}
+                </Label>
+                <div className="overflow-hidden rounded-xl border-[1.5px] border-[#D6DCE6] focus-within:border-brand dark:border-line">
+                  <div className="flex items-center gap-0.5 border-b border-[#F0F2F6] px-1.5 py-1 dark:border-line">
+                    {FORMATS.map(({ key, icon: FIcon, wrap }) => (
+                      <Button key={key} variant="ghost" type="button" size="icon-sm" disabled={contentMode === 'preview'} aria-label={pe[key]} title={pe[key]} onClick={() => format(wrap)} className="size-7 rounded-lg text-ink-muted">
+                        <FIcon aria-hidden="true" />
+                      </Button>
+                    ))}
+                    <span className="flex-1" />
+                    <span role="group" className="flex rounded-lg bg-[#F3F5F9] p-0.5 dark:bg-surface">
+                      {(['write', 'preview'] as const).map((m) => (
+                        <Button
+                          key={m}
+                          variant="ghost"
+                          type="button"
+                          aria-pressed={contentMode === m}
+                          onClick={() => setContentMode(m)}
+                          className={cn('h-6 gap-1 rounded-md px-2 text-xs font-medium text-ink-muted [&_svg]:size-3.5', contentMode === m && 'bg-white text-ink shadow-xs dark:bg-panel')}
+                        >
+                          {m === 'write' ? <PenLine aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                          {pe[m]}
+                        </Button>
+                      ))}
+                    </span>
+                  </div>
+                  {contentMode === 'write' ? (
+                    <Textarea
+                      ref={contentRef}
+                      id={`part-${p.key}-content`}
+                      dir="auto"
+                      rows={6}
+                      value={draft.content}
+                      maxLength={6000}
+                      onChange={(e) => setDraft((d) => ({ ...d, content: e.target.value }))}
+                      className="min-h-32 rounded-none border-0 shadow-none focus-visible:ring-0"
+                    />
+                  ) : (
+                    <div id={`part-${p.key}-content`} className="min-h-32 px-3 py-2">
+                      {draft.content.trim() ? <Markdown>{draft.content}</Markdown> : <p className="text-sm text-subtle">{pe.emptyPreview}</p>}
+                    </div>
+                  )}
+                </div>
               </div>
               {p.question !== null ? (
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor={`part-${p.key}-question`}>{offer.labels.question}</Label>
-                  <Textarea id={`part-${p.key}-question`} rows={3} value={draft.question} maxLength={2000} onChange={(e) => setDraft((d) => ({ ...d, question: e.target.value }))} className="rounded-xl" />
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`part-${p.key}-question`} className="text-[13px] font-semibold">
+                    {offer.labels.question}
+                    <span className="font-normal text-subtle">· {pe.questionHint}</span>
+                  </Label>
+                  <Textarea id={`part-${p.key}-question`} dir="auto" rows={2} value={draft.question} maxLength={2000} onChange={(e) => setDraft((d) => ({ ...d, question: e.target.value }))} className={cn(field, 'min-h-[60px]')} />
                 </div>
-              ) : null}
-              {p.tone !== 'content' ? (
-                <label className="flex items-center gap-2 text-sm">
-                  {/* Native checkbox: Base UI's renders an inline style the nonce CSP blocks. */}
-                  <input
-                    type="checkbox"
-                    checked={draft.attachmentRequired}
-                    onChange={(e) => setDraft((d) => ({ ...d, attachmentRequired: e.target.checked }))}
-                    className="size-4 accent-brand"
-                  />
-                  {offer.labels.requireAttachment}
-                </label>
               ) : null}
               {offer.diagrams.length ? (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`part-${p.key}-diagram`}>{offer.coursesT.material.focus}</Label>
-                  <select
-                    id={`part-${p.key}-diagram`}
-                    value={draft.diagramId}
-                    onChange={(e) => setDraft((d) => ({ ...d, diagramId: e.target.value, nodes: [] }))}
-                    className="h-9 rounded-xl border border-line bg-field px-2.5 text-sm"
-                  >
-                    <option value="">{offer.coursesT.material.none}</option>
-                    {offer.diagrams.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.title}
-                      </option>
-                    ))}
-                  </select>
-                  {draft.diagramId
-                    ? offer.diagrams
+                <fieldset className="flex flex-col gap-2">
+                  <legend className="mb-1.5 text-[13px] font-semibold">{pe.highlight}</legend>
+                  {offer.diagrams.length > 1 || !draft.diagramId ? (
+                    <select
+                      aria-label={offer.coursesT.material.focus}
+                      value={draft.diagramId}
+                      onChange={(e) => setDraft((d) => ({ ...d, diagramId: e.target.value, nodes: [] }))}
+                      className="h-9 rounded-xl border-[1.5px] border-[#D6DCE6] bg-white px-2.5 text-sm dark:border-line dark:bg-field"
+                    >
+                      <option value="">{offer.coursesT.material.none}</option>
+                      {offer.diagrams.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.title}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  {draft.diagramId ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {offer.diagrams
                         .find((d) => d.id === draft.diagramId)
-                        ?.nodes.map((n) => (
-                          <label key={n.id} className="flex items-center gap-2 text-sm">
-                            <input
-                              type="checkbox"
-                              checked={draft.nodes.includes(n.id)}
-                              onChange={(e) =>
-                                setDraft((d) => ({
-                                  ...d,
-                                  nodes: e.target.checked ? [...d.nodes, n.id] : d.nodes.filter((id) => id !== n.id),
-                                }))
-                              }
-                              className="size-4 accent-brand"
-                            />
-                            <span dir="auto">{n.label}</span>
-                          </label>
-                        ))
-                    : null}
-                </div>
+                        ?.nodes.map((n, ni) => {
+                          const on = draft.nodes.includes(n.id);
+                          return (
+                            <Button
+                              key={n.id}
+                              variant="ghost"
+                              type="button"
+                              aria-pressed={on}
+                              onClick={() => setDraft((d) => ({ ...d, nodes: on ? d.nodes.filter((id) => id !== n.id) : [...d.nodes, n.id] }))}
+                              className={cn(
+                                'h-8 max-w-full gap-1.5 rounded-full border-[1.5px] px-2.5 ps-1 text-[13px] font-medium',
+                                on ? 'border-brand bg-[#E7EEFC] text-brand-strong hover:bg-[#E7EEFC]' : 'border-[#E2E6EC] bg-white text-ink-muted dark:border-line dark:bg-panel',
+                              )}
+                            >
+                              <span className={cn('flex size-5 flex-none items-center justify-center rounded-full text-[11px] font-semibold tabular-nums', on ? 'bg-brand text-white' : 'bg-[#F3F5F9] dark:bg-surface')}>{ni + 1}</span>
+                              <span className="truncate" dir="auto">
+                                {n.label}
+                              </span>
+                            </Button>
+                          );
+                        })}
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        aria-pressed={!draft.nodes.length}
+                        onClick={() => setDraft((d) => ({ ...d, nodes: [] }))}
+                        className="h-8 gap-1 rounded-full border-[1.5px] border-dashed border-[#D6DCE6] px-2.5 text-[13px] text-subtle dark:border-line"
+                      >
+                        <X aria-hidden="true" />
+                        {pe.none}
+                      </Button>
+                    </div>
+                  ) : null}
+                </fieldset>
               ) : null}
               {draft.diagramId && p.visuals.length ? (
                 <fieldset className="flex flex-col gap-1.5">
-                  <legend className="mb-1 text-sm font-medium">{offer.labels.studentsSee}</legend>
+                  <legend className="mb-1 text-[13px] font-semibold">{offer.labels.studentsSee}</legend>
                   {(['diagram', 'visual'] as const).map((m) => (
                     <label key={m} className="flex items-center gap-2 text-sm">
                       {/* Native radio: Base UI's renders an inline style the nonce CSP blocks. */}
@@ -688,12 +772,34 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                   ))}
                 </fieldset>
               ) : null}
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" size="sm" disabled={offer.busy || !draft.title.trim() || !draft.content.trim()} className="rounded-xl">
-                  {saveLabel}
-                </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)} className="rounded-xl">
+              {p.tone !== 'content' ? (
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm">
+                  {/* Native checkbox as a switch: Base UI's renders an inline style the nonce CSP blocks. */}
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={draft.attachmentRequired}
+                    onChange={(e) => setDraft((d) => ({ ...d, attachmentRequired: e.target.checked }))}
+                    className="peer sr-only"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="flex h-5 w-9 flex-none items-center rounded-full bg-[#D6DCE6] p-0.5 transition-colors peer-checked:bg-brand peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 peer-checked:*:translate-x-4 rtl:peer-checked:*:-translate-x-4 dark:bg-line"
+                  >
+                    <span className="size-4 rounded-full bg-white shadow-xs transition-transform" />
+                  </span>
+                  {pe.attachment}
+                </label>
+              ) : null}
+              <div className="-mx-4 -mb-3.5 flex items-center gap-2 border-t border-[#F0F2F6] px-4 py-3 dark:border-line">
+                <span className="flex-1" />
+                <Button type="button" variant="outline" onClick={() => setEditing(null)} className="h-[38px] rounded-[11px]">
+                  <X aria-hidden="true" />
                   {cancelLabel}
+                </Button>
+                <Button type="submit" disabled={offer.busy || !draft.title.trim() || !draft.content.trim()} className="h-[38px] rounded-[11px]">
+                  <Check aria-hidden="true" />
+                  {pe.savePart}
                 </Button>
               </div>
             </form>
