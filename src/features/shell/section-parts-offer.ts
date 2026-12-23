@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import type { Audience, AudienceOverride, PartVisual, TutorTurn } from '@/features/courses/types';
+import type { Audience, AudienceOverride, DiagramFocus, PartVisual, SectionDiagram, TutorTurn } from '@/features/courses/types';
 import type { Dictionary } from '@/i18n/get-dictionary';
 
 export interface SectionSettings {
@@ -27,6 +27,7 @@ export interface SectionPartView {
   correctOptionId: string | null;
   attachmentRequired: boolean;
   visuals: PartVisual[];
+  diagramFocus: DiagramFocus | null;
   /** 1-based earlier questions whose answers this part adapts to. */
   usesAnswers: number[];
   /** Saved before the tutor redesign: still holds {{pN}}/{{answer}} slots, so it is always adapted before playing. */
@@ -90,12 +91,13 @@ export interface SectionPartsOffer {
   speechUrl?: string;
   /** Draft review: references marked "show" that no part uses. */
   unusedVisuals: string[];
+  diagrams: SectionDiagram[];
   parts: SectionPartView[];
   settings: SectionSettings;
   /** Labels for the audience fields. */
   coursesT: Dictionary['courses'];
   suggestedAssessments: string[];
-  save: (index: number, next: { title: string; content: string; question: string | null; attachmentRequired: boolean }) => Promise<void>;
+  save: (index: number, next: { title: string; content: string; question: string | null; attachmentRequired: boolean; diagramFocus: DiagramFocus | null }) => Promise<void>;
   remove: (index: number) => Promise<void>;
   saveSettings: (next: SectionSettings) => Promise<void>;
   generateAssessment: (instructions: string) => Promise<void>;

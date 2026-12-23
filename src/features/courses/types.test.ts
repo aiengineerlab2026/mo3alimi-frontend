@@ -33,6 +33,13 @@ describe('tutor', () => {
     expect(partSchema.shape.usesAnswers.parse(undefined)).toEqual([]);
   });
 
+  it('reads sections saved before diagrams as having none', async () => {
+    const { partSchema, draftSchema, sectionDetailSchema } = await import('./types');
+    expect(partSchema.shape.diagramFocus.parse(undefined)).toBeNull();
+    expect(draftSchema.shape.diagrams.parse(undefined)).toEqual([]);
+    expect(sectionDetailSchema.shape.diagrams.parse(undefined)).toEqual([]);
+  });
+
   it('accepts adapt and feedback turns and strips anything else the server might add', async () => {
     const { tutorTurnSchema } = await import('./types');
     expect(tutorTurnSchema.parse({ task: 'adapt', content: 'c', narration: 'n' })).toEqual({ task: 'adapt', content: 'c', narration: 'n' });

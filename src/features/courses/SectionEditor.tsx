@@ -2,11 +2,11 @@
 
 import { AlertTriangle, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import { EmptyPanel } from '@/components/page-layout';
 import { CompanionView } from './CompanionView';
-import { setCompanion, useCompanion } from './companion-view';
+import { primeCompanion, setCompanion, useCompanion } from './companion-view';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { setSectionPartsOffer } from '@/features/shell/section-parts-offer';
@@ -14,7 +14,7 @@ import { bff } from './client-api';
 import { errText } from './CourseForms';
 import { spokenFromShown } from './lesson-text';
 import { partsFromDraft } from './preview-parts';
-import { assessmentSchema, jobSchema, partSchema, QUESTION_TYPES, sectionDetailSchema, sectionSchema, tutorTurnSchema, type Audience, type Part, type Section, type SectionDraft } from './types';
+import { assessmentSchema, jobSchema, partSchema, QUESTION_TYPES, sectionDetailSchema, sectionSchema, tutorTurnSchema, type Audience, type Part, type Section, type SectionDiagram, type SectionDraft } from './types';
 
 type T = Dictionary['courses'];
 // Parts saved before the tutor redesign may hold {{pN}}/{{answer}} slots; the tutor rewrites them at play time.
@@ -22,16 +22,21 @@ const SLOT = /\{\{\s*(?:answer|p\d+)\s*\}\}/g;
 const noSlots = (s: string) => s.replace(SLOT, '').replace(/ {2,}/g, ' ');
 const sortedJson = (o: object) => JSON.stringify(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 
-export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; initial: { section: Section; parts: Part[]; draft: SectionDraft | null; courseAudience: Audience } }) {
+export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; initial: { section: Section; parts: Part[]; draft: SectionDraft | null; diagrams?: SectionDiagram[]; courseAudience: Audience } }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { section, parts, draft } = data;
   const companion = useCompanion();
-  useEffect(() => () => setCompanion(null), [section.id]);
   const review = section.status === 'review' && draft ? draft : null;
   const previewParts = review ? partsFromDraft(section.id, review) : parts;
+  const diagrams = useMemo(() => review?.diagrams ?? data.diagrams ?? [], [review?.diagrams, data.diagrams]);
+  const diagramsJson = JSON.stringify(diagrams);
+  useEffect(() => {
+    primeCompanion(JSON.parse(diagramsJson) as typeof diagrams);
+  }, [diagramsJson]);
+  useEffect(() => () => setCompanion(null), [section.id]);
 
   useEffect(() => {
     window.dispatchEvent(new Event('m3:show-chat'));
@@ -95,10 +100,12 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         correctOptionId: p.correctOptionId,
         attachmentRequired: p.attachmentRequired,
         visuals: p.visuals,
+        diagramFocus: p.diagramFocus,
         usesAnswers: p.usesAnswers,
         legacySlots: /\{\{\s*(?:answer|p\d+)\s*\}\}/.test(`${p.content}\n${p.narration}`),
       })),
       unusedVisuals: review?.unusedVisuals ?? [],
+      diagrams,
       settings: { title: section.title, audience: section.targetAudience, description: section.description, override: section.audienceOverride, courseAudience: data.courseAudience },
       coursesT: t,
       suggestedAssessments: review?.suggestedAssessments ?? section.suggestedAssessments,
@@ -151,12 +158,12 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         try {
           const current = review ?? null;
           if (current) {
-            const nextParts = current.parts.map((p, j) => (j === index ? { ...p, title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired } : p));
+            const nextParts = current.parts.map((p, j) => (j === index ? { ...p, title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus } : p));
             await bff(`/sections/${section.id}/draft`, sectionDetailSchema, { method: 'PUT', body: { ...current, parts: nextParts } });
           } else {
             const p = data.parts[index];
             if (!p) return;
-            await bff(`/parts/${p.id}`, partSchema, { method: 'PATCH', body: { title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired } });
+            await bff(`/parts/${p.id}`, partSchema, { method: 'PATCH', body: { title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus } });
           }
           setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
         } catch (e) {
@@ -241,7 +248,7 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         : undefined,
     });
     return () => setSectionPartsOffer(null);
-  }, [busy, courseId, courseLang, data.courseAudience, data.parts, lang, previewParts, review, router, section.description, section.audienceOverride, section.id, section.status, section.suggestedAssessments, section.targetAudience, section.title, t]);
+  }, [busy, courseId, courseLang, data.courseAudience, data.parts, diagrams, lang, previewParts, review, router, section.description, section.audienceOverride, section.id, section.status, section.suggestedAssessments, section.targetAudience, section.title, t]);
 
   const reload = useCallback(async () => {
     setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
@@ -315,8 +322,8 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
           <Sparkles aria-hidden="true" />
           {t.generate}
         </Button>
-      ) : companion ? (
-        <CompanionView t={t} visuals={companion} />
+      ) : diagrams.length || companion?.visuals.length ? (
+        <CompanionView t={t} sectionId={section.id} onChanged={reload} />
       ) : (
         <EmptyPanel />
       )}

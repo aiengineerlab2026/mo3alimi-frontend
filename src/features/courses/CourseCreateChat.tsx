@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
+import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { Icon } from '@/features/shell/icons';
 import type { Dictionary } from '@/i18n/get-dictionary';
@@ -39,15 +40,12 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
   const [waiting, setWaiting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const nextId = useRef(2);
-  const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const push = (role: Line['role'], text: string, controls?: Line['controls']) => setLines((m) => [...m, { id: nextId.current++, role, text, controls }]);
   const langName = (l: 'ar' | 'en') => (l === 'ar' ? t.arabic : t.english);
   const levelOpts = (k: (typeof LEVEL_KEYS)[number]) => t.aud.opts[k] as Record<string, string>;
 
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' });
-  }, [lines, waiting]);
+  const scroller = useStickChatToEnd(lines.length + (waiting ? 1 : 0));
   useEffect(() => {
     if (!busy) composer.current?.focus();
   }, [busy, step]);
@@ -147,7 +145,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
       <header className="flex flex-none items-center px-4 pt-3 pb-1">
         <Logo size="sm" iconOnly />
       </header>
-      <div className="flex-1 overflow-y-auto px-4 py-3" aria-live="polite">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-8" aria-live="polite">
         <div className="flex flex-col gap-4">
           {lines.map((m) =>
             m.role === 'user' ? (
@@ -193,7 +191,6 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
             {error}
           </p>
         ) : null}
-        <div ref={end} />
       </div>
 
       <form

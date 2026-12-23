@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 export function PreviewPills({ extras }: { extras?: { label: string; onClick: () => void }[] }) {
   if (!extras?.length) return null;
   return (
-    <div className="mx-3 mt-3 mb-1 flex flex-wrap gap-2">
+    <div className="mx-3 mt-4 mb-2 flex flex-wrap gap-2">
       {extras.map((a) => (
         <Button variant="ghost"
           key={a.label}
@@ -44,7 +44,7 @@ export function SectionActionCard({
   actions: CardAction[];
 }) {
   return (
-    <div className="mx-3 mb-2 flex flex-col gap-0.5 rounded-2xl border border-line bg-panel shadow-card">
+    <div className="mx-3 mt-4 mb-2 flex flex-col gap-0.5 rounded-2xl border border-line bg-panel shadow-card">
       {draft ? (
         <div className="flex items-center gap-2 py-1.5 ps-3.5 pe-1.5">
           <span role="status" className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink-muted">

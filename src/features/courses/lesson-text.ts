@@ -4,6 +4,7 @@
  */
 export function speakable(md: string) {
   return cleanArabic(md)
+    .replace(/[\u2500-\u25FF\u{1F532}-\u{1F53D}\u{1F780}-\u{1F7FF}\u2023]/gu, '')
     .replace(/```\w*\n?/g, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

@@ -2,12 +2,13 @@
 
 import { Paperclip, X } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Logo } from '@/components/brand/Logo';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
+import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { Icon } from '@/features/shell/icons';
 import { PreviewPills } from '@/features/shell/PreviewPills';
@@ -60,15 +61,11 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   const [waiting, setWaiting] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const end = useRef<HTMLDivElement>(null);
   const nextId = useRef(2);
   const wantAssessment = useRef(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const scroller = useStickChatToEnd(lines.length + (waiting ? 1 : 0));
   const push = (role: Line['role'], text: string, docs?: string[]) => setLines((m) => [...m, { id: nextId.current++, role, text, docs }]);
-
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' });
-  }, [lines, waiting]);
   async function finish(next: CreateDraft, nextRefs: SectionRef[]) {
     setBusy(true);
     setWaiting(true);
@@ -310,7 +307,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
       <header className="flex flex-none items-center px-4 pt-3 pb-1">
         <Logo size="sm" iconOnly />
       </header>
-      <div className="flex-1 overflow-y-auto px-4 py-3" aria-live="polite">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-8" aria-live="polite">
         <div className="flex flex-col gap-4">
           {lines.map((m) =>
             m.role === 'user' ? (
@@ -339,7 +336,6 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
             {error}
           </p>
         ) : null}
-        <div ref={end} />
       </div>
 
       <PreviewPills

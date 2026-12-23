@@ -157,7 +157,8 @@
     "emptyBody": "Prompts you remove stay off this list for you. Generating a section still uses the built-in templates.",
     "sectionStoryline": "Storyline planning",
     "sectionReview": "Lesson review",
-    "tutorSystem": "Live tutor (adaptation and feedback)"
+    "tutorSystem": "Live tutor (adaptation and feedback)",
+    "sectionDiagramRegenerate": "Regenerate a section diagram"
   },
   "chat": {
     "assistant": "Mo3alimi",
@@ -689,6 +690,38 @@
     "useDeviceVoice": "Use device voice",
     "companionTitle": "Lesson material",
     "companionMissing": "This page could not be shown.",
+    "material": {
+      "diagram": "Diagram",
+      "chart": "Chart",
+      "image": "Image",
+      "page": "Document",
+      "chat": "Chat only",
+      "auto": "Auto",
+      "follow": "Follow highlight",
+      "fullscreen": "Full screen",
+      "exitFullscreen": "Exit full screen",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit",
+      "edit": "Edit diagram",
+      "save": "Save diagram",
+      "cancel": "Cancel",
+      "regenerate": "Regenerate diagram",
+      "regenerating": "Regenerating…",
+      "remove": "Remove diagram",
+      "removeConfirm": "Remove this diagram from the section? Parts that use it will no longer highlight it.",
+      "empty": "No diagram for this part.",
+      "node": "Node {n}",
+      "focus": "Highlight on this diagram",
+      "none": "None",
+      "kind": {
+        "flowchart": "Flowchart",
+        "architecture": "Architecture",
+        "timeline": "Timeline",
+        "mindmap": "Mind map",
+        "chart": "Chart"
+      }
+    },
     "unusedVisuals": "Not shown in any part: {names}. The AI found no part where it fits; it is still used as knowledge.",
     "aud": {
       "title": "Audience and teaching style",

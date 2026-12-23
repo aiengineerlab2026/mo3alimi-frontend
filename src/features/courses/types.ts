@@ -97,6 +97,31 @@ export const DOC_KINDS = ['pdf', 'docx', 'pptx', 'txt', 'png', 'jpeg', 'webp'] a
 export const visualSchema = z.object({ documentId: z.uuid(), unit: z.number(), kind: z.enum(DOC_KINDS), caption: z.string(), fileName: z.string().optional() });
 export type PartVisual = z.output<typeof visualSchema>;
 
+export const DIAGRAM_KINDS = ['flowchart', 'architecture', 'timeline', 'mindmap', 'chart'] as const;
+export type DiagramKind = (typeof DIAGRAM_KINDS)[number];
+export const diagramNodeSchema = z.object({ id: z.string(), label: z.string(), description: z.string().default('') });
+export const diagramEdgeSchema = z.object({ id: z.string(), from: z.string(), to: z.string(), label: z.string().default('') });
+export const diagramCueSchema = z.object({ at: z.number().int(), nodes: z.array(z.string()).default([]), edges: z.array(z.string()).default([]) });
+export const diagramFocusSchema = z.object({
+  diagramId: z.string(),
+  nodes: z.array(z.string()).default([]),
+  edges: z.array(z.string()).default([]),
+  cues: z.array(diagramCueSchema).default([]),
+});
+export const diagramSchema = z.object({
+  id: z.string(),
+  kind: z.enum(DIAGRAM_KINDS),
+  title: z.string(),
+  nodes: z.array(diagramNodeSchema).default([]),
+  edges: z.array(diagramEdgeSchema).default([]),
+  series: z.array(z.object({ name: z.string(), points: z.array(z.object({ label: z.string(), value: z.number() })).default([]) })).default([]),
+  citedExcerpts: z.array(z.string()).default([]),
+});
+export type SectionDiagram = z.output<typeof diagramSchema>;
+export type DiagramFocus = z.output<typeof diagramFocusSchema>;
+export type DiagramCue = z.output<typeof diagramCueSchema>;
+export type MaterialView = 'diagram' | 'image' | 'page' | 'chat';
+
 export const partSchema = z.object({
   id: z.uuid(),
   sectionId: z.uuid(),
@@ -119,6 +144,7 @@ export const partSchema = z.object({
   visuals: z.array(visualSchema).default([]),
   /** 1-based earlier collect-only questions whose answers this part adapts to (runtime AI adaptation). */
   usesAnswers: z.array(z.number().int()).default([]),
+  diagramFocus: diagramFocusSchema.nullable().default(null),
   expectedAnswer: z.string().nullable(),
   correctOptionId: z.string().nullable(),
   rubric: z.string().nullable(),
@@ -158,19 +184,26 @@ export const draftSchema = z.object({
   durationMinutes: z.number(),
   suggestedAssessments: z.array(z.string()).default([]),
   parts: z.array(
-    partSchema.pick({ type: true, title: true, content: true, narration: true, question: true, options: true, correctOptionId: true, expectedAnswer: true, rubric: true, interactionRequired: true, attachmentRequired: true, visuals: true, usesAnswers: true, hint: true, correctFeedback: true, incorrectFeedback: true, objectives: true, citations: true }),
+    partSchema.pick({ type: true, title: true, content: true, narration: true, question: true, options: true, correctOptionId: true, expectedAnswer: true, rubric: true, interactionRequired: true, attachmentRequired: true, visuals: true, usesAnswers: true, diagramFocus: true, hint: true, correctFeedback: true, incorrectFeedback: true, objectives: true, citations: true }),
   ),
+  diagrams: z.array(diagramSchema).default([]),
   contextWarning: z.string().nullable(),
   unusedVisuals: z.array(z.string()).default([]),
 });
 export type SectionDraft = z.infer<typeof draftSchema>;
 /** POST /sections/:id/tutor: an adapted part or feedback on an answer (never carries answer keys). */
 export const tutorTurnSchema = z.discriminatedUnion('task', [
-  z.object({ task: z.literal('adapt'), content: z.string(), narration: z.string() }),
+  z.object({ task: z.literal('adapt'), content: z.string(), narration: z.string(), cues: z.array(diagramCueSchema).optional() }),
   z.object({ task: z.literal('feedback'), verdict: z.enum(['correct', 'partial', 'incorrect', 'noted', 'skipped']), feedback: z.string(), narration: z.string() }),
 ]);
 export type TutorTurn = z.output<typeof tutorTurnSchema>;
-export const sectionDetailSchema = z.object({ section: sectionSchema, parts: z.array(partSchema), draft: draftSchema.nullable(), courseAudience: audienceSchema.default(EMPTY_AUDIENCE) });
+export const sectionDetailSchema = z.object({
+  section: sectionSchema,
+  parts: z.array(partSchema),
+  draft: draftSchema.nullable(),
+  diagrams: z.array(diagramSchema).default([]),
+  courseAudience: audienceSchema.default(EMPTY_AUDIENCE),
+});
 
 export type Course = z.output<typeof courseSchema>;
 export type Section = z.output<typeof sectionSchema>;

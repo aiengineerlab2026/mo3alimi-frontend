@@ -19,13 +19,14 @@ import { PreviewPills } from '@/features/shell/PreviewPills';
 import { useCourseSectionsOffer } from '@/features/shell/course-sections-offer';
 import { useSectionPartsOffer } from '@/features/shell/section-parts-offer';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
+import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { Markdown, ReadingLine } from '@/features/courses/Markdown';
 import { readingOffset, spokenFromShown, wordEnd } from '@/features/courses/lesson-text';
-import { setCompanion } from '@/features/courses/companion-view';
+import { cueAt, endCompanionNarration, playCompanion, setCompanionHighlight } from '@/features/courses/companion-view';
 import { useBasicArabicVoice, useNarrator } from '@/features/courses/narration';
 import { SectionAudienceFields } from '@/features/courses/AudienceFields';
-import { isImageKind, type PartVisual } from '@/features/courses/types';
+import { isImageKind, type DiagramCue, type DiagramFocus, type PartVisual } from '@/features/courses/types';
 
 type Role = 'admin' | 'teacher' | 'student';
 export type SectionChatTool = 'settings' | 'assessment' | 'pickSection' | null;
@@ -121,7 +122,6 @@ export function ChatPanel({
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const abort = useRef<AbortController | null>(null);
-  const end = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -152,9 +152,7 @@ export function ChatPanel({
   useEffect(() => {
     if (q) setInput(q);
   }, [q]);
-  useEffect(() => {
-    void end.current?.scrollIntoView({ block: 'end' }); // returns a Promise in newer browsers
-  }, [messages]);
+  const scroller = useStickChatToEnd(messages.length);
 
   const send = useCallback(
     async (text: string) => {
@@ -233,8 +231,9 @@ export function ChatPanel({
       <header className="flex flex-none items-center px-4 pt-3 pb-1">
         <Logo size="sm" iconOnly />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3" aria-live="polite">
-        {quiet && role === 'teacher' && !guest ? (
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-3 pb-8" aria-live="polite">
+        <div className="flex min-h-full flex-1 flex-col">
+          {quiet && role === 'teacher' && !guest ? (
           welcome ? (
             <TeacherWelcome
               t={t}
@@ -310,7 +309,7 @@ export function ChatPanel({
             ),
           )}
         </div>
-        <div ref={end} />
+        </div>
       </div>
 
       {guest ? (
@@ -465,7 +464,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
       if (!next.delete(key)) next.add(key);
       return next;
     });
-  const [draft, setDraft] = useState({ title: '', content: '', question: '', attachmentRequired: false });
+  const [draft, setDraft] = useState({ title: '', content: '', question: '', attachmentRequired: false, diagramId: '', nodes: [] as string[] });
   // Preview-only answer boxes on question parts (key → answer). Local practice: never sent or saved.
   const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
   const setAnswer = (key: string, v: string | null) =>
@@ -490,7 +489,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
   // Lesson turns sent to the tutor (part key → answer; null = skipped), its feedback and the parts it adapted.
   const [submitted, setSubmitted] = useState<Readonly<Record<string, string | null>>>({});
   const [feedback, setFeedback] = useState<Readonly<Record<string, { verdict: keyof typeof offer.labels.verdict; text: string } | 'pending' | 'error'>>>({});
-  const [adapted, setAdapted] = useState<Readonly<Record<string, { content: string; spoken: string; sig: string }>>>({});
+  const [adapted, setAdapted] = useState<Readonly<Record<string, { content: string; spoken: string; sig: string; cues?: DiagramCue[] }>>>({});
   const [adapting, setAdapting] = useState<string | null>(null);
   const history = (i: number) => offer.parts.slice(0, i).flatMap((q, j) => (q.key in submitted ? [{ part: j, answer: submitted[q.key] ?? null }] : []));
   const forget = (key: string) => {
@@ -503,19 +502,25 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
   const [paused, setPaused] = useState(false);
   const token = useRef(0);
   const partKeys = offer.parts.map((p) => p.key).join('\0');
-  const stopPlay = useCallback(() => {
+  const stopSpeech = useCallback(() => {
     token.current += 1;
     get()?.stop();
     setPlaying(null);
     setPaused(false);
-    setCompanion(null);
   }, [get]);
-  useEffect(() => () => stopPlay(), [partKeys, stopPlay]);
+  useEffect(() => () => stopSpeech(), [partKeys, stopSpeech]);
   const startEdit = (i: number) => {
     const p = offer.parts[i];
     if (!p) return;
-    stopPlay();
-    setDraft({ title: p.title, content: p.content, question: p.question ?? '', attachmentRequired: p.attachmentRequired });
+    stopSpeech();
+    setDraft({
+      title: p.title,
+      content: p.content,
+      question: p.question ?? '',
+      attachmentRequired: p.attachmentRequired,
+      diagramId: p.diagramFocus?.diagramId ?? '',
+      nodes: p.diagramFocus?.nodes ?? [],
+    });
     setEditing(i);
   };
   const preview = (i: number) => {
@@ -536,11 +541,11 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
     // Parts that build on earlier answers (or still hold legacy {{pN}} slots) are rewritten by the tutor first.
     const hist = history(i);
     const needs = p.legacySlots || p.usesAnswers.some((n) => hist.some((h) => h.part === n - 1));
-    if (!needs) return play(p.key, p.spoken, p.visuals);
+    if (!needs) return play(p.key, p.spoken, p.visuals, p.diagramFocus);
     const sig = JSON.stringify(hist);
     const cached = adapted[p.key];
-    if (cached?.sig === sig) return play(p.key, cached.spoken, p.visuals);
-    stopPlay();
+    if (cached?.sig === sig) return play(p.key, cached.spoken, p.visuals, p.diagramFocus, cached.cues);
+    stopSpeech();
     const my = token.current;
     setAdapting(p.key);
     offer
@@ -549,23 +554,25 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
         (turn) => {
           if (turn.task !== 'adapt') return;
           const spoken = spokenFromShown(turn.content, p.question);
-          setAdapted((cur) => ({ ...cur, [p.key]: { content: turn.content, spoken, sig } }));
-          if (token.current === my) play(p.key, spoken, p.visuals);
+          const cues = turn.task === 'adapt' ? turn.cues : undefined;
+          setAdapted((cur) => ({ ...cur, [p.key]: { content: turn.content, spoken, sig, cues } }));
+          if (token.current === my) play(p.key, spoken, p.visuals, p.diagramFocus, cues);
         },
         // ponytail: adaptation is an enhancement; on failure the part plays as written.
         () => {
-          if (token.current === my) play(p.key, p.spoken, p.visuals);
+          if (token.current === my) play(p.key, p.spoken, p.visuals, p.diagramFocus);
         },
       )
       .finally(() => setAdapting(null));
   };
-  const play = (key: string, text: string, visuals: PartVisual[]) => {
+  const play = (key: string, text: string, visuals: PartVisual[], focus: DiagramFocus | null = null, cues?: DiagramCue[]) => {
     const n = get();
     const my = ++token.current;
+    const fallback = { nodes: focus?.nodes ?? [], edges: focus?.edges ?? [] };
+    const activeCues = cues ?? focus?.cues;
     setPaused(false);
     setPlaying({ key, chars: 0, text });
-    // The part's pages/images stay in the material panel while it is spoken (and while paused).
-    setCompanion(visuals);
+    playCompanion({ diagrams: offer.diagrams, focus, visuals, highlight: cueAt(activeCues, 0, fallback) });
     if (!n?.supported || !text.trim()) {
       setPlaying(null);
       return;
@@ -576,28 +583,30 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
         rate: 1,
         onWord: (ci) => {
           if (token.current !== my) return;
-          setPlaying({ key, chars: wordEnd(text, ci), text });
+          const chars = wordEnd(text, ci);
+          setPlaying({ key, chars, text });
+          setCompanionHighlight(cueAt(activeCues, chars, fallback));
         },
       })
       .then(() => {
         if (token.current !== my) return;
         setPlaying(null);
         setPaused(false);
-        setCompanion(null);
+        endCompanionNarration();
       });
   };
   // Check (answer) or Skip (null): the tutor explains, corrects misconceptions, then the lesson goes on.
   const check = (i: number, answer: string | null) => {
     const p = offer.parts[i];
     if (!p) return;
-    stopPlay();
+    stopSpeech();
     setFeedback((cur) => ({ ...cur, [p.key]: 'pending' }));
     offer.tutor({ task: 'feedback', part: i, answer, history: history(i) }).then(
       (turn) => {
         if (turn.task !== 'feedback') return;
         setSubmitted((cur) => ({ ...cur, [p.key]: answer }));
         setFeedback((cur) => ({ ...cur, [p.key]: { verdict: turn.verdict, text: turn.feedback } }));
-        play(`${p.key}#fb`, spokenFromShown(turn.feedback), p.visuals);
+        play(`${p.key}#fb`, spokenFromShown(turn.feedback), p.visuals, p.diagramFocus);
       },
       () => setFeedback((cur) => ({ ...cur, [p.key]: 'error' })),
     );
@@ -605,11 +614,16 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
   const save = async () => {
     if (editing == null) return;
     const p = offer.parts[editing];
+    const diagram = offer.diagrams.find((d) => d.id === draft.diagramId);
+    const diagramFocus: DiagramFocus | null = diagram
+      ? { diagramId: diagram.id, nodes: draft.nodes.filter((id) => diagram.nodes.some((n) => n.id === id)), edges: p?.diagramFocus?.edges ?? [], cues: p?.diagramFocus?.cues ?? [] }
+      : null;
     await offer.save(editing, {
       title: draft.title.trim().slice(0, 200),
       content: draft.content.slice(0, 6000),
       question: p?.question !== null ? draft.question.slice(0, 2000) : null,
       attachmentRequired: p?.tone !== 'content' && draft.attachmentRequired,
+      diagramFocus,
     });
     setEditing(null);
   };
@@ -693,7 +707,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                     aria-label={offer.labels.delete}
                     title={offer.labels.delete}
                     onClick={() => {
-                      stopPlay();
+                      stopSpeech();
                       void offer.remove(i);
                     }}
                     className={cn(iconBtn, 'text-danger hover:bg-white/70')}
@@ -737,6 +751,44 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                   />
                   {offer.labels.requireAttachment}
                 </label>
+              ) : null}
+              {offer.diagrams.length ? (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor={`part-${p.key}-diagram`}>{offer.coursesT.material.focus}</Label>
+                  <select
+                    id={`part-${p.key}-diagram`}
+                    value={draft.diagramId}
+                    onChange={(e) => setDraft((d) => ({ ...d, diagramId: e.target.value, nodes: [] }))}
+                    className="h-9 rounded-xl border border-line bg-field px-2.5 text-sm"
+                  >
+                    <option value="">{offer.coursesT.material.none}</option>
+                    {offer.diagrams.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.title}
+                      </option>
+                    ))}
+                  </select>
+                  {draft.diagramId
+                    ? offer.diagrams
+                        .find((d) => d.id === draft.diagramId)
+                        ?.nodes.map((n) => (
+                          <label key={n.id} className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={draft.nodes.includes(n.id)}
+                              onChange={(e) =>
+                                setDraft((d) => ({
+                                  ...d,
+                                  nodes: e.target.checked ? [...d.nodes, n.id] : d.nodes.filter((id) => id !== n.id),
+                                }))
+                              }
+                              className="size-4 accent-brand"
+                            />
+                            <span dir="auto">{n.label}</span>
+                          </label>
+                        ))
+                    : null}
+                </div>
               ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button type="submit" size="sm" disabled={offer.busy || !draft.title.trim() || !draft.content.trim()} className="rounded-xl">

@@ -8,6 +8,7 @@ describe('lesson text', () => {
     );
     expect(speakable('snake_case and 2*3 stay')).toBe('snake_case and 2*3 stay');
     expect(speakable('القصور **الذاتي**')).toBe('القصور الذاتي');
+    expect(speakable('Hello ▼ world')).toBe('Hello world');
   });
 
   it('reads the shown section text so highlight offsets stay on those words', () => {
