@@ -17,7 +17,15 @@ export interface CompanionState {
   autoView: MaterialView;
   override: boolean;
   follow: boolean;
+  /**
+   * Progressive mode (lessons): the elements explained so far; the rest of the diagram is dimmed. Grows as
+   * narration highlights more, carries over between parts that share the diagram, restarts on another diagram.
+   * null = everything is shown (the builder).
+   */
+  revealed: CompanionHighlight | null;
 }
+
+const union = (a: CompanionHighlight, b: CompanionHighlight): CompanionHighlight => ({ nodes: [...new Set([...a.nodes, ...b.nodes])], edges: [...new Set([...a.edges, ...b.edges])] });
 
 let current: CompanionState | null = null;
 const listeners = new Set<() => void>();
@@ -73,6 +81,7 @@ export function primeCompanion(diagrams: SectionDiagram[]) {
       autoView: first ? 'diagram' : 'chat',
       override: false,
       follow: true,
+      revealed: null,
     };
     emit();
     return;
@@ -82,7 +91,7 @@ export function primeCompanion(diagrams: SectionDiagram[]) {
   emit();
 }
 
-export function playCompanion(opts: { diagrams: SectionDiagram[]; focus: DiagramFocus | null; visuals: readonly PartVisual[]; highlight: CompanionHighlight }) {
+export function playCompanion(opts: { diagrams: SectionDiagram[]; focus: DiagramFocus | null; visuals: readonly PartVisual[]; highlight: CompanionHighlight; progressive?: boolean }) {
   const fromFocus = opts.focus ? opts.diagrams.find((d) => d.id === opts.focus?.diagramId) : undefined;
   const keepPrev = !opts.focus && !opts.visuals.length ? opts.diagrams.find((d) => d.id === current?.diagramId) : undefined;
   const diagram = fromFocus ?? keepPrev;
@@ -97,6 +106,7 @@ export function playCompanion(opts: { diagrams: SectionDiagram[]; focus: Diagram
     view: current?.override && sameDiagram ? current.view : autoView,
     override: !!(current?.override && sameDiagram),
     follow: current?.follow ?? true,
+    revealed: opts.progressive ? (sameDiagram && current?.revealed ? union(current.revealed, opts.highlight) : opts.highlight) : null,
   };
   emit();
 }
@@ -122,7 +132,7 @@ export function setCompanionFollow(follow: boolean) {
 export function setCompanionHighlight(highlight: CompanionHighlight) {
   if (!current) return;
   if (current.highlight.nodes.join('\0') === highlight.nodes.join('\0') && current.highlight.edges.join('\0') === highlight.edges.join('\0')) return;
-  current = { ...current, highlight };
+  current = { ...current, highlight, revealed: current.revealed && union(current.revealed, highlight) };
   emit();
 }
 

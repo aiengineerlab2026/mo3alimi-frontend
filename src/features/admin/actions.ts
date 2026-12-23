@@ -51,3 +51,22 @@ export async function setUserDisabledAction(fd: FormData) {
   }).catch(() => undefined); // ponytail: silent failure; the list reflects the real state after revalidate
   revalidatePath('/[lang]/admin/users', 'page');
 }
+
+const voiceEngine = z.enum(['gemini', 'browser']);
+
+/** Narration voice for lessons; the backend checks admin role, validates and audit-logs the change. */
+export async function setVoiceEngineAction(_: ModelActionState, fd: FormData): Promise<ModelActionState> {
+  const engine = voiceEngine.safeParse(fd.get('engine'));
+  if (!engine.success) return { code: 'VALIDATION_ERROR' };
+  try {
+    await authedFetch('/api/v1/admin/ai/voice', z.unknown(), {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ engine: engine.data }),
+    });
+  } catch (e) {
+    return { key: engine.data, ok: false, code: e instanceof ApiError ? e.code : 'UNKNOWN' };
+  }
+  revalidatePath('/[lang]/admin/ai-models', 'page');
+  return { key: engine.data, ok: true, code: 'SAVED' };
+}

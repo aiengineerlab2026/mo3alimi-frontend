@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cueAt, pickAutoView } from './companion-view';
-import type { PartVisual, SectionDiagram } from './types';
+import { diagramSchema, type PartVisual } from './types';
 
-const diagram: SectionDiagram = {
+const diagram = diagramSchema.parse({
   id: 'cycle',
   kind: 'flowchart',
   title: 'Cycle',
@@ -11,9 +11,7 @@ const diagram: SectionDiagram = {
     { id: 'b', label: 'B', description: '' },
   ],
   edges: [{ id: 'e1', from: 'a', to: 'b', label: '' }],
-  series: [],
-  citedExcerpts: [],
-};
+});
 
 const image = { documentId: '00000000-0000-4000-8000-000000000001', unit: 1, kind: 'png', caption: 'fig' } as PartVisual;
 const page = { documentId: '00000000-0000-4000-8000-000000000002', unit: 2, kind: 'pdf', caption: 'p' } as PartVisual;

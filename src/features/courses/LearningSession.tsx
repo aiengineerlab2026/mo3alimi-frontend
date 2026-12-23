@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, ChevronDown, CircleCheck, GraduationCap, ListOrdered, LogOut, RefreshCw, RotateCcw, SkipForward } from 'lucide-react';
+import { Check, ChevronDown, CircleCheck, Gauge, GraduationCap, ListOrdered, LogOut, Pause, Play, RefreshCw, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react';
 import { cn } from 'cn';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -13,12 +13,14 @@ import { Icon } from '@/features/shell/icons';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff } from './client-api';
 import { playCompanion, setCompanion, setCompanionHighlight } from './companion-view';
+import { materialFor, splitAtCues } from './lesson-sync';
 import { readingOffset, spokenFromShown, wordEnd } from './lesson-text';
 import { Markdown } from './Markdown';
 import { useNarrator } from './narration';
 import { learningSessionSchema, type LearningSession as Session } from './types';
 
 type Msg = Session['messages'][number];
+const RATES = [0.75, 1, 1.25, 1.5] as const;
 type Action = 'message' | 'understood' | 'again' | 'skip';
 
 /**
@@ -47,31 +49,115 @@ export function LearningSession({
   const [input, setInput] = useState('');
   const [pending, setPending] = useState<string | null>(null);
   const [syllabusOpen, setSyllabusOpen] = useState(false);
-  const [speaking, setSpeaking] = useState<{ id: string; chars: number; text: string } | null>(null);
-  const { get } = useNarrator();
+  /** The segment being read: `text` is what is spoken, `shown` the same piece as displayed, starting at `base`. */
+  const [speaking, setSpeaking] = useState<{ id: string; base: number; shown: string; chars: number; text: string } | null>(null);
+  const [paused, setPaused] = useState(false);
+  // Read by the narration loop at each segment, so a change applies from the next sentence on.
+  const [rate, setRate] = useState<number>(1);
+  const rateRef = useRef(1);
+  // Gemini TTS clips come from the backend (course-scoped, cached); used only when the session says so.
+  const { get, supported: canSpeak } = useNarrator(`/api/v1/sections/${sectionId}/speech`);
   // Latest request wins: an older response arriving late is ignored.
   const seq = useRef(0);
   const voice = useRef(0);
-  const scroller = useStickChatToEnd((view?.messages.length ?? 0) + (pending ? 1 : 0) + (busy ? 1 : 0));
+  /** Tutor messages waiting for their server voice: hidden (a loader shows instead) until their audio starts. */
+  const [waiting, setWaiting] = useState<ReadonlySet<string>>(() => new Set());
+  // Counts what is visible, so the chat follows each message as its voice reveals it.
+  const scroller = useStickChatToEnd((view?.messages.length ?? 0) - waiting.size + (pending ? 1 : 0) + (busy ? 1 : 0) + (waiting.size ? 1 : 0));
 
   const stopVoice = () => {
     voice.current += 1;
     get()?.stop();
     setSpeaking(null);
+    setPaused(false);
+    // Interrupted: show everything that was still waiting for its voice.
+    setWaiting(new Set());
   };
 
-  const narrate = async (msgs: Msg[], lang: 'ar' | 'en') => {
+  const reveal = (id: string) =>
+    setWaiting((w) => {
+      if (!w.has(id)) return w;
+      const next = new Set(w);
+      next.delete(id);
+      return next;
+    });
+
+  /** Shows the material a message belongs to (its own diagram mapping, or its part's visuals). */
+  const showFor = (m: Msg, s: Session, speaking: boolean) => {
+    const mat = materialFor(m, s, speaking);
+    if (mat) playCompanion({ diagrams: s.diagrams, ...mat, progressive: true });
+  };
+
+  /**
+   * Reads messages in order. The panel switches to each message's material when its reading starts (not when it
+   * arrives), and each cue's elements light up as the sentence that explains them begins: playback events, no timers.
+   */
+  /** `hide`: new messages wait for their voice; a replay keeps the message on screen. */
+  const narrate = async (msgs: Msg[], s: Session, hide = true) => {
     const my = ++voice.current;
+    setPaused(false);
     const n = get();
-    if (!n?.supported) return;
-    for (const m of msgs) {
-      if (voice.current !== my) return;
-      const spoken = spokenFromShown(m.text);
-      setSpeaking({ id: m.id, chars: 0, text: spoken });
-      if (m.highlights) setCompanionHighlight({ nodes: m.highlights.nodes, edges: m.highlights.edges });
-      await n.speak(spoken, { lang, rate: 1, onWord: (ci) => voice.current === my && setSpeaking({ id: m.id, chars: wordEnd(spoken, ci), text: spoken }) });
+    if (!n?.supported) {
+      setWaiting(new Set());
+      for (const m of msgs) showFor(m, s, false);
+      return;
     }
-    if (voice.current === my) setSpeaking(null);
+    const server = s.voice === 'gemini';
+    // With the server voice, text appears together with its audio, never before it.
+    setWaiting(new Set(server && hide ? msgs.map((m) => m.id) : []));
+    const steps = msgs.flatMap((m) =>
+      splitAtCues(m.text, m.highlights?.cues)
+        .map((seg, i) => ({ m, seg, first: i === 0, spoken: spokenFromShown(seg.text) }))
+        .filter((x) => x.spoken.trim()),
+    );
+    const opts = { lang: s.language, server };
+    // Start generating the first two sentences now; each step then fetches the one after next while it plays.
+    for (const x of steps.slice(0, 2)) n.prefetch?.(x.spoken, opts);
+    for (const [i, { m, seg, first, spoken }] of steps.entries()) {
+      if (voice.current !== my) return;
+      if (first) showFor(m, s, true);
+      if (seg.highlight) setCompanionHighlight(seg.highlight);
+      const after = steps[i + 2];
+      if (after) n.prefetch?.(after.spoken, opts);
+      const at = { id: m.id, base: seg.start, shown: seg.text, text: spoken };
+      setSpeaking({ ...at, chars: 0 });
+      await n.speak(spoken, {
+        ...opts,
+        rate: rateRef.current,
+        onWord: (ci) => {
+          if (voice.current !== my) return;
+          // First word heard: the audio is ready, show the message.
+          reveal(m.id);
+          setSpeaking({ ...at, chars: wordEnd(spoken, ci) });
+        },
+      });
+      // Shown even if no word event came (e.g. the voice failed).
+      if (voice.current === my) reveal(m.id);
+    }
+    if (voice.current === my) {
+      setSpeaking(null);
+      setWaiting(new Set());
+    }
+  };
+
+  const togglePause = () => {
+    const n = get();
+    if (!n) return;
+    if (paused) n.resume();
+    else n.pause();
+    setPaused(!paused);
+  };
+
+  const nextRate = () => {
+    const r = RATES[(RATES.indexOf(rate as (typeof RATES)[number]) + 1) % RATES.length] ?? 1;
+    rateRef.current = r;
+    setRate(r);
+  };
+
+  const replay = (m: Msg) => {
+    if (!view) return;
+    stopVoice();
+    void narrate([m], view, false);
   };
 
   /** New state from the server: show it, sync the material panel, and read out what the tutor just said. */
@@ -79,19 +165,12 @@ export function LearningSession({
     const known = new Set(before?.messages.map((m) => m.id));
     const fresh = next.messages.filter((m) => m.role === 'tutor' && !known.has(m.id));
     setView(next);
-    const p = next.part;
-    const samePart = before?.part && p && before.section.id === next.section.id && before.part.index === p.index;
-    if (p && !samePart) {
-      playCompanion({
-        diagrams: next.diagrams,
-        focus: p.diagramFocus?.diagramId ? { diagramId: p.diagramFocus.diagramId, nodes: p.diagramFocus.nodes, edges: p.diagramFocus.edges, cues: [] } : null,
-        visuals: p.visuals,
-        highlight: { nodes: p.diagramFocus?.nodes ?? [], edges: p.diagramFocus?.edges ?? [] },
-      });
-    }
     // On open, read the tutor's latest turn in full (e.g. the part and its check question), not the older history.
     const lastLearner = next.messages.findLastIndex((m) => m.role === 'learner');
-    void narrate(before ? fresh : next.messages.slice(lastLearner + 1).filter((m) => m.role === 'tutor'), next.language);
+    const toRead = before ? fresh : next.messages.slice(lastLearner + 1).filter((m) => m.role === 'tutor');
+    const last = next.messages.findLast((m) => m.role === 'tutor');
+    if (toRead.length) void narrate(toRead, next);
+    else if (last) showFor(last, next, false);
   };
 
   useEffect(() => {
@@ -177,6 +256,8 @@ export function LearningSession({
     onExit();
   };
 
+  // Loader only while the next voice is being generated, not while a shown message is being read aloud.
+  const preparing = waiting.size > 0 && !(speaking && !waiting.has(speaking.id));
   const p = view?.part;
   const progress =
     view && p
@@ -217,6 +298,22 @@ export function LearningSession({
           >
             <ListOrdered aria-hidden="true" />
           </Button>
+          {speaking ? (
+            <>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={paused ? t.resume : t.pause} title={paused ? t.resume : t.pause} onClick={togglePause} className="rounded-lg">
+                {paused ? <Play className="rtl:-scale-x-100" aria-hidden="true" /> : <Pause aria-hidden="true" />}
+              </Button>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t.stop} title={t.stop} onClick={stopVoice} className="rounded-lg">
+                <Square aria-hidden="true" />
+              </Button>
+            </>
+          ) : null}
+          {canSpeak ? (
+            <Button type="button" variant="ghost" size="sm" aria-label={t.speed.replace('{rate}', `${rate}×`)} title={t.speed.replace('{rate}', `${rate}×`)} onClick={nextRate} className="rounded-lg px-1.5 tabular-nums">
+              <Gauge aria-hidden="true" />
+              {rate}×
+            </Button>
+          ) : null}
           <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={t.restart} title={t.restart} onClick={() => void restart()} className="rounded-lg">
             <RotateCcw aria-hidden="true" />
           </Button>
@@ -285,7 +382,7 @@ export function LearningSession({
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6" aria-live="polite">
         <div className="flex flex-col gap-4">
-          {view?.messages.map((m) =>
+          {view?.messages.filter((m) => !waiting.has(m.id)).map((m) =>
             m.role === 'learner' ? (
               <p key={m.id} className="m3-prose max-w-[85%] self-end rounded-[16px_16px_4px_16px] bg-line-soft px-3.5 py-2.5 text-[15px] whitespace-pre-wrap rtl:rounded-[16px_16px_16px_4px]" dir="auto">
                 {m.text}
@@ -297,8 +394,15 @@ export function LearningSession({
                     <Icon name="spark" size={15} />
                   </AvatarFallback>
                 </Avatar>
-                <div className="min-w-0 flex-1" dir="auto">
-                  <Markdown readingAt={speaking?.id === m.id ? readingOffset(speaking.text, speaking.chars, m.text) : undefined}>{m.text}</Markdown>
+                <div className="group/msg min-w-0 flex-1" dir="auto">
+                  <Markdown readingAt={speaking?.id === m.id ? speaking.base + readingOffset(speaking.text, speaking.chars, speaking.shown) : undefined}>{m.text}</Markdown>
+                  {!canSpeak || speaking?.id === m.id ? null : (
+                    // Faded until hovered on pointer devices; always visible on touch.
+                    <Button type="button" variant="ghost" size="xs" onClick={() => replay(m)} className="mt-1 rounded-full text-ink-muted group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0">
+                      <Volume2 className="rtl:-scale-x-100" aria-hidden="true" />
+                      {t.replay}
+                    </Button>
+                  )}
                 </div>
               </div>
             ),
@@ -308,7 +412,7 @@ export function LearningSession({
               {pending}
             </p>
           ) : null}
-          {busy ? <ThinkingStatus label={t.thinking} /> : null}
+          {busy ? <ThinkingStatus label={t.thinking} /> : preparing ? <ThinkingStatus label={t.preparingVoice} /> : null}
           {error ? (
             <p role="alert" className="text-sm text-danger">
               {error}

@@ -273,7 +273,15 @@
     "enable": "Enable",
     "lastLogin": "Last sign-in",
     "never": "Never",
-    "noUsers": "No users match."
+    "noUsers": "No users match.",
+    "voiceTitle": "Narration voice",
+    "voiceIntro": "The voice that reads lessons aloud to teachers and students.",
+    "voiceGemini": "Gemini TTS",
+    "voiceGeminiBody": "Natural AI voice from the server, the same on every device. Uses AI quota.",
+    "voiceBrowser": "Browser voice",
+    "voiceBrowserBody": "The device's built-in voice. Free, but quality depends on the device.",
+    "selected": "Selected",
+    "voiceFailed": "Could not change the voice. Check that Gemini TTS is configured."
   },
   "public": {
     "signUpFree": "Sign up free",
@@ -818,6 +826,12 @@
     "current": "Current part",
     "partAgain": "Preview this part again",
     "wholeSection": "Preview the whole section",
-    "untitled": "Untitled section"
+    "untitled": "Untitled section",
+    "pause": "Pause reading",
+    "resume": "Resume reading",
+    "replay": "Read again",
+    "stop": "Stop reading",
+    "speed": "Reading speed: {rate}",
+    "preparingVoice": "Preparing the voice…"
   }
 }

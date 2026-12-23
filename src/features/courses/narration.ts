@@ -11,10 +11,13 @@ export interface Narrator {
    * the language, or the server voice is unavailable). Only one utterance plays at a time.
    * `onWord` receives the character offset (in `text`) of the word being spoken.
    */
-  speak(text: string, opts: { lang: 'ar' | 'en'; voiceURI?: string; rate: number; onWord?: (charIndex: number) => void }): Promise<SpeakResult>;
+  /** `server: false` forces the device voice for this call (the admin chose the browser voice). */
+  speak(text: string, opts: { lang: 'ar' | 'en'; voiceURI?: string; rate: number; onWord?: (charIndex: number) => void; server?: boolean }): Promise<SpeakResult>;
   stop(): void;
   pause(): void;
   resume(): void;
+  /** Starts generating `text`'s audio ahead of time (server voices); speaking it later is then instant. */
+  prefetch?(text: string, opts: { lang: 'ar' | 'en'; server?: boolean }): void;
 }
 
 export type SpeakResult = 'ended' | 'cancelled' | 'failed';
@@ -163,10 +166,11 @@ export function serverNarrator(url: string): Narrator & { lastError: () => numbe
   let generation = 0;
   let lastError: number | null = null;
   let controller: AbortController | null = null;
-  const fetchClip = (spoken: string) => {
+  // Look-ahead fetches survive moving to the next sentence; only stop() cancels them.
+  let ahead = new AbortController();
+  const fetchClip = (spoken: string, signal = controller?.signal) => {
     let clip = clips.get(spoken);
     if (!clip) {
-      const signal = controller?.signal;
       clip = fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: spoken }), signal }).then(async (res) => {
         if (!res.ok || !res.headers.get('content-type')?.startsWith('audio/')) throw new Error(String(res.status));
         return URL.createObjectURL(await res.blob());
@@ -215,7 +219,7 @@ export function serverNarrator(url: string): Narrator & { lastError: () => numbe
           }
           if (generation !== my) return;
           const following = chunks[i + 1];
-          if (following) void fetchClip(following.spoken).catch(() => {});
+          if (following) void fetchClip(following.spoken, ahead.signal).catch(() => {});
           let raf = 0;
           const tick = () => {
             if (generation !== my) return;
@@ -233,7 +237,7 @@ export function serverNarrator(url: string): Narrator & { lastError: () => numbe
             if (generation === my) finish('failed');
           };
           audio.src = src;
-          audio.defaultPlaybackRate = audio.playbackRate = Math.min(1.25, Math.max(0.7, rate));
+          audio.defaultPlaybackRate = audio.playbackRate = Math.min(1.6, Math.max(0.65, rate));
           try {
             await audio.play();
             if (onWord) raf = requestAnimationFrame(tick);
@@ -244,12 +248,20 @@ export function serverNarrator(url: string): Narrator & { lastError: () => numbe
         void play(0);
       });
     },
-    stop: cancel,
+    stop() {
+      cancel();
+      ahead.abort();
+      ahead = new AbortController();
+    },
     pause() {
       audio?.pause();
     },
     resume() {
       if (audio?.src && settle) void audio.play().catch(() => {});
+    },
+    prefetch(text, { lang }) {
+      if (!audio) return;
+      for (const c of sentenceGroups(text, 450)) void fetchClip(speechText(c.text, lang).spoken, ahead.signal).catch(() => {});
     },
   };
 }
@@ -288,7 +300,7 @@ export function browserNarrator(): Narrator {
       holdFrom = 0;
       const chunks = speechChunks(text, CHUNK_MAX[lang]);
       // Compact Arabic engines slur above ~0.9; keep English at the requested rate.
-      const clampedRate = lang === 'ar' ? Math.min(0.92, Math.max(0.65, rate * 0.88)) : Math.min(1.15, Math.max(0.7, rate));
+      const clampedRate = lang === 'ar' ? Math.min(1.35, Math.max(0.6, rate * 0.88)) : Math.min(1.6, Math.max(0.65, rate));
       const speedKey = `${lang}|${voiceURI ?? ''}|${clampedRate}`;
       return new Promise<SpeakResult>((resolve) => {
         settle = resolve;
@@ -470,20 +482,28 @@ export function useNarrator(speechUrl?: string) {
     const sv = speechUrl ? serverNarrator(speechUrl) : null;
     device.current = d;
     server.current = sv;
-    const pick = (lang: 'ar' | 'en') => (sv && lang === 'ar' && !deviceChosen.current ? sv : d);
+    // The server voice (Gemini TTS) speaks both languages when there is one and it isn't turned off for this call.
+    const pick = (server: boolean | undefined) => (sv && server !== false && !deviceChosen.current ? sv : d);
     composite.current = {
       supported: d.supported || !!sv?.supported,
       async speak(text, opts) {
-        const n = pick(opts.lang);
+        const n = pick(opts.server);
         d.stop();
         sv?.stop();
         const r = await n.speak(text, opts);
-        if (r === 'failed' && n === sv) setServerFailed(true);
+        if (r === 'failed' && n === sv) {
+          setServerFailed(true);
+          // Keep the lesson talking: this sentence falls back to the device voice; the next one tries the server again.
+          return d.speak(text, opts);
+        }
         return r;
       },
       stop() {
         d.stop();
         sv?.stop();
+      },
+      prefetch(text, opts) {
+        if (pick(opts.server) === sv) sv?.prefetch?.(text, opts);
       },
       pause() {
         d.pause();

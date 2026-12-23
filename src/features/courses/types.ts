@@ -97,11 +97,23 @@ export const DOC_KINDS = ['pdf', 'docx', 'pptx', 'txt', 'png', 'jpeg', 'webp'] a
 export const visualSchema = z.object({ documentId: z.uuid(), unit: z.number(), kind: z.enum(DOC_KINDS), caption: z.string(), fileName: z.string().optional() });
 export type PartVisual = z.output<typeof visualSchema>;
 
-export const DIAGRAM_KINDS = ['flowchart', 'architecture', 'timeline', 'mindmap', 'chart'] as const;
+export const DIAGRAM_KINDS = ['flowchart', 'architecture', 'timeline', 'mindmap', 'chart', 'comparison', 'decision_tree', 'relationship'] as const;
 export type DiagramKind = (typeof DIAGRAM_KINDS)[number];
-export const diagramNodeSchema = z.object({ id: z.string(), label: z.string(), description: z.string().default('') });
+export const NODE_TYPES = ['input', 'process', 'database', 'decision', 'output', 'model', 'actor', 'concept', 'note'] as const;
+export const NODE_ICONS = ['file', 'database', 'cpu', 'brain', 'user', 'search', 'message', 'settings', 'cloud', 'lock', 'book', 'chart', 'check', 'alert', 'clock', 'layers', 'globe', 'code'] as const;
+export type NodeType = (typeof NODE_TYPES)[number];
+export type NodeIcon = (typeof NODE_ICONS)[number];
+// Unknown values from a newer backend degrade to defaults instead of failing the whole page.
+export const diagramNodeSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  description: z.string().default(''),
+  type: z.enum(NODE_TYPES).catch('process'),
+  icon: z.enum(NODE_ICONS).nullable().catch(null),
+  group: z.string().catch(''),
+});
 export const diagramEdgeSchema = z.object({ id: z.string(), from: z.string(), to: z.string(), label: z.string().default('') });
-export const diagramCueSchema = z.object({ at: z.number().int(), nodes: z.array(z.string()).default([]), edges: z.array(z.string()).default([]) });
+export const diagramCueSchema = z.object({ at: z.number().int().default(-1), quote: z.string().optional(), nodes: z.array(z.string()).default([]), edges: z.array(z.string()).default([]) });
 export const diagramFocusSchema = z.object({
   diagramId: z.string(),
   nodes: z.array(z.string()).default([]),
@@ -114,6 +126,7 @@ export const diagramSchema = z.object({
   title: z.string(),
   nodes: z.array(diagramNodeSchema).default([]),
   edges: z.array(diagramEdgeSchema).default([]),
+  chartType: z.enum(['bar', 'line', 'area', 'pie']).catch('bar'),
   series: z.array(z.object({ name: z.string(), points: z.array(z.object({ label: z.string(), value: z.number() })).default([]) })).default([]),
   citedExcerpts: z.array(z.string()).default([]),
 });
@@ -247,9 +260,17 @@ export type Assessment = z.output<typeof assessmentSchema>;
 export type AssessmentQuestion = z.output<typeof assessmentQuestionSchema>;
 
 /** Live tutor session (preview today). Student-safe: no answer keys, rubrics or upcoming parts. */
-const sessionHighlight = z.object({ diagramId: z.string().nullable(), nodes: z.array(z.string()), edges: z.array(z.string()) });
+/** `cues`: where in the message text each highlight starts (character offsets), in speaking order. */
+const sessionHighlight = z.object({
+  diagramId: z.string().nullable(),
+  nodes: z.array(z.string()),
+  edges: z.array(z.string()),
+  cues: z.array(z.object({ at: z.number().int(), nodes: z.array(z.string()), edges: z.array(z.string()) })).default([]),
+});
 export const learningSessionSchema = z.object({
   id: z.uuid(),
+  /** Narration voice the admin chose: Gemini TTS through the backend, or the device's own voice. */
+  voice: z.enum(['gemini', 'browser']).catch('browser'),
   kind: z.enum(['preview', 'student']),
   status: z.enum(['active', 'finished']),
   /** 'part': a single-part preview that ends after that part. */

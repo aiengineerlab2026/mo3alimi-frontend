@@ -5,6 +5,7 @@ import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 import { authedFetch } from '@/lib/session';
 import { ModelCard } from '@/features/admin/ModelCard';
+import { VoiceCard } from '@/features/admin/VoiceCard';
 
 const schema = z.object({
   items: z.array(
@@ -19,10 +20,15 @@ const schema = z.object({
   ),
 });
 
+const voiceSchema = z.object({
+  engine: z.enum(['gemini', 'browser']),
+  gemini: z.object({ status: z.enum(['ready', 'missing_credentials', 'missing_model']), modelId: z.string().nullable(), voice: z.string() }),
+});
+
 export default async function AiModels({ params }: PageProps<'/[lang]/admin/ai-models'>) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const [{ admin: t }, { items }] = await Promise.all([getDictionary(lang), authedFetch('/api/v1/admin/ai/models', schema)]);
+  const [{ admin: t }, { items }, voice] = await Promise.all([getDictionary(lang), authedFetch('/api/v1/admin/ai/models', schema), authedFetch('/api/v1/admin/ai/voice', voiceSchema)]);
   return (
     <Page>
       <PageHeader title={t.aiModels}>{t.aiModelsIntro}</PageHeader>
@@ -33,6 +39,7 @@ export default async function AiModels({ params }: PageProps<'/[lang]/admin/ai-m
       </div>
       {items.some((m) => m.status !== 'ready') ? <p className="mt-6 rounded-xl bg-field p-4 text-sm text-ink-muted">{t.configHint}</p> : null}
       {items.length === 0 ? <EmptyState title={t.aiModels} body={t.configHint} /> : null}
+      <VoiceCard v={voice} t={t} />
     </Page>
   );
 }

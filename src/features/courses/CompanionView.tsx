@@ -195,7 +195,7 @@ export function CompanionView({
               }}
             />
           ) : (
-            <DiagramCanvas diagram={diagram} highlight={state.highlight} follow={state.follow} />
+            <DiagramCanvas diagram={diagram} highlight={state.highlight} revealed={state.revealed} follow={state.follow} />
           )
         ) : view === 'diagram' ? (
           <p className="m-auto p-6 text-sm text-subtle">{m.empty}</p>
