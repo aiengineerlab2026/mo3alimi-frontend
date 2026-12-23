@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, Eye, FileImage, GraduationCap, ImageOff, ListChecks, Paperclip, Pencil, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, X } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, FileImage, GraduationCap, ImageOff, ListChecks, Paperclip, Pencil, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
@@ -15,13 +15,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { Logo } from '@/components/brand/Logo';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { Icon } from '@/features/shell/icons';
-import { PreviewPills } from '@/features/shell/PreviewPills';
+import { PreviewPills, SectionActionCard, type SectionActions } from '@/features/shell/PreviewPills';
 import { useCourseSectionsOffer } from '@/features/shell/course-sections-offer';
 import { useSectionPartsOffer } from '@/features/shell/section-parts-offer';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { Markdown } from '@/features/courses/Markdown';
+import { AddToNotesButton } from '@/features/courses/LessonNotes';
+import { clipLessonNote, partClip } from '@/features/courses/lesson-notes';
 import { SectionAudienceFields } from '@/features/courses/AudienceFields';
 import { isImageKind, type DiagramFocus } from '@/features/courses/types';
 
@@ -92,6 +94,7 @@ export function ChatPanel({
   guest,
   extraPills,
   actions,
+  header,
   intro,
   welcome,
   sectionTool = null,
@@ -101,8 +104,10 @@ export function ChatPanel({
   role: Role | 'guest';
   guest?: Guest;
   extraPills?: { label: string; onClick: () => void }[];
-  /** Replaces the pills above the composer (the section action card while editing a section). */
-  actions?: React.ReactNode;
+  /** Replaces the pills above the composer while editing a section: shown as /commands the composer can run. */
+  actions?: SectionActions;
+  /** Extra header content next to the logo (the section title and Save while editing a section). */
+  header?: React.ReactNode;
   /** An assistant message shown first (e.g. the create-course form); hides the empty state. */
   intro?: React.ReactNode;
   /** Teacher empty state: greeting plus task cards. */
@@ -123,6 +128,17 @@ export function ChatPanel({
   const [fileNote, setFileNote] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(guest?.remaining ?? Infinity);
   const outOfQuestions = remaining <= 0;
+  // Slash commands: "/" in an empty composer filters the section actions; Enter runs the first one that matches.
+  const slash = actions && input.startsWith('/') ? input.slice(1).trim().toLocaleLowerCase() : null;
+  const commands = actions && slash ? actions.actions.filter((a) => a.label.toLocaleLowerCase().includes(slash)) : actions?.actions;
+  const runCommand = (run: () => void) => {
+    if (slash !== null) setInput('');
+    run();
+  };
+  const runFirstCommand = () => {
+    const first = commands?.find((a) => !a.disabled);
+    if (first) runCommand(first.onClick);
+  };
 
   const errorText = (code: string) =>
     code === 'AI_NOT_CONFIGURED' ? t.notConfigured : code === 'AI_QUOTA_EXCEEDED' ? t.quota : code === 'GUEST_LIMIT_REACHED' ? t.guestLimit : t.error;
@@ -223,8 +239,9 @@ export function ChatPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-none items-center px-4 pt-3 pb-1">
+      <header className={cn('flex flex-none items-center gap-2.5 px-4 pt-3 pb-1', header && 'pb-2')}>
         <Logo size="sm" iconOnly />
+        {header}
       </header>
       <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-3 pb-8" aria-live="polite">
         <div className="flex min-h-full flex-1 flex-col">
@@ -337,12 +354,17 @@ export function ChatPanel({
         </div>
       ) : null}
 
-      {actions ?? <PreviewPills extras={extraPills} />}
+      {actions && commands ? (
+        <SectionActionCard actions={commands.map((a) => ({ ...a, onClick: () => runCommand(a.onClick) }))} empty={slash !== null && !commands.length ? t.noCommand : undefined} />
+      ) : (
+        <PreviewPills extras={extraPills} />
+      )}
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void send(input);
+          if (slash !== null) runFirstCommand();
+          else void send(input);
         }}
         // The whole box acts as the input: clicks on its padding focus the textarea, and it carries the focus ring.
         onMouseDown={(e) => {
@@ -351,7 +373,7 @@ export function ChatPanel({
             composer.current?.focus();
           }
         }}
-        className="m-3 mt-1 flex cursor-text flex-col gap-2 rounded-[20px] border-[1.5px] border-input bg-panel px-3.5 py-3 transition-shadow focus-within:border-brand focus-within:ring-3 focus-within:ring-ring/30"
+        className="m-3 mt-1 flex cursor-text flex-col gap-2.5 rounded-[20px] border-[1.5px] border-input bg-panel px-3.5 py-3 transition-shadow focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/12"
       >
         <label className="sr-only" htmlFor="m3-composer">
           {placeholder}
@@ -383,64 +405,80 @@ export function ChatPanel({
             {fileNote}
           </p>
         ) : null}
-        {/* Timeline composer: attach · text · send on one row; the text grows up to 400px. */}
-        <div data-composer-pad className="flex items-end gap-2.5">
-          {guest ? null : (
-            <>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".pdf,.docx,.pptx,.txt"
-                multiple
-                className="sr-only"
-                onChange={(e) => {
-                  // Copy first: the FileList is live and empties when the input is reset below.
-                  const picked = Array.from(e.target.files ?? []);
-                  e.target.value = '';
-                  if (!picked.length) return;
-                  const ok = /\.(pdf|docx|pptx|txt)$/i;
-                  const fits = picked.filter((f) => ok.test(f.name) && f.size <= 20 * 1024 * 1024);
-                  const kept = [...files, ...fits].slice(0, MAX_CHAT_FILES);
-                  const skipped = picked.find((f) => !kept.includes(f));
-                  setFiles(kept);
-                  setFileNote(skipped ? t.fileSkipped.replace('{name}', skipped.name) : null);
-                }}
-              />
-              <Button variant="ghost"
-                type="button"
-                disabled={outOfQuestions || busy}
-                onClick={() => fileRef.current?.click()}
-                aria-label={t.attach}
-                title={t.attach}
-                className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-field text-ink-muted hover:bg-line-soft hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
-              >
-                <Paperclip className="size-[18px]" aria-hidden="true" />
-              </Button>
-            </>
-          )}
+        {/* Slash commands design: the text on top, then attach · hint · send. The text grows up to 400px. */}
+        <div data-composer-pad className="flex flex-col gap-2.5">
           <Textarea
             id="m3-composer"
             ref={composer}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => submitOnEnter(e, () => void send(input))}
+            onKeyDown={(e) => {
+              if (slash !== null) {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setInput('');
+                  return;
+                }
+                const first = commands?.find((a) => !a.disabled);
+                return submitOnEnter(e, () => first && runCommand(first.onClick));
+              }
+              submitOnEnter(e, () => void send(input));
+            }}
             enterKeyHint="send"
             rows={1}
             maxLength={guest ? 2000 : 8000}
             disabled={outOfQuestions}
-            placeholder={placeholder}
-            className="max-h-[400px] min-h-9 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-0 py-[7px] text-[15px] leading-[22px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"
+            placeholder={actions ? t.placeholderSlash : placeholder}
+            className="max-h-[400px] min-h-9 w-full resize-none overflow-y-auto rounded-none border-0 bg-transparent px-0 py-[7px] text-[15px] leading-[22px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"
           />
-          {busy ? (
-            <Button type="button" variant="secondary" onClick={() => abort.current?.abort()} className="h-9 flex-none rounded-full bg-amber-soft px-3 text-alert hover:bg-amber-soft/80">
-              <Icon name="stop" size={14} />
-              {t.stop}
-            </Button>
-          ) : (
-            <Button type="submit" size="icon" disabled={(!input.trim() && !files.length) || outOfQuestions} aria-label={t.send} className="size-9 flex-none rounded-full disabled:opacity-40">
-              <Icon name="send" size={18} />
-            </Button>
-          )}
+          <div data-composer-pad className="flex items-center gap-2">
+            {guest ? null : (
+              <>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".pdf,.docx,.pptx,.txt"
+                  multiple
+                  className="sr-only"
+                  onChange={(e) => {
+                    // Copy first: the FileList is live and empties when the input is reset below.
+                    const picked = Array.from(e.target.files ?? []);
+                    e.target.value = '';
+                    if (!picked.length) return;
+                    const ok = /\.(pdf|docx|pptx|txt)$/i;
+                    const fits = picked.filter((f) => ok.test(f.name) && f.size <= 20 * 1024 * 1024);
+                    const kept = [...files, ...fits].slice(0, MAX_CHAT_FILES);
+                    const skipped = picked.find((f) => !kept.includes(f));
+                    setFiles(kept);
+                    setFileNote(skipped ? t.fileSkipped.replace('{name}', skipped.name) : null);
+                  }}
+                />
+                <Button variant="ghost"
+                  type="button"
+                  disabled={outOfQuestions || busy}
+                  onClick={() => fileRef.current?.click()}
+                  aria-label={t.attach}
+                  title={t.attach}
+                  className="flex size-8 flex-none items-center justify-center rounded-[10px] bg-field text-ink-muted hover:bg-line-soft hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+                >
+                  <Paperclip className="size-[18px]" aria-hidden="true" />
+                </Button>
+              </>
+            )}
+            <span data-composer-pad className="min-w-0 flex-1 truncate text-xs text-ink-muted">
+              {t.enterHint}
+            </span>
+            {busy ? (
+              <Button type="button" variant="secondary" onClick={() => abort.current?.abort()} className="h-9 flex-none rounded-full bg-amber-soft px-3 text-alert hover:bg-amber-soft/80">
+                <Icon name="stop" size={14} />
+                {t.stop}
+              </Button>
+            ) : (
+              <Button type="submit" size="icon" disabled={(!input.trim() && !files.length) || outOfQuestions} aria-label={t.send} className="size-[38px] flex-none rounded-full shadow-[0_8px_16px_-8px_rgba(36,86,214,.8)] disabled:opacity-40 disabled:shadow-none">
+                <Icon name="send" size={18} />
+              </Button>
+            )}
+          </div>
         </div>
       </form>
     </div>
@@ -449,10 +487,10 @@ export function ChatPanel({
 
 function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNullable<ReturnType<typeof useSectionPartsOffer>>; saveLabel: string; cancelLabel: string }) {
   const [editing, setEditing] = useState<number | null>(null);
-  // Parts start open; this holds the ones the teacher collapsed.
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  // Parts start collapsed; this holds the ones the teacher opened.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const toggle = (key: string) =>
-    setCollapsed((cur) => {
+    setExpanded((cur) => {
       const next = new Set(cur);
       if (!next.delete(key)) next.add(key);
       return next;
@@ -490,6 +528,18 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
     });
     setEditing(null);
   };
+  const setMaterial = async (i: number, material: 'diagram' | 'visual') => {
+    const p = offer.parts[i];
+    if (!p?.diagramFocus || !p.visuals.length || p.material === material) return;
+    await offer.save(i, {
+      title: p.title,
+      content: p.content,
+      question: p.question,
+      attachmentRequired: p.attachmentRequired,
+      diagramFocus: p.diagramFocus,
+      material,
+    });
+  };
   const iconBtn = 'flex size-8 items-center justify-center rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4';
   return (
     <div className="mb-4 flex flex-col gap-3.5">
@@ -511,7 +561,7 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
       <ol className="flex flex-col gap-3.5">
       {offer.parts.map((p, i) => {
         // Editing keeps a part open.
-        const open = !collapsed.has(p.key) || editing === i;
+        const open = expanded.has(p.key) || editing === i;
         const tone = TONES[p.tone];
         const ToneIcon = tone.icon;
         return (
@@ -650,16 +700,28 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
           ) : (
             <>
               {/* The title toggles the part's body. */}
-              <Button variant="ghost"
-                type="button"
-                aria-expanded={open}
-                aria-controls={`part-${p.key}-body`}
-                onClick={() => toggle(p.key)}
-                className="-m-1 flex h-auto items-start justify-start gap-2 rounded-lg p-1 text-start whitespace-normal hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-              >
-                <span className="min-w-0 flex-1 text-[17px] font-semibold break-words">{p.title}</span>
-                <ChevronDown className={cn('mt-1 size-4 flex-none text-subtle transition-transform', open && 'rotate-180')} aria-hidden="true" />
-              </Button>
+              <div className="flex items-start gap-0.5">
+                <Button variant="ghost"
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={`part-${p.key}-body`}
+                  onClick={() => toggle(p.key)}
+                  className="-m-1 flex h-auto min-w-0 flex-1 items-start justify-start gap-2 rounded-lg p-1 text-start whitespace-normal hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  <span className="min-w-0 flex-1 text-[17px] font-semibold break-words">{p.title}</span>
+                  <ChevronDown className={cn('mt-1 size-4 flex-none text-subtle transition-transform', open && 'rotate-180')} aria-hidden="true" />
+                </Button>
+                <AddToNotesButton
+                  t={offer.coursesT.notes}
+                  onClick={() =>
+                    clipLessonNote(
+                      partClip({ title: p.title, content: p.content, question: p.question, options: p.options }),
+                      offer.coursesT.notes.added,
+                    )
+                  }
+                  className="mt-0.5 rounded-lg text-ink-muted"
+                />
+              </div>
               {open ? (
                 <div id={`part-${p.key}-body`} className="flex flex-col gap-2.5">
                   {p.content ? <Markdown>{p.content}</Markdown> : null}
@@ -685,12 +747,6 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                       ) : null}
                     </p>
                   ))}
-                  {p.diagramFocus && p.visuals.length ? (
-                    <p className="flex items-center gap-1.5 text-[13px] text-ink-muted">
-                      <Eye className="size-3.5 flex-none" aria-hidden="true" />
-                      {offer.labels.studentsSee}: {p.material === 'visual' ? offer.labels.showImage : offer.labels.showDiagram}
-                    </p>
-                  ) : null}
                   {p.attachmentRequired ? (
                     <p className={cn('flex items-center gap-1.5 text-[13px] font-medium', tone.text)}>
                       <Paperclip className="size-3.5 flex-none" aria-hidden="true" />
@@ -720,9 +776,30 @@ function SectionPartMessages({ offer, saveLabel, cancelLabel }: { offer: NonNull
                   ) : null}
                 </div>
               ) : null}
+              {offer.renderVideo?.(i)}
             </>
           )}
             </div>
+            {p.diagramFocus && p.visuals.length > 0 && editing !== i ? (
+              <fieldset className="flex flex-col gap-1.5 px-1">
+                <legend className="text-sm font-medium">{offer.labels.studentsSee}</legend>
+                <div className="flex flex-wrap gap-3">
+                  {(['diagram', 'visual'] as const).map((m) => (
+                    <label key={m} className="flex items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name={`part-${p.key}-see`}
+                        checked={(p.material ?? 'diagram') === m}
+                        disabled={offer.busy}
+                        onChange={() => void setMaterial(i, m)}
+                        className="size-4 accent-brand"
+                      />
+                      {m === 'diagram' ? offer.labels.showDiagram : offer.labels.showImage}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
           </li>
         );
       })}
@@ -810,6 +887,7 @@ function SectionToolForm({
         description: settings.description.slice(0, 6000),
         override: settings.override,
         courseAudience: settings.courseAudience,
+        askLimit: settings.askLimit,
       });
       onClose();
     } catch {
@@ -845,6 +923,23 @@ function SectionToolForm({
             <div className="flex flex-col gap-1">
               <Label htmlFor="section-settings-description">{offer.labels.description}</Label>
               <Textarea id="section-settings-description" rows={5} value={settings.description} maxLength={6000} disabled={offer.busy} onChange={(e) => setSettings((s) => ({ ...s, description: e.target.value }))} className="min-h-28 rounded-xl" />
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="section-settings-ask-limit">{offer.labels.askLimit}</Label>
+              <Input
+                id="section-settings-ask-limit"
+                type="number"
+                min={0}
+                max={100}
+                value={settings.askLimit}
+                disabled={offer.busy}
+                onChange={(e) => {
+                  const n = Number.parseInt(e.target.value, 10);
+                  setSettings((s) => ({ ...s, askLimit: e.target.value === '' || !Number.isInteger(n) ? 20 : Math.min(100, Math.max(0, n)) }));
+                }}
+                className="rounded-xl"
+              />
+              <p className="text-xs text-subtle">{offer.labels.askLimitHint}</p>
             </div>
             <SectionAudienceFields
               t={offer.coursesT}

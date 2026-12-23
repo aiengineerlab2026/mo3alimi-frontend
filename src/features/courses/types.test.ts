@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { refFileProblem, sectionSchema } from './types';
+import { partsFromDraft } from './preview-parts';
+import { diagramNodeSchema, draftSchema, learningSessionSchema, refFileProblem, sectionSchema } from './types';
 
 const file = (name: string, size: number) => ({ name, size }) as File;
 
@@ -64,3 +65,27 @@ describe('learning session', () => {
   });
 });
 
+
+describe('diagram node details and part videos', () => {
+  it('keeps node details and defaults them for older diagrams', () => {
+    expect(diagramNodeSchema.parse({ id: 'a', label: 'A', purpose: 'Why', example: 'Bus' })).toMatchObject({ purpose: 'Why', input: '', output: '', example: 'Bus' });
+  });
+
+  it('carries draft part keys into the preview parts (videos follow them)', () => {
+    const part = { type: 'concept', title: 't', content: 'c', narration: 'n', question: null, options: null, correctOptionId: null, expectedAnswer: null, rubric: null, interactionRequired: false, hint: null, correctFeedback: null, incorrectFeedback: null, objectives: [], citations: [] };
+    const draft = draftSchema.parse({ title: 'x', summary: '', objectives: [], durationMinutes: 5, contextWarning: null, parts: [{ ...part, key: 'k-1' }, part] });
+    expect(partsFromDraft('00000000-0000-4000-8000-000000000001', draft).map((p) => p.partKey)).toEqual(['k-1', '']);
+  });
+
+  it('reads a session without video fields from an older backend', () => {
+    const base = {
+      id: '00000000-0000-4000-8000-000000000001', voice: 'gemini', kind: 'preview', status: 'active', scope: 'section', version: 1, courseTitle: 'c', language: 'en',
+      section: { id: '00000000-0000-4000-8000-000000000002', title: 's', index: 0, count: 1 },
+      part: { index: 0, total: 1, title: 'p', type: 'concept', question: null, options: null, visuals: [], diagramFocus: null },
+      syllabus: [], attempts: 0, maxAttempts: 3, diagrams: [], messages: [],
+    };
+    const s = learningSessionSchema.parse(base);
+    expect(s.videoStage).toBe(false);
+    expect(s.part?.video).toBeNull();
+  });
+});

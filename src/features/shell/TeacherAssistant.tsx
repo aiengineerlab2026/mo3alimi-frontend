@@ -9,7 +9,7 @@ import { LearningSession } from '@/features/courses/LearningSession';
 import { SectionCreateChat } from '@/features/courses/SectionCreateChat';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { useCourseSectionsOffer } from './course-sections-offer';
-import { SectionActionCard } from './PreviewPills';
+import { SectionChatHeader, type SectionActions } from './PreviewPills';
 import { STUDENT_PREVIEW_EVENT, useSectionPartsOffer, type StudentPreviewRequest } from './section-parts-offer';
 import { teacherCourseHome, teacherCourseHref, teacherCourseId, teacherSectionId } from './teacher-course-path';
 
@@ -84,22 +84,30 @@ export function TeacherAssistant({ chat, courses, learning, name }: { chat: Dict
   ];
   const toggle = (x: SectionChatTool) => setTool((cur) => (cur === x ? null : x));
   // Timeline design: one action card while a section is open; Add part sits at the end of the timeline.
-  const card =
+  const header =
     editing && sectionParts ? (
-      <SectionActionCard
+      <SectionChatHeader
+        course={sectionParts.courseTitle}
+        title={sectionParts.sectionTitle ?? sectionParts.settings.title}
         draft={
           sectionParts.acceptDraft && sectionParts.discardDraft
             ? {
-                unsaved: courses.draftUnsaved.replace('{n}', String(sectionParts.parts.length)),
+                unsaved: courses.draftUnsavedShort.replace('{n}', String(sectionParts.parts.length)),
                 discard: courses.discardDraft,
-                save: courses.saveDraft,
+                save: courses.saveShort,
+                more: courses.moreActions,
                 busy: sectionParts.busy,
                 onDiscard: () => void sectionParts.discardDraft?.(),
                 onSave: () => void sectionParts.acceptDraft?.(),
               }
             : undefined
         }
-        actions={[
+      />
+    ) : undefined;
+  const card: SectionActions | undefined =
+    editing && sectionParts
+      ? {
+        actions: [
           ...(courseId ? [{ label: courses.addSection, icon: Plus, onClick: start }] : []),
           {
             label: courses.actPreview,
@@ -110,9 +118,9 @@ export function TeacherAssistant({ chat, courses, learning, name }: { chat: Dict
           { label: courses.actRegenerate, icon: RefreshCw, disabled: !sectionParts.regenerate || sectionParts.busy, onClick: () => void sectionParts.regenerate?.() },
           { label: courses.actAssessment, icon: ClipboardList, pressed: tool === 'assessment', onClick: () => toggle('assessment') },
           { label: courses.actSettings, icon: Settings2, pressed: tool === 'settings', onClick: () => toggle('settings') },
-        ]}
-      />
-    ) : undefined;
+        ],
+      }
+      : undefined;
   const shownTool = editing ? (tool === 'pickSection' ? null : tool) : tool === 'pickSection' ? tool : null;
   const welcome = {
     name: name.split(/\s+/)[0] ?? name,
@@ -123,5 +131,5 @@ export function TeacherAssistant({ chat, courses, learning, name }: { chat: Dict
       { title: chat.sugClasses, sub: chat.sugClassesSub, icon: Users, tone: 'bg-violet-soft text-violet', prompt: chat.sugClassesPrompt },
     ],
   };
-  return <ChatPanel t={chat} role="teacher" extraPills={pills} actions={card} welcome={welcome} sectionTool={shownTool} onSectionTool={setTool} />;
+  return <ChatPanel t={chat} role="teacher" extraPills={pills} actions={card} header={header} welcome={welcome} sectionTool={shownTool} onSectionTool={setTool} />;
 }

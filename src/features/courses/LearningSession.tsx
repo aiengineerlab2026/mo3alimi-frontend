@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, ChevronDown, CircleCheck, Gauge, GraduationCap, ListOrdered, LogOut, Pause, Play, RefreshCw, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, CircleCheck, Gauge, GraduationCap, ListOrdered, LogOut, Pause, Play, RefreshCw, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react';
 import { cn } from 'cn';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -12,16 +12,18 @@ import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { Icon } from '@/features/shell/icons';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff } from './client-api';
-import { playCompanion, setCompanion, setCompanionHighlight } from './companion-view';
-import { materialFor, splitAtCues } from './lesson-sync';
+import { playCompanion, setCompanion, setCompanionHighlight, setCompanionVideo, type VideoEvent } from './companion-view';
+import { materialFor, once, splitAtCues } from './lesson-sync';
 import { readingOffset, spokenFromShown, wordEnd } from './lesson-text';
 import { Markdown } from './Markdown';
 import { useNarrator } from './narration';
+import { AddToNotesButton } from './LessonNotes';
+import { clipLessonNote, partClip } from './lesson-notes';
 import { learningSessionSchema, type LearningSession as Session } from './types';
 
 type Msg = Session['messages'][number];
 const RATES = [0.75, 1, 1.25, 1.5] as const;
-type Action = 'message' | 'understood' | 'again' | 'skip';
+type Action = 'message' | 'understood' | 'again' | 'skip' | 'video_continue' | 'video_skip';
 
 /**
  * Student-style lesson with the live tutor: one part at a time, free chat, narration and synced material.
@@ -115,8 +117,12 @@ export function LearningSession({
     for (const x of steps.slice(0, 2)) n.prefetch?.(x.spoken, opts);
     for (const [i, { m, seg, first, spoken }] of steps.entries()) {
       if (voice.current !== my) return;
-      if (first) showFor(m, s, true);
-      if (seg.highlight) setCompanionHighlight(seg.highlight);
+      // Material and highlight follow what is heard: applied when this segment's audio starts playing (first word
+      // event), not when its audio is requested; if the voice fails they still apply once the segment is over.
+      const heard = once(() => {
+        if (first) showFor(m, s, true);
+        if (seg.highlight) setCompanionHighlight(seg.highlight);
+      });
       const after = steps[i + 2];
       if (after) n.prefetch?.(after.spoken, opts);
       const at = { id: m.id, base: seg.start, shown: seg.text, text: spoken };
@@ -126,13 +132,17 @@ export function LearningSession({
         rate: rateRef.current,
         onWord: (ci) => {
           if (voice.current !== my) return;
-          // First word heard: the audio is ready, show the message.
+          // First word heard: the audio is ready, show the message and its material.
+          heard();
           reveal(m.id);
           setSpeaking({ ...at, chars: wordEnd(spoken, ci) });
         },
       });
       // Shown even if no word event came (e.g. the voice failed).
-      if (voice.current === my) reveal(m.id);
+      if (voice.current === my) {
+        heard();
+        reveal(m.id);
+      }
     }
     if (voice.current === my) {
       setSpeaking(null);
@@ -159,6 +169,38 @@ export function LearningSession({
     stopVoice();
     void narrate([m], view, false);
   };
+
+  // Latest session for the video handler, which stays the same function so the player is never re-created.
+  const viewRef = useRef<Session | null>(null);
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
+  const onVideo = useRef((event: VideoEvent, position: number, duration: number) => {
+    const s = viewRef.current;
+    const v = s?.part?.video;
+    if (!s || !v) return;
+    // The tutor never talks over the video.
+    if (event === 'play') {
+      voice.current += 1;
+      get()?.stop();
+      setSpeaking(null);
+      setWaiting(new Set());
+      return;
+    }
+    void bff(`/learning-sessions/${s.id}/video`, learningSessionSchema, {
+      method: 'POST',
+      body: { videoId: v.id, position: Math.max(0, position), duration: Math.max(0, duration), event: event === 'pause' ? 'progress' : event },
+    }).then(
+      (next) => setView((cur) => (cur && cur.version === next.version ? next : cur)),
+      () => undefined, // progress is best effort; Continue re-checks on the server
+    );
+  });
+  const stageVideo = view?.videoStage && view.part?.video ? view.part.video : null;
+  const stageVideoId = stageVideo?.id ?? null;
+  useEffect(() => {
+    const v = viewRef.current?.part?.video;
+    setCompanionVideo(stageVideoId && v ? { id: v.id, hasCaptions: v.hasCaptions, position: v.position, onEvent: (...a) => onVideo.current(...a) } : null);
+  }, [stageVideoId]);
 
   /** New state from the server: show it, sync the material panel, and read out what the tutor just said. */
   const apply = (next: Session, before: Session | null) => {
@@ -245,7 +287,8 @@ export function LearningSession({
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     const text = input.trim();
-    if (!text) return;
+    if (!text || !view || view.status !== 'active') return;
+    if (view.asksUsed >= view.askLimit && !view.part?.question) return;
     setInput('');
     void send('message', text.slice(0, 2000));
   };
@@ -268,6 +311,14 @@ export function LearningSession({
           .replace('{pc}', String(p.total))
       : '';
   const active = view?.status === 'active';
+  const firstTutorId = new Map<number, string>();
+  if (view) {
+    for (const m of view.messages) {
+      if (m.role === 'tutor' && !firstTutorId.has(m.partIndex)) firstTutorId.set(m.partIndex, m.id);
+    }
+  }
+  const asksLeft = view ? Math.max(0, view.askLimit - view.asksUsed) : 0;
+  const canType = !!active && (asksLeft > 0 || !!p?.question);
   const here = view ? view.syllabus.findIndex((s) => s.id === view.section.id) : -1;
   /** Done = before the current part (whole-section sessions only; a single-part preview covers just its part). */
   const doneAt = (si: number, pi: number) =>
@@ -396,13 +447,26 @@ export function LearningSession({
                 </Avatar>
                 <div className="group/msg min-w-0 flex-1" dir="auto">
                   <Markdown readingAt={speaking?.id === m.id ? speaking.base + readingOffset(speaking.text, speaking.chars, speaking.shown) : undefined}>{m.text}</Markdown>
-                  {!canSpeak || speaking?.id === m.id ? null : (
-                    // Faded until hovered on pointer devices; always visible on touch.
-                    <Button type="button" variant="ghost" size="xs" onClick={() => replay(m)} className="mt-1 rounded-full text-ink-muted group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0">
-                      <Volume2 className="rtl:-scale-x-100" aria-hidden="true" />
-                      {t.replay}
-                    </Button>
-                  )}
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    {firstTutorId.get(m.partIndex) === m.id ? (
+                      <AddToNotesButton
+                        t={t.notes}
+                        onClick={() => {
+                          const title = view?.syllabus.find((s) => s.id === m.sectionId)?.parts[m.partIndex] ?? '';
+                          const here = view?.part?.index === m.partIndex ? view.part : null;
+                          clipLessonNote(partClip({ title, content: m.text, question: here?.question, options: here?.options }), t.notes.added);
+                        }}
+                        className="rounded-full text-ink-muted"
+                      />
+                    ) : null}
+                    {!canSpeak || speaking?.id === m.id ? null : (
+                      // Faded until hovered on pointer devices; always visible on touch.
+                      <Button type="button" variant="ghost" size="xs" onClick={() => replay(m)} className="rounded-full text-ink-muted group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0">
+                        <Volume2 className="rtl:-scale-x-100" aria-hidden="true" />
+                        {t.replay}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
             ),
@@ -412,7 +476,7 @@ export function LearningSession({
               {pending}
             </p>
           ) : null}
-          {busy ? <ThinkingStatus label={t.thinking} /> : preparing ? <ThinkingStatus label={t.preparingVoice} /> : null}
+          {busy || preparing ? <ThinkingStatus label={t.thinking} /> : null}
           {error ? (
             <p role="alert" className="text-sm text-danger">
               {error}
@@ -423,7 +487,21 @@ export function LearningSession({
 
       {view ? (
         <div className="flex flex-none flex-col gap-2 px-3 pb-3">
-          {active ? (
+          {active && stageVideo ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" size="sm" disabled={busy || (stageVideo.required && !stageVideo.completed && !stageVideo.failed)} onClick={() => void send('video_continue', t.videoContinue)} className="rounded-full">
+                <ArrowRight className="rtl:-scale-x-100" aria-hidden="true" />
+                {t.videoContinue}
+              </Button>
+              {stageVideo.required ? null : (
+                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void send('video_skip', t.videoSkip)} className="rounded-full border border-line text-ink-muted">
+                  <SkipForward className="rtl:-scale-x-100" aria-hidden="true" />
+                  {t.videoSkip}
+                </Button>
+              )}
+              {stageVideo.required && !stageVideo.completed ? <span className="text-xs text-ink-muted">{stageVideo.failed ? t.videoFailedNote : t.videoRequired}</span> : null}
+            </div>
+          ) : active ? (
             <div className="flex flex-wrap gap-2">
               {p?.options?.map((o, j) => (
                 <Button key={o.id} type="button" variant="outline" size="sm" disabled={busy} onClick={() => void send('message', `${String.fromCharCode(65 + j)}) ${o.text}`)} className="h-auto max-w-full rounded-full py-1.5 whitespace-normal">
@@ -445,6 +523,9 @@ export function LearningSession({
                 <SkipForward className="rtl:-scale-x-100" aria-hidden="true" />
                 {t.skip}
               </Button>
+              <span className="self-center text-xs text-ink-muted">
+                {asksLeft > 0 ? t.asksLeft.replace('{n}', String(asksLeft)) : t.asksNone}
+              </span>
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
@@ -465,14 +546,14 @@ export function LearningSession({
               value={input}
               rows={1}
               maxLength={2000}
-              disabled={!active}
-              placeholder={t.inputPh}
-              aria-label={t.inputPh}
+              disabled={!canType}
+              placeholder={canType ? t.inputPh : t.asksNone}
+              aria-label={canType ? t.inputPh : t.asksNone}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => submitOnEnter(e, () => submit())}
               className="max-h-[200px] min-h-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-1 text-[15px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"
             />
-            <Button type="submit" size="icon-lg" disabled={busy || !active || !input.trim()} aria-label={t.send} className="rounded-full disabled:opacity-40">
+            <Button type="submit" size="icon-lg" disabled={busy || !canType || !input.trim()} aria-label={t.send} className="rounded-full disabled:opacity-40">
               <Icon name="send" size={18} />
             </Button>
           </form>

@@ -210,7 +210,8 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
     </nav>
   );
 
-  const lgPanel = 'bg-white lg:rounded-[var(--radius-panel)] lg:border lg:border-panel-line dark:bg-panel';
+  // Warm paper design: a cream workspace with a warm border.
+  const lgPanel = 'bg-[#FBF8F2] lg:rounded-[var(--radius-panel)] lg:border lg:border-[#EFE6D4] dark:border-panel-line dark:bg-panel';
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-page lg:p-3.5">
@@ -290,7 +291,7 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
           {/* Covers the workspace (parts included), not the assistant. Height follows this panel. */}
           <div
             id="lesson-stage"
-            className="absolute inset-0 z-[60] flex h-full min-h-0 w-full flex-col overflow-hidden bg-white empty:hidden [&>*]:h-full [&>*]:min-h-0 dark:bg-panel"
+            className="absolute inset-0 z-[60] flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#FBF8F2] empty:hidden [&>*]:h-full [&>*]:min-h-0 dark:bg-panel"
           />
         </main>
       </div>

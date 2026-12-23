@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { charAtFraction, nextMsPerChar, nextWordStart, pickBestVoice, scoreVoice, sentenceGroups, speechChunks, spokenChars, type VoiceChoice } from './narration';
+import { charAtFraction, nextMsPerChar, nextWordStart, pickBestVoice, rememberVoice, scoreVoice, sentenceGroups, speechChunks, spokenChars, type VoiceChoice } from './narration';
 
 const v = (over: Partial<VoiceChoice> & Pick<VoiceChoice, 'uri' | 'name' | 'lang'>): VoiceChoice => ({
   localService: true,
@@ -20,6 +20,15 @@ describe('pickBestVoice', () => {
     const a = v({ uri: 'a', name: 'Google US English', lang: 'en-US', localService: false });
     const b = v({ uri: 'b', name: 'Samantha', lang: 'en-US' });
     expect(pickBestVoice([a, b], 'en', 'b')?.uri).toBe('b');
+  });
+
+  it('keeps the first speaker for a language even if a better voice appears later', () => {
+    const locked = new Map<string, string>();
+    const sam = v({ uri: 'sam', name: 'Samantha', lang: 'en-US' });
+    const google = v({ uri: 'g', name: 'Google US English', lang: 'en-US', localService: false });
+    expect(rememberVoice(locked, 'en', [sam])?.uri).toBe('sam');
+    expect(rememberVoice(locked, 'en', [sam, google])?.uri).toBe('sam');
+    expect(rememberVoice(locked, 'en', [sam, google], 'g')?.uri).toBe('g');
   });
 
   it('rejects Apple compact Maged (URI, not display name) in favour of Google or premium Majed', () => {

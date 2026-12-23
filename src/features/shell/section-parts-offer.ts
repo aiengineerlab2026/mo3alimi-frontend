@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import type { Audience, AudienceOverride, DiagramFocus, PartVisual, SectionDiagram } from '@/features/courses/types';
 import type { Dictionary } from '@/i18n/get-dictionary';
 
@@ -11,6 +11,8 @@ export interface SectionSettings {
   override: AudienceOverride;
   /** What the section inherits. */
   courseAudience: Audience;
+  /** Extra AI questions a student may ask (not answers to “Is that clear?”). */
+  askLimit: number;
 }
 
 export interface SectionPartView {
@@ -41,6 +43,8 @@ export interface SectionPartsOffer {
     preview: string;
     audience: string;
     description: string;
+    askLimit: string;
+    askLimitHint: string;
     instructions: string;
     instructionsPh: string;
     generate: string;
@@ -61,6 +65,10 @@ export interface SectionPartsOffer {
     unusedVisuals: string; // "{names}"
   };
   lang: 'ar' | 'en';
+  /** Shown in the chat header next to the section title. */
+  courseTitle?: string;
+  /** The draft's title while reviewing, else the saved one. */
+  sectionTitle?: string;
   /** Draft review: references marked "show" that no part uses. */
   unusedVisuals: string[];
   diagrams: SectionDiagram[];
@@ -75,6 +83,8 @@ export interface SectionPartsOffer {
   generateAssessment: (instructions: string) => Promise<void>;
   /** Opens the student preview at this part (clean session, real tutor). */
   previewPart?: (index: number) => void;
+  /** The part's video controls (rendered by the courses feature, so this panel stays generic). */
+  renderVideo?: (index: number) => ReactNode;
   add?: () => Promise<void>;
   acceptDraft?: () => Promise<void>;
   regenerate?: () => Promise<void>;

@@ -60,6 +60,13 @@ export function pickBestVoice(voices: VoiceChoice[], lang: 'ar' | 'en', preferre
     .sort((a, b) => b.score - a.score)[0]?.v;
 }
 
+/** First matching voice for this language wins, so a section does not switch speakers mid-lesson. */
+export function rememberVoice(locked: Map<string, string>, lang: 'ar' | 'en', voices: VoiceChoice[], preferredURI?: string): VoiceChoice | undefined {
+  const chosen = pickBestVoice(voices, lang, preferredURI ?? locked.get(lang));
+  if (chosen) locked.set(lang, chosen.uri);
+  return chosen;
+}
+
 export interface SpeechChunk {
   text: string;
   start: number;
@@ -285,13 +292,15 @@ export function browserNarrator(): Narrator {
   const held = () => hold + (holdFrom ? performance.now() - holdFrom : 0);
   // Measured speed per voice + rate, kept for this narrator's lifetime.
   const learned = new Map<string, number>();
+  // One speaker per language for this lesson (the first voice we actually used).
+  const locked = new Map<string, string>();
   return {
     supported: !!synth,
     speak(text, { lang, voiceURI, rate, onWord }) {
       if (!synth || !text.trim()) return Promise.resolve('ended');
       // Voices loaded but none speaks this language: fail rather than read it with a foreign voice.
       const installed = synth.getVoices().map(asChoice);
-      if (installed.length && !pickBestVoice(installed, lang, voiceURI)) return Promise.resolve('failed');
+      if (installed.length && !pickBestVoice(installed, lang, voiceURI ?? locked.get(lang))) return Promise.resolve('failed');
       cancelPending();
       const my = generation;
       const wasBusy = synth.speaking || synth.pending;
@@ -320,7 +329,7 @@ export function browserNarrator(): Narrator {
           u.rate = clampedRate;
           u.pitch = lang === 'ar' ? 1.05 : 1;
           u.volume = 1;
-          const voice = pickBestVoice(synth.getVoices().map(asChoice), lang, voiceURI);
+          const voice = rememberVoice(locked, lang, synth.getVoices().map(asChoice), voiceURI);
           const native = voice && synth.getVoices().find((v) => v.voiceURI === voice.uri);
           if (native) {
             u.voice = native;
@@ -465,9 +474,8 @@ export function useBasicArabicVoice(): boolean {
 
 /**
  * One narrator per player; speech stops when the player unmounts or the page is hidden.
- * With `speechUrl`, Arabic uses the server neural voice. If it fails, nothing plays until the user explicitly
- * picks the device voice (`chooseDeviceVoice`): basic device Arabic voices misread words, so never silently.
- * English always uses the device voice.
+ * Server Gemini TTS is used when the session asks for it. If it fails, this lesson sticks to the device
+ * voice so the speaker does not change mid-section. `chooseDeviceVoice` also locks that choice.
  */
 export function useNarrator(speechUrl?: string) {
   const device = useRef<Narrator | null>(null);
@@ -493,7 +501,9 @@ export function useNarrator(speechUrl?: string) {
         const r = await n.speak(text, opts);
         if (r === 'failed' && n === sv) {
           setServerFailed(true);
-          // Keep the lesson talking: this sentence falls back to the device voice; the next one tries the server again.
+          // One speaker for the rest of this section: do not bounce back to Gemini after a fallback.
+          deviceChosen.current = true;
+          setDeviceVoice(true);
           return d.speak(text, opts);
         }
         return r;

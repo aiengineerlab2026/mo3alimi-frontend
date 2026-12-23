@@ -12,6 +12,7 @@ export function partsFromDraft(sectionId: string, draft: SectionDraft): Part[] {
   return draft.parts.map((p, i) => ({
     ...p,
     id: `draft-${i}`,
+    partKey: p.key ?? '',
     sectionId,
     position: i,
     maxAttempts: 3,

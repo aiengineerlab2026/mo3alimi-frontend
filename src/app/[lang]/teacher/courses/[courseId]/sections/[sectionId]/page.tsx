@@ -12,7 +12,7 @@ export default async function SectionPage({ params }: PageProps<'/[lang]/teacher
   return (
     // Parts live in the chat; the workspace shows status (generating, failed) or the placeholder.
     <div className="flex h-full min-w-0 flex-col p-6 lg:p-8">
-      <SectionEditor t={t} lang={lang} courseId={course.id} courseLang={course.language} initial={detail} />
+      <SectionEditor t={t} lang={lang} courseId={course.id} courseLang={course.language} courseTitle={course.title} initial={detail} />
     </div>
   );
 }

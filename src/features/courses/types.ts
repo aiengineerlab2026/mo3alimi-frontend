@@ -85,6 +85,7 @@ export const sectionSchema = z.object({
   autoAssessment: z.boolean(),
   contextWarning: z.string().nullable(),
   phase: z.string().nullable().optional(),
+  askLimit: z.number().int().catch(20),
   references: z.array(z.object({ documentId: z.uuid(), fromUnit: z.number(), toUnit: z.number(), showDuringExplanation: z.boolean().default(false) })),
   partCount: z.number(),
   updatedAt: date,
@@ -111,6 +112,11 @@ export const diagramNodeSchema = z.object({
   type: z.enum(NODE_TYPES).catch('process'),
   icon: z.enum(NODE_ICONS).nullable().catch(null),
   group: z.string().catch(''),
+  /** Optional details shown when the node is opened: why it exists, what goes in/out, a concrete example. */
+  purpose: z.string().catch(''),
+  input: z.string().catch(''),
+  output: z.string().catch(''),
+  example: z.string().catch(''),
 });
 export const diagramEdgeSchema = z.object({ id: z.string(), from: z.string(), to: z.string(), label: z.string().default('') });
 export const diagramCueSchema = z.object({ at: z.number().int().default(-1), quote: z.string().optional(), nodes: z.array(z.string()).default([]), edges: z.array(z.string()).default([]) });
@@ -137,6 +143,8 @@ export type MaterialView = 'diagram' | 'image' | 'page' | 'chat';
 
 export const partSchema = z.object({
   id: z.uuid(),
+  /** Stable across edits, reorders and regeneration; part videos attach to it. */
+  partKey: z.string().catch(''),
   sectionId: z.uuid(),
   position: z.number(),
   type: z.enum(PART_TYPES),
@@ -199,7 +207,9 @@ export const draftSchema = z.object({
   durationMinutes: z.number(),
   suggestedAssessments: z.array(z.string()).default([]),
   parts: z.array(
-    partSchema.pick({ type: true, title: true, content: true, narration: true, question: true, options: true, correctOptionId: true, expectedAnswer: true, rubric: true, interactionRequired: true, attachmentRequired: true, visuals: true, usesAnswers: true, diagramFocus: true, material: true, hint: true, correctFeedback: true, incorrectFeedback: true, objectives: true, citations: true }),
+    partSchema.pick({ type: true, title: true, content: true, narration: true, question: true, options: true, correctOptionId: true, expectedAnswer: true, rubric: true, interactionRequired: true, attachmentRequired: true, visuals: true, usesAnswers: true, diagramFocus: true, material: true, hint: true, correctFeedback: true, incorrectFeedback: true, objectives: true, citations: true }).extend({
+      key: z.string().optional(),
+    }),
   ),
   diagrams: z.array(diagramSchema).default([]),
   contextWarning: z.string().nullable(),
@@ -289,15 +299,48 @@ export const learningSessionSchema = z.object({
       options: z.array(z.object({ id: z.string(), text: z.string() })).nullable(),
       visuals: z.array(visualSchema),
       diagramFocus: sessionHighlight.nullable(),
+      video: z
+        .object({ id: z.uuid(), required: z.boolean(), hasCaptions: z.boolean(), position: z.number(), completed: z.boolean(), failed: z.boolean() })
+        .nullable()
+        .catch(null),
     })
     .nullable(),
+  /** The part is done and its video is showing; Continue / Skip moves on. */
+  videoStage: z.boolean().catch(false),
   /** Course outline: section ids, titles and part titles only (no content or answers). */
   syllabus: z.array(z.object({ id: z.uuid(), title: z.string(), parts: z.array(z.string()) })),
   attempts: z.number(),
   maxAttempts: z.number(),
+  askLimit: z.number().int().catch(20),
+  asksUsed: z.number().int().catch(0),
   diagrams: z.array(diagramSchema),
   messages: z.array(
     z.object({ id: z.uuid(), role: z.enum(['tutor', 'learner']), text: z.string(), sectionId: z.uuid(), partIndex: z.number(), highlights: sessionHighlight.nullable(), createdAt: date }),
   ),
 });
 export type LearningSession = z.output<typeof learningSessionSchema>;
+
+export const NOTE_ITEM_KINDS = ['note', 'part', 'diagram', 'chart', 'image', 'page'] as const;
+export const lessonNotesSchema = z.object({
+  text: z.string(),
+  items: z.array(z.object({ id: z.uuid(), kind: z.enum(NOTE_ITEM_KINDS), title: z.string(), text: z.string(), svg: z.string().max(700_000).optional() })),
+});
+export type LessonNotes = z.output<typeof lessonNotesSchema>;
+export type NoteItem = LessonNotes['items'][number];
+
+/** A teaching part's video (teacher view). */
+export const partVideoSchema = z.object({
+  id: z.uuid(),
+  partKey: z.string(),
+  fileName: z.string(),
+  mimeType: z.string(),
+  sizeBytes: z.number(),
+  required: z.boolean(),
+  hasCaptions: z.boolean(),
+  status: z.enum(['uploading', 'ready']),
+  receivedBytes: z.number(),
+  chunkBytes: z.number().optional(),
+});
+export type PartVideo = z.output<typeof partVideoSchema>;
+export const partVideoListSchema = z.object({ items: z.array(partVideoSchema) });
+export const VIDEO_ACCEPT = 'video/mp4,video/webm,.mp4,.webm,.m4v,.mov';

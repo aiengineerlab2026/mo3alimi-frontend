@@ -7,13 +7,16 @@ import { z } from 'zod';
 import { EmptyPanel } from '@/components/page-layout';
 import { CompanionView } from './CompanionView';
 import { primeCompanion, setCompanion, useCompanion } from './companion-view';
+import { LessonNotes } from './LessonNotes';
+import { clearLessonNotes, loadLessonNotes } from './lesson-notes';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { setSectionPartsOffer, STUDENT_PREVIEW_EVENT, type StudentPreviewRequest } from '@/features/shell/section-parts-offer';
 import { bff } from './client-api';
 import { errText } from './CourseForms';
+import { PartVideoManager } from './PartVideoManager';
 import { partsFromDraft } from './preview-parts';
-import { assessmentSchema, jobSchema, partSchema, QUESTION_TYPES, sectionDetailSchema, sectionSchema, type Audience, type Part, type Section, type SectionDiagram, type SectionDraft } from './types';
+import { assessmentSchema, jobSchema, partSchema, partVideoListSchema, type PartVideo, QUESTION_TYPES, sectionDetailSchema, sectionSchema, type Audience, type Part, type Section, type SectionDiagram, type SectionDraft } from './types';
 
 type T = Dictionary['courses'];
 // Parts saved before the tutor redesign may hold {{pN}}/{{answer}} slots; the tutor rewrites them at play time.
@@ -21,7 +24,7 @@ const SLOT = /\{\{\s*(?:answer|p\d+)\s*\}\}/g;
 const noSlots = (s: string) => s.replace(SLOT, '').replace(/ {2,}/g, ' ');
 const sortedJson = (o: object) => JSON.stringify(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 
-export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; initial: { section: Section; parts: Part[]; draft: SectionDraft | null; diagrams?: SectionDiagram[]; courseAudience: Audience } }) {
+export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; courseTitle: string; initial: { section: Section; parts: Part[]; draft: SectionDraft | null; diagrams?: SectionDiagram[]; courseAudience: Audience } }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -32,12 +35,35 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
   const previewParts = review ? partsFromDraft(section.id, review) : parts;
   const diagrams = useMemo(() => review?.diagrams ?? data.diagrams ?? [], [review?.diagrams, data.diagrams]);
   const diagramsJson = JSON.stringify(diagrams);
+  // Part videos, by part key (ready ones; the newest wins).
+  const [videos, setVideos] = useState<ReadonlyMap<string, PartVideo>>(() => new Map());
+  const fetchVideos = useCallback(async () => {
+    const list = await bff(`/sections/${section.id}/videos`, partVideoListSchema).catch(() => ({ items: [] as PartVideo[] }));
+    const byKey = new Map<string, PartVideo>();
+    for (const x of list.items) if (x.status === 'ready' && !byKey.has(x.partKey)) byKey.set(x.partKey, x);
+    return byKey;
+  }, [section.id]);
+  const loadVideos = useCallback(async () => setVideos(await fetchVideos()), [fetchVideos]);
+  // Again after every section change: deleting or regenerating parts removes their videos.
+  useEffect(() => {
+    let alive = true;
+    void fetchVideos().then((v) => {
+      if (alive) setVideos(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [fetchVideos, data]);
   // Also refills the panel after a student preview clears it on exit.
   const companionEmpty = companion === null;
   useEffect(() => {
     primeCompanion(JSON.parse(diagramsJson) as typeof diagrams);
   }, [diagramsJson, companionEmpty]);
   useEffect(() => () => setCompanion(null), [section.id]);
+  useEffect(() => {
+    void loadLessonNotes(section.id);
+    return () => clearLessonNotes();
+  }, [section.id]);
 
   useEffect(() => {
     window.dispatchEvent(new Event('m3:show-chat'));
@@ -53,6 +79,8 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
       preview: t.previewPart,
       audience: t.audience,
       description: t.sectionDesc,
+      askLimit: t.sectionAskLimit,
+      askLimitHint: t.sectionAskLimitHint,
       instructions: t.assess.instructions,
       instructionsPh: t.assess.instructionsPh,
       generate: t.assess.generate,
@@ -76,6 +104,8 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
       busy: busy || section.status === 'generating',
       labels,
       lang: courseLang,
+      courseTitle,
+      sectionTitle: review?.title || section.title || t.untitledSection,
       parts: previewParts.map((p) => ({
         key: p.id,
         typeLabel: t.partType[p.type],
@@ -92,19 +122,23 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
       })),
       unusedVisuals: review?.unusedVisuals ?? [],
       diagrams,
-      settings: { title: section.title, audience: section.targetAudience, description: section.description, override: section.audienceOverride, courseAudience: data.courseAudience },
+      settings: { title: section.title, audience: section.targetAudience, description: section.description, override: section.audienceOverride, courseAudience: data.courseAudience, askLimit: section.askLimit },
       coursesT: t,
       suggestedAssessments: review?.suggestedAssessments ?? section.suggestedAssessments,
       // Only once there is something to preview; the draft under review is what the teacher sees.
       previewPart: previewParts.length
         ? (part) => window.dispatchEvent(new CustomEvent<StudentPreviewRequest>(STUDENT_PREVIEW_EVENT, { detail: { sectionId: section.id, source: review ? 'draft' : 'saved', part } }))
         : undefined,
+      renderVideo: (i) => {
+        const key = previewParts[i]?.partKey;
+        return key ? <PartVideoManager key={key} t={t} sectionId={section.id} partKey={key} video={videos.get(key)} onChanged={loadVideos} /> : null;
+      },
       saveSettings: async (next) => {
         setError(null);
         try {
           await bff(`/sections/${section.id}`, sectionSchema, {
             method: 'PATCH',
-            body: { title: next.title, targetAudience: next.audience, description: next.description, audienceOverride: next.override },
+            body: { title: next.title, targetAudience: next.audience, description: next.description, audienceOverride: next.override, askLimit: next.askLimit },
           });
           // Content made with the old audience settings: offer to regenerate (a new draft; saved parts stay until accepted).
           const audienceChanged = next.audience !== section.targetAudience || sortedJson(next.override) !== sortedJson(section.audienceOverride);
@@ -230,7 +264,7 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         : undefined,
     });
     return () => setSectionPartsOffer(null);
-  }, [busy, courseId, courseLang, data.courseAudience, data.parts, diagrams, lang, previewParts, review, router, section.description, section.audienceOverride, section.id, section.status, section.suggestedAssessments, section.targetAudience, section.title, t]);
+  }, [busy, courseId, courseLang, courseTitle, data.courseAudience, data.parts, diagrams, lang, loadVideos, previewParts, review, router, section.askLimit, section.description, section.audienceOverride, section.id, section.status, section.suggestedAssessments, section.targetAudience, section.title, t, videos]);
 
   const reload = useCallback(async () => {
     setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
@@ -271,7 +305,7 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
     : { title: t.generating, body: t.generatingBody };
 
   return (
-    <div className="flex min-h-full min-w-0 flex-1 flex-col gap-5">
+    <div className="relative flex min-h-full min-w-0 flex-1 flex-col gap-5">
       {error ? (
         <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/25 bg-danger-soft px-3 py-2 text-sm text-danger">
           <AlertTriangle className="size-4" aria-hidden="true" />
@@ -304,11 +338,15 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
           <Sparkles aria-hidden="true" />
           {t.generate}
         </Button>
-      ) : diagrams.length || companion?.visuals.length ? (
+      ) : diagrams.length || companion?.visuals.length || companion?.video ? (
         <CompanionView t={t} sectionId={section.id} onChanged={reload} />
       ) : (
-        <EmptyPanel />
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <EmptyPanel />
+          <LessonNotes t={t.notes} />
+        </div>
       )}
+      {section.status === 'generating' || section.status === 'failed' || (!review && !parts.length) ? <LessonNotes t={t.notes} /> : null}
     </div>
   );
 }

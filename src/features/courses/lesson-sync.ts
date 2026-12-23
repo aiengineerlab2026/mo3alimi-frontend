@@ -46,3 +46,13 @@ export function materialFor(m: Msg, s: LearningSession, speaking: boolean): { fo
     highlight,
   };
 }
+
+/** Runs `fn` the first time the returned function is called; later calls do nothing. */
+export function once(fn: () => void): () => void {
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+}

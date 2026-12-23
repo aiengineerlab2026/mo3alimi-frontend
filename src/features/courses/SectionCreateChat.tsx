@@ -1,6 +1,7 @@
 'use client';
 
-import { Paperclip, X } from 'lucide-react';
+import { Paperclip, Sparkles, X } from 'lucide-react';
+import { z } from 'zod';
 import { usePathname, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -16,7 +17,7 @@ import { teacherAssessmentHref, teacherSectionHref } from '@/features/shell/teac
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff, bffUpload, ClientApiError } from './client-api';
 import { errText } from './CourseForms';
-import { applyCreateAnswer, type CreateDraft, type CreateStep } from './section-create-flow';
+import { ASK_LIMIT_DEFAULT, applyCreateAnswer, type CreateDraft, type CreateStep } from './section-create-flow';
 import {
   assessmentSchema,
   documentListSchema,
@@ -48,7 +49,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   const path = usePathname();
   const router = useRouter();
   const [step, setStep] = useState<CreateStep>('name');
-  const [draft, setDraft] = useState<CreateDraft>({ title: '', description: '', sourceMode: 'general', hasRefs: false });
+  const [draft, setDraft] = useState<CreateDraft>({ title: '', description: '', sourceMode: 'general', hasRefs: false, flow: '', story: '', askLimit: ASK_LIMIT_DEFAULT });
   const [refs, setRefs] = useState<SectionRef[]>([]);
   const [refNames, setRefNames] = useState<Readonly<Record<string, string>>>({});
   // Picked but not sent yet: the teacher can remove any before sending.
@@ -59,6 +60,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
+  const [assisting, setAssisting] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const nextId = useRef(2);
@@ -76,6 +78,9 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
           ...(next.title && { title: next.title }), // omitted: the AI names it
           targetAudience: '', // inherit the course audience
           description: next.description,
+          teacherFlow: next.flow,
+          teacherStory: next.story,
+          askLimit: next.askLimit,
           references: nextRefs,
           ...(nextRefs.length && { sourceMode: next.sourceMode }),
         },
@@ -135,13 +140,16 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
       await skipRefs();
       return;
     }
-    if (!text && step !== 'description' && step !== 'name') return;
+    if (!text && step !== 'description' && step !== 'name' && step !== 'flow' && step !== 'story' && step !== 'asks') return;
     setInput('');
     setError(null);
-    push('user', text || (step === 'name' ? t.build.skipName : t.build.skipDesc));
+    const skip: Partial<Record<CreateStep, string>> = { name: t.build.skipName, description: t.build.skipDesc, flow: t.build.skipFlow, story: t.build.skipStory, asks: t.build.skipAsks };
+    const skipLabel = skip[step] ?? '';
+    push('user', text || skipLabel);
     const result = applyCreateAnswer(step, text, draft);
     if (!result.ok) {
-      push('assistant', result.reason === 'description' ? t.build.needDesc : t.build.needName);
+      const need = { description: t.build.needDesc, flow: t.build.needFlow, flowDesc: t.build.needFlowDesc, asks: t.build.needAsks, name: t.build.needName };
+      push('assistant', need[result.reason]);
       return;
     }
     setDraft(result.draft);
@@ -149,7 +157,41 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
     if (result.step === 'refs') push('assistant', t.build.askRefs);
     else if (result.step === 'mode') push('assistant', t.build.askMode);
     else if (result.step === 'description') push('assistant', result.draft.hasRefs ? t.build.askDesc : t.build.askDescRequired);
+    else if (result.step === 'flow') push('assistant', t.build.askFlow);
+    else if (result.step === 'story') push('assistant', t.build.askStory);
+    else if (result.step === 'asks') push('assistant', t.build.askAsks);
     else await finish(result.draft, refs);
+  }
+
+  async function generateAssist() {
+    if (busy || (step !== 'flow' && step !== 'story')) return;
+    if (!draft.description.trim() && !refs.length) {
+      setError(t.errors.SECTION_NEEDS_TOPIC);
+      return;
+    }
+    setBusy(true);
+    setAssisting(true);
+    setError(null);
+    try {
+      const r = await bff(`/courses/${courseId}/section-assist`, z.object({ text: z.string() }), {
+        method: 'POST',
+        body: {
+          task: step,
+          description: draft.description,
+          documentIds: refs.map((doc) => doc.documentId),
+          sourceMode: draft.sourceMode,
+          flowText: step === 'story' ? draft.flow : '',
+        },
+      });
+      setInput(r.text);
+      push('assistant', t.build.reviewAi);
+      composer.current?.focus();
+    } catch (e) {
+      setError(errText(t, e));
+    } finally {
+      setAssisting(false);
+      setBusy(false);
+    }
   }
 
   async function skipRefs() {
@@ -227,10 +269,11 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
     wantAssessment.current = false;
     setCreatedId(null);
     setStep('name');
-    setDraft({ title: '', description: '', sourceMode: 'general', hasRefs: false });
+    setDraft({ title: '', description: '', sourceMode: 'general', hasRefs: false, flow: '', story: '', askLimit: ASK_LIMIT_DEFAULT });
     setRefs([]);
     setLines([{ id: 1, role: 'assistant', text: t.build.askName }]);
     setWaiting(false);
+    setAssisting(false);
     setError(null);
     setBusy(false);
     setInput('');
@@ -270,10 +313,22 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   }
 
   const placeholder =
-    step === 'name' ? t.build.namePh : step === 'refs' ? t.build.refsPh : step === 'mode' ? t.build.modePh : t.build.descPh;
+    step === 'name'
+      ? t.build.namePh
+      : step === 'refs'
+        ? t.build.refsPh
+        : step === 'mode'
+          ? t.build.modePh
+          : step === 'flow'
+            ? t.build.flowPh
+            : step === 'story'
+              ? t.build.storyPh
+              : step === 'asks'
+                ? t.build.asksPh
+                : t.build.descPh;
 
   // Editable until the section is created, then a read-only record of the choice.
-  const editable = step === 'mode' || step === 'description';
+  const editable = step === 'mode' || step === 'description' || step === 'flow' || step === 'story';
   function docToggles(ids: string[]) {
     return (
       <fieldset className="flex w-full flex-col gap-2 rounded-xl border border-line bg-panel p-3">
@@ -329,7 +384,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
               </div>
             ),
           )}
-          {waiting ? <ThinkingStatus label={t.build.creating} /> : null}
+          {waiting ? <ThinkingStatus label={t.build.creating} /> : assisting ? <ThinkingStatus label={t.build.generatingAi} /> : null}
         </div>
         {error ? (
           <p role="alert" className="mt-3 text-sm text-danger">
@@ -349,7 +404,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void answer(step === 'description' && !input.trim() ? ' ' : input);
+          void answer((step === 'description' || step === 'flow' || step === 'story' || step === 'asks') && !input.trim() ? ' ' : input);
         }}
         onMouseDown={(e) => {
           if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.composerPad !== undefined) {
@@ -369,12 +424,12 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) =>
             submitOnEnter(e, () => {
-              void answer(step === 'description' && !input.trim() ? ' ' : input);
+              void answer((step === 'description' || step === 'flow' || step === 'story' || step === 'asks') && !input.trim() ? ' ' : input);
             })
           }
           enterKeyHint="send"
-          rows={2}
-          maxLength={6000}
+          rows={step === 'flow' || step === 'story' ? 6 : 2}
+          maxLength={step === 'asks' ? 8 : step === 'flow' || step === 'story' ? 4000 : 6000}
           disabled={busy}
           placeholder={placeholder}
           className="max-h-[400px] min-h-0 resize-none overflow-y-auto border-0 bg-transparent px-2 py-1 text-[15px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"
@@ -411,7 +466,12 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
           </p>
         ) : null}
         <div data-composer-pad className="flex items-center justify-between gap-2">
-          {step === 'refs' ? (
+          {step === 'flow' || step === 'story' ? (
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void generateAssist()} className="rounded-full">
+              <Sparkles aria-hidden="true" />
+              {t.build.generateAi}
+            </Button>
+          ) : step === 'refs' ? (
             <>
               <input
                 ref={fileRef}

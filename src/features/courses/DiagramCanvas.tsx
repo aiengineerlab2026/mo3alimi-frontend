@@ -1,12 +1,14 @@
 'use client';
 
-import { Background, BackgroundVariant, Controls, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useNodesInitialized, useNodesState, useReactFlow, ViewportPortal, type Edge, type Node, type NodeProps } from '@xyflow/react';
-import { BookOpen, Brain, ChartColumn, CircleCheck, Clock, Cloud, Code, Cog, Cpu, Database, FileText, Flag, Globe, Layers, Lightbulb, Lock, LogIn, MessageSquare, Search, Settings, Split, StickyNote, TriangleAlert, User, type LucideIcon } from 'lucide-react';
+import { Background, BackgroundVariant, Handle, MarkerType, Position, ReactFlow, ReactFlowProvider, useNodesInitialized, useNodesState, useReactFlow, useViewport, ViewportPortal, type Edge, type Node, type NodeProps } from '@xyflow/react';
+import { BookOpen, Brain, Minus, Plus, X, ChartColumn, CircleCheck, Clock, Cloud, Code, Cog, Cpu, Database, FileText, Flag, Globe, Layers, Lightbulb, Lock, LogIn, MessageSquare, Search, Settings, Split, StickyNote, TriangleAlert, User, type LucideIcon } from 'lucide-react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { cn } from 'cn';
+import { Button } from '@/components/ui/button';
 import type { CompanionHighlight } from './companion-view';
+import { DockDivider, dockButton, ToolDock } from './ToolDock';
 import { groupBox, layoutDiagram, type Box, type Direction } from './diagram-layout';
 import type { NodeIcon, NodeType, SectionDiagram } from './types';
 
@@ -157,7 +159,7 @@ const aspectBucket = (size: string) => {
   return a > 1.3 ? 1.8 : a < 0.8 ? 0.6 : 1;
 };
 
-function Flow({ diagram, highlight, revealed, follow, size }: { diagram: SectionDiagram; highlight: CompanionHighlight; revealed: CompanionHighlight | null; follow: boolean; size: string }) {
+function Flow({ diagram, highlight, revealed, follow, size, onOpen }: { diagram: SectionDiagram; highlight: CompanionHighlight; revealed: CompanionHighlight | null; follow: boolean; size: string; onOpen: (id: string) => void }) {
   const aspect = aspectBucket(size);
   const laid = useMemo(() => layout(diagram, aspect), [diagram, aspect]);
   // Cards can be dragged; a new or edited diagram lays out again.
@@ -182,7 +184,8 @@ function Flow({ diagram, highlight, revealed, follow, size }: { diagram: Section
     return box ? [{ label, box, dim: !!seenNodes && !diagram.nodes.some((n) => n.group === label && seenNodes.has(n.id)) }] : [];
   });
   const edges = laid.edges.map((e) => {
-    const on = activeEdges.has(e.id);
+    // Lit when narrated, or when both of its ends are being talked about (the connection between them).
+    const on = activeEdges.has(e.id) || (activeNodes.has(e.source) && activeNodes.has(e.target));
     // An arrow is explained once it is narrated, or once both of its ends are.
     const dim = !!seenNodes && !on && !seenEdges.has(e.id) && !(seenNodes.has(e.source) && seenNodes.has(e.target));
     const stroke = on ? 'var(--color-amber)' : '#A3ABBA';
@@ -212,9 +215,10 @@ function Flow({ diagram, highlight, revealed, follow, size }: { diagram: Section
       nodesDraggable
       nodesConnectable={false}
       elementsSelectable={false}
+      onNodeClick={(_, n) => onOpen(n.id)}
     >
-      <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#DCE2EC" bgColor="#FAFBFD" />
-      <Controls showInteractive={false} />
+      {/* Warm paper: soft warm dots on a cream sheet. */}
+      <Background variant={BackgroundVariant.Dots} gap={18} size={1.2} color="#E9DFCB" bgColor="#FFFDF8" />
       <ViewportPortal>
         {regions.map((r) => (
           <Region key={r.label} {...r} />
@@ -237,10 +241,47 @@ function Follow({ highlight, follow, size, layout }: { highlight: CompanionHighl
     if (!ready) return;
     const focus = follow && key ? key.split(',') : null;
     // Next frame: a new layout's positions reach the flow one render after it is computed.
-    const id = requestAnimationFrame(() => void fitView(focus ? { nodes: focus.map((n) => ({ id: n })), padding: '8%', maxZoom: 1.3, duration: 320 } : { padding: '4%', duration: 200 }));
+    const id = requestAnimationFrame(() => void fitView(focus ? { nodes: focus.map((n) => ({ id: n })), padding: '8%', maxZoom: 1.3, duration: 320 } : { padding: '4%', duration: 200, minZoom: MIN_FIT_ZOOM }));
     return () => cancelAnimationFrame(id);
   }, [fitView, ready, follow, key, size, layout]);
   return null;
+}
+
+/** Fitting the whole diagram never shrinks cards below this (text stays readable); the rest is a pan away. */
+const MIN_FIT_ZOOM = 0.55;
+
+export interface NodeDetailLabels {
+  purpose: string;
+  input: string;
+  output: string;
+  example: string;
+  close: string;
+}
+const DETAIL_KEYS = ['purpose', 'input', 'output', 'example'] as const;
+
+/** What a node is for, opened by clicking it (or Enter on a focused node). */
+function NodeDetails({ node, labels, onClose }: { node: SectionDiagram['nodes'][number]; labels: NodeDetailLabels; onClose: () => void }) {
+  const tone = TYPE_TONES[node.type] ?? TYPE_TONES.process;
+  return (
+    <div role="dialog" aria-label={node.label} className="absolute inset-x-3 bottom-3 z-10 max-h-[60%] overflow-y-auto rounded-2xl border border-line bg-white p-3.5 shadow-card dark:bg-panel" dir="auto">
+      <div className="flex items-start gap-2">
+        <span className={cn('mt-1 size-2.5 flex-none rounded-full', tone.badge)} aria-hidden="true" />
+        <h4 className="min-w-0 flex-1 text-[15px] font-semibold text-ink">{node.label}</h4>
+        <button type="button" aria-label={labels.close} title={labels.close} onClick={onClose} className="-m-1 rounded-lg p-1 text-ink-muted hover:bg-line-soft focus-visible:outline-2 focus-visible:outline-brand">
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+      {node.description ? <p className="mt-1 text-sm text-ink-muted">{node.description}</p> : null}
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        {DETAIL_KEYS.filter((k) => node[k]).map((k) => (
+          <div key={k} className="contents">
+            <dt className="font-medium text-ink">{labels[k]}</dt>
+            <dd className="text-ink-muted">{node[k]}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
 /** Same tones as the cards, as SVG fills. */
@@ -317,9 +358,27 @@ function Chart({ diagram }: { diagram: SectionDiagram }) {
   );
 }
 
-export function DiagramCanvas({ diagram, highlight, revealed = null, follow }: { diagram: SectionDiagram; highlight: CompanionHighlight; revealed?: CompanionHighlight | null; follow: boolean }) {
+export function DiagramCanvas({
+  diagram,
+  highlight,
+  revealed = null,
+  follow,
+  labels,
+  zoom,
+  tools,
+}: {
+  diagram: SectionDiagram;
+  highlight: CompanionHighlight;
+  revealed?: CompanionHighlight | null;
+  follow: boolean;
+  labels?: NodeDetailLabels;
+  zoom?: ZoomLabels;
+  tools?: ReactNode;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const opened = labels ? diagram.nodes.find((n) => n.id === open) : undefined;
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -327,12 +386,60 @@ export function DiagramCanvas({ diagram, highlight, revealed = null, follow }: {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  if (diagram.kind === 'chart') return <Chart diagram={diagram} />;
+  if (diagram.kind === 'chart')
+    return (
+      <div className="relative flex size-full min-h-0 flex-col">
+        <Chart diagram={diagram} />
+        {tools ? <ToolDock>{tools}</ToolDock> : null}
+      </div>
+    );
   return (
-    <div ref={box} className="h-full min-h-64 w-full [&_.react-flow\_\_viewport-portal]:-z-10" dir="ltr">
+    <div
+      ref={box}
+      className="relative h-full min-h-64 w-full [&_.react-flow\_\_node]:cursor-pointer [&_.react-flow\_\_viewport-portal]:-z-10"
+      dir="ltr"
+      onKeyDown={(e) => {
+        // Nodes are focusable: Enter or Space opens the focused one, Escape closes.
+        if (e.key === 'Escape') return setOpen(null);
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const id = (e.target as HTMLElement).closest('.react-flow__node')?.getAttribute('data-id');
+        if (id) {
+          e.preventDefault();
+          setOpen(id);
+        }
+      }}
+    >
       <ReactFlowProvider>
-        <Flow diagram={diagram} highlight={highlight} revealed={revealed} follow={follow} size={size} />
+        <Flow diagram={diagram} highlight={highlight} revealed={revealed} follow={follow} size={size} onOpen={setOpen} />
+        {zoom || tools ? (
+          <ToolDock>
+            {zoom ? <ZoomControls labels={zoom} /> : null}
+            {zoom && tools ? <DockDivider /> : null}
+            {tools}
+          </ToolDock>
+        ) : null}
       </ReactFlowProvider>
+      {opened && labels ? <NodeDetails node={opened} labels={labels} onClose={() => setOpen(null)} /> : null}
     </div>
+  );
+}
+
+type ZoomLabels = { zoomIn: string; zoomOut: string; fit: string };
+
+function ZoomControls({ labels }: { labels: ZoomLabels }) {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const { zoom } = useViewport();
+  return (
+    <>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={labels.zoomOut} title={labels.zoomOut} onClick={() => void zoomOut({ duration: 160 })} className={dockButton}>
+        <Minus aria-hidden="true" />
+      </Button>
+      <button type="button" title={labels.fit} aria-label={labels.fit} onClick={() => void fitView({ padding: '4%', duration: 200 })} className="h-8 min-w-11 flex-none rounded-[9px] px-1 text-xs tabular-nums hover:bg-white/10 hover:text-white">
+        {Math.round(zoom * 100)}%
+      </button>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={labels.zoomIn} title={labels.zoomIn} onClick={() => void zoomIn({ duration: 160 })} className={dockButton}>
+        <Plus aria-hidden="true" />
+      </Button>
+    </>
   );
 }

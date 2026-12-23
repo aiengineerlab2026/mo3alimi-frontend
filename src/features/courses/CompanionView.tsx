@@ -1,8 +1,8 @@
 'use client';
 
-import { ChartColumn, Ellipsis, FileText, Image as ImageIcon, Loader2, Locate, Maximize2, MessageSquare, Minimize2, Pencil, RefreshCw, Trash2, Wand2, Workflow, X } from 'lucide-react';
+import { BookmarkPlus, ChartColumn, Download, Ellipsis, FileText, Film, Image as ImageIcon, Loader2, Locate, Maximize2, MessageSquare, Minimize2, Pencil, RefreshCw, Trash2, Wand2, Workflow, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from 'cn';
 import { z } from 'zod';
 import { EmptyPanel } from '@/components/page-layout';
@@ -12,6 +12,11 @@ import { Label } from '@/components/ui/label';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff } from './client-api';
 import { setCompanionFollow, setCompanionView, useCompanion } from './companion-view';
+import { downloadFromPanel, NOTE_SVG_MAX, panelToSvg } from './download-material';
+import { LessonNotes } from './LessonNotes';
+import { clipLessonNote, type NoteClip } from './lesson-notes';
+import { PartVideoPlayer } from './PartVideoPlayer';
+import { DockDivider, dockButton } from './ToolDock';
 import { DOC_KINDS, diagramSchema, isImageKind, type PartVisual, type SectionDiagram } from './types';
 
 const DiagramCanvas = dynamic(() => import('./DiagramCanvas').then((m) => m.DiagramCanvas), {
@@ -27,7 +32,9 @@ type T = Dictionary['courses'];
 
 const VIEWS = ['diagram', 'image', 'page'] as const;
 const VIEW_ICON = { diagram: Workflow, image: ImageIcon, page: FileText } as const;
-const pill = 'h-8 gap-1.5 rounded-full px-3 text-[13px]';
+const tab = 'h-8 gap-1.5 rounded-[9px] px-2.5 text-[13px] font-normal text-ink-muted hover:bg-white/60 dark:hover:bg-white/10';
+const selectedTab = 'bg-white font-medium text-[#7A4E06] dark:text-amber shadow-[0_1px_3px_rgba(20,26,38,.14)] hover:bg-white dark:bg-panel dark:hover:bg-panel';
+const tile = 'size-9 rounded-[10px] bg-[#F3ECDF] text-ink-muted hover:bg-[#EADFCB] hover:text-ink dark:bg-field dark:hover:bg-line-soft';
 
 /** Lesson material: shared diagrams, reference pages/images, or chat-only. Playback highlight lives in the companion store. */
 export function CompanionView({
@@ -44,9 +51,32 @@ export function CompanionView({
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
+  const [dlError, setDlError] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
   const m = t.material;
   // Nothing to show yet (e.g. right after a preview ends): the standard empty placeholder, never a blank panel.
-  if (!state) return <EmptyPanel />;
+  if (!state) {
+    return (
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <EmptyPanel />
+        <LessonNotes t={t.notes} />
+      </div>
+    );
+  }
+  if (state.video) {
+    return (
+      <section aria-label={m.video} className="relative flex min-h-80 min-w-0 flex-1 flex-col gap-2">
+        <div className="flex items-center gap-2 px-0.5">
+          <Film className="size-4 text-ink-muted" aria-hidden="true" />
+          <h3 className="text-[19px] font-semibold text-ink">{m.video}</h3>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-line bg-white shadow-card dark:bg-panel">
+          <PartVideoPlayer video={state.video} labels={{ failed: m.videoFailed, retry: m.videoRetry, captions: t.video.hasCaptions }} />
+        </div>
+        <LessonNotes t={t.notes} />
+      </section>
+    );
+  }
   const diagram = state.diagrams.find((d) => d.id === state.diagramId) ?? state.diagrams[0];
   const visual = state.visuals[0];
   const view = state.view;
@@ -56,15 +86,66 @@ export function CompanionView({
     page: !!visual && !isImageKind(visual.kind),
     chat: true,
   };
+  // Diagram tools live in the dark dock at the bottom of the canvas.
+  const tools = diagram ? (
+    <>
+      <Button type="button" size="icon-sm" variant="ghost" aria-pressed={state.follow} aria-label={m.follow} title={m.follow} onClick={() => setCompanionFollow(!state.follow)} className={dockButton}>
+        <Locate aria-hidden="true" />
+      </Button>
+      <Button type="button" size="icon-sm" variant="ghost" aria-label={full ? m.exitFullscreen : m.fullscreen} title={full ? m.exitFullscreen : m.fullscreen} onClick={() => setFull((v) => !v)} className={dockButton}>
+        {full ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+      </Button>
+      <Button type="button" size="icon-sm" variant="ghost" aria-label={m.edit} title={m.edit} onClick={() => setEditing((v) => !v)} className={dockButton}>
+        <Pencil aria-hidden="true" />
+      </Button>
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        disabled={busy}
+        aria-label={m.regenerate}
+        title={m.regenerate}
+        onClick={() => {
+          setBusy(true);
+          void bff(`/sections/${sectionId}/diagrams/${diagram.id}/regenerate`, detailSchema, { method: 'POST' })
+            .then(() => onChanged())
+            .finally(() => setBusy(false));
+        }}
+        className={dockButton}
+      >
+        {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
+      </Button>
+      <DockDivider />
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        disabled={busy}
+        aria-label={m.remove}
+        title={m.remove}
+        onClick={() => {
+          if (!confirm(m.removeConfirm)) return;
+          setBusy(true);
+          void bff(`/sections/${sectionId}/diagrams/${diagram.id}`, detailSchema, { method: 'DELETE' })
+            .then(() => onChanged())
+            .finally(() => setBusy(false));
+        }}
+        className={cn(dockButton, 'text-[#F4A29A] hover:text-[#FFC4BD]')}
+      >
+        <Trash2 aria-hidden="true" />
+      </Button>
+    </>
+  ) : null;
   return (
     <section
       aria-label={t.companionTitle}
       aria-live="polite"
-      className={cn('flex min-h-80 min-w-0 flex-1 flex-col gap-2', full && 'fixed inset-0 z-50 bg-page p-4')}
+     
+      className={cn('relative flex min-h-80 min-w-0 flex-1 flex-col gap-2', full && 'fixed inset-0 z-50 bg-page p-4')}
     >
-      {/* Pill modes; the rarer ones (chat only, automatic) sit under ···. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="tablist" aria-label={t.companionTitle} className="flex flex-wrap gap-1">
+      {/* Segmented view tabs; the rarer modes (chat only, automatic) sit under More. */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div role="tablist" aria-label={t.companionTitle} className="flex flex-wrap rounded-xl bg-[#F3ECDF] p-1 dark:bg-field">
           {VIEWS.map((v) => {
             const ViewIcon = v === 'diagram' && diagram?.kind === 'chart' ? ChartColumn : VIEW_ICON[v];
             return (
@@ -73,11 +154,11 @@ export function CompanionView({
                 type="button"
                 role="tab"
                 size="sm"
-                variant={view === v ? 'default' : 'outline'}
+                variant="ghost"
                 aria-selected={view === v}
                 disabled={!can[v]}
                 onClick={() => setCompanionView(v)}
-                className={cn(pill, view === v ? 'bg-ink text-white hover:bg-ink/90' : 'text-ink-muted')}
+                className={cn(tab, view === v && selectedTab)}
               >
                 <ViewIcon aria-hidden="true" />
                 {v === 'diagram' && diagram?.kind === 'chart' ? m.chart : m[v]}
@@ -88,14 +169,14 @@ export function CompanionView({
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="ghost"
               aria-expanded={more}
-              aria-label={`${m.chat} · ${m.auto}`}
               title={`${m.chat} · ${m.auto}`}
               onClick={() => setMore((o) => !o)}
-              className={cn(pill, 'px-2.5', view === 'chat' && 'bg-ink text-white hover:bg-ink/90')}
+              className={cn(tab, view === 'chat' && selectedTab)}
             >
               <Ellipsis aria-hidden="true" />
+              {m.more}
             </Button>
             {more ? (
               <span className="absolute top-full z-20 mt-1 flex min-w-40 flex-col gap-0.5 rounded-xl border border-line bg-white p-1 shadow-card start-0 dark:bg-panel">
@@ -112,52 +193,72 @@ export function CompanionView({
           </span>
         </div>
         <span className="flex-1" />
-        {view === 'diagram' && diagram ? (
-          <div className="flex items-center rounded-xl border border-line p-[3px]">
-            <Button type="button" size="icon-sm" variant={state.follow ? 'default' : 'ghost'} aria-pressed={state.follow} aria-label={m.follow} title={m.follow} onClick={() => setCompanionFollow(!state.follow)} className="rounded-lg">
-              <Locate aria-hidden="true" />
-            </Button>
-            <Button type="button" size="icon-sm" variant="ghost" aria-label={full ? m.exitFullscreen : m.fullscreen} title={full ? m.exitFullscreen : m.fullscreen} onClick={() => setFull((v) => !v)} className="rounded-lg">
-              {full ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
-            </Button>
-            <Button type="button" size="icon-sm" variant="ghost" aria-label={m.edit} title={m.edit} onClick={() => setEditing((v) => !v)} className="rounded-lg">
-              <Pencil aria-hidden="true" />
+        {view !== 'chat' && (diagram || visual) ? (
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              disabled={busy}
+              aria-label={t.notes.add}
+              title={t.notes.add}
+              onClick={() => {
+                const root = panel.current;
+                const added = t.notes.added;
+                const clip = (next: NoteClip) => {
+                  if (!root) {
+                    clipLessonNote(next, added);
+                    return;
+                  }
+                  void panelToSvg(root, NOTE_SVG_MAX).then(
+                    (svg) => clipLessonNote({ ...next, svg }, added),
+                    () => clipLessonNote(next, added),
+                  );
+                };
+                if (view === 'diagram' && diagram) {
+                  clip({
+                    kind: diagram.kind === 'chart' ? 'chart' : 'diagram',
+                    title: diagram.title,
+                    text: diagram.nodes.map((n) => [n.label, n.description].filter(Boolean).join(': ')).join('\n'),
+                  });
+                  return;
+                }
+                if (!visual) return;
+                void bff(`/documents/${visual.documentId}/units/${visual.unit}`, unitSchema).then(
+                  (u) =>
+                    clip({
+                      kind: isImageKind(visual.kind) ? 'image' : 'page',
+                      title: visual.caption || u.fileName,
+                      text: [visual.caption, u.text].filter(Boolean).join('\n\n'),
+                    }),
+                  () =>
+                    clip({
+                      kind: isImageKind(visual.kind) ? 'image' : 'page',
+                      title: visual.caption || visual.fileName || m[view === 'image' ? 'image' : 'page'],
+                      text: visual.caption,
+                    }),
+                );
+              }}
+              className={tile}
+            >
+              <BookmarkPlus aria-hidden="true" />
             </Button>
             <Button
               type="button"
-              size="icon-sm"
+              size="icon"
               variant="ghost"
               disabled={busy}
-              aria-label={m.regenerate}
-              title={m.regenerate}
+              aria-label={t.notes.download}
+              title={t.notes.download}
               onClick={() => {
-                setBusy(true);
-                void bff(`/sections/${sectionId}/diagrams/${diagram.id}/regenerate`, detailSchema, { method: 'POST' })
-                  .then(() => onChanged())
-                  .finally(() => setBusy(false));
+                const root = panel.current;
+                if (!root) return;
+                setDlError(false);
+                void downloadFromPanel(root, (view === 'diagram' && diagram ? diagram.title : visual?.caption || visual?.fileName) || m[view === 'image' ? 'image' : view === 'page' ? 'page' : 'diagram']).catch(() => setDlError(true));
               }}
-              className="rounded-lg"
+              className={tile}
             >
-              {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
-            </Button>
-            <span className="mx-0.5 h-[18px] w-px bg-line" aria-hidden="true" />
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              disabled={busy}
-              aria-label={m.remove}
-              title={m.remove}
-              onClick={() => {
-                if (!confirm(m.removeConfirm)) return;
-                setBusy(true);
-                void bff(`/sections/${sectionId}/diagrams/${diagram.id}`, detailSchema, { method: 'DELETE' })
-                  .then(() => onChanged())
-                  .finally(() => setBusy(false));
-              }}
-              className="rounded-lg text-danger"
-            >
-              <Trash2 aria-hidden="true" />
+              <Download aria-hidden="true" />
             </Button>
           </div>
         ) : null}
@@ -173,7 +274,12 @@ export function CompanionView({
           <h3 className="text-[19px] font-semibold text-ink">{diagram.title}</h3>
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-line bg-white shadow-card dark:bg-panel">
+      {dlError ? (
+        <p role="alert" className="px-0.5 text-xs text-danger">
+          {t.notes.downloadFail}
+        </p>
+      ) : null}
+      <div ref={panel} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-[#EFE6D4] bg-[#FFFDF8] dark:border-line dark:bg-panel">
         {view === 'chat' ? (
           <div className="flex flex-1 items-center justify-center p-6 text-sm text-subtle">{m.chat}</div>
         ) : view === 'diagram' && diagram ? (
@@ -195,7 +301,7 @@ export function CompanionView({
               }}
             />
           ) : (
-            <DiagramCanvas diagram={diagram} highlight={state.highlight} revealed={state.revealed} follow={state.follow} />
+            <DiagramCanvas diagram={diagram} highlight={state.highlight} revealed={state.revealed} follow={state.follow} labels={m.details} zoom={m} tools={tools} />
           )
         ) : view === 'diagram' ? (
           <p className="m-auto p-6 text-sm text-subtle">{m.empty}</p>
@@ -205,6 +311,7 @@ export function CompanionView({
           <p className="m-auto p-6 text-sm text-subtle">{t.companionMissing}</p>
         )}
       </div>
+      {editing ? null : <LessonNotes t={t.notes} />}
     </section>
   );
 }

@@ -158,7 +158,9 @@
     "sectionStoryline": "Storyline planning",
     "sectionReview": "Lesson review",
     "tutorSystem": "Live tutor (adaptation and feedback)",
-    "sectionDiagramRegenerate": "Regenerate a section diagram"
+    "sectionDiagramRegenerate": "Regenerate a section diagram",
+    "sectionFlowAssist": "Draft a section flow",
+    "sectionStoryAssist": "Draft a section story"
   },
   "chat": {
     "assistant": "Mo3alimi",
@@ -198,7 +200,10 @@
     "sugClasses": "Check my classes",
     "sugClassesSub": "see who is struggling",
     "sugClassesPrompt": "Which of my students are struggling, and what should I do about it?",
-    "fileSkipped": "{name} wasn’t added: attach PDF, Word, PowerPoint or text files under 20 MB, up to 5 at a time."
+    "fileSkipped": "{name} wasn’t added: attach PDF, Word, PowerPoint or text files under 20 MB, up to 5 at a time.",
+    "placeholderSlash": "Ask for a change, or type / for actions",
+    "enterHint": "Enter to send · Shift+Enter new line",
+    "noCommand": "No action matches."
   },
   "workspace": {
     "comingTitle": "Coming in the next phase",
@@ -390,6 +395,21 @@
       "askDesc": "Do you want to add a description of what to teach? You can skip this if the documents are enough.",
       "askDescRequired": "What should this section teach?",
       "needDesc": "Describe what this section should teach, or attach documents first.",
+      "askFlow": "Optional: add an important flow or diagram in plain text. One line per node as Name: short description, then connect them with -> (for example Query -> Index). You can skip this, or tap Generate with AI and review the draft before sending.",
+      "needFlow": "Use at least two named nodes and connect them with ->, or send empty to skip.",
+      "needFlowDesc": "Add a short description after each node name (Name: …), then send again.",
+      "askStory": "Optional: write the story or mechanism the lesson should follow while explaining this section. You can skip this, or tap Generate with AI and review the draft before sending.",
+      "askAsks": "How many extra questions may a student ask the AI in this section? This does not count answering “Is that clear?”. Send empty to use 20 (maximum 100).",
+      "needAsks": "Enter a whole number from 0 to 100, or send empty to use 20.",
+      "skipAsks": "Use 20",
+      "asksPh": "20, or send empty to use the default…",
+      "skipFlow": "No flow",
+      "skipStory": "No extra story",
+      "generateAi": "Generate with AI",
+      "generatingAi": "Drafting with AI…",
+      "reviewAi": "Review the draft in the box, edit anything that is off, then send. Send empty to skip.",
+      "flowPh": "Node: description, then A -> B, or send empty to skip…",
+      "storyPh": "The teaching story or mechanism, or send empty to skip…",
       "working": "Designing the interactive section…",
       "failed": "I couldn't generate that section. Try again from Add section.",
       "skipRefs": "No documents",
@@ -414,6 +434,8 @@
     "audiencePh": "e.g. Egyptian third secondary students",
     "reuseAudience": "Same as a previous section:",
     "references": "Educational references",
+    "sectionAskLimit": "Extra AI questions",
+    "sectionAskLimitHint": "How many extra questions a student may ask the AI in this section. Answers to “Is that clear?” do not count.",
     "sectionDesc": "What should this section teach?",
     "sectionDescHint": "Topics, approach, emphasis, examples, objectives, difficulty or how students should interact.",
     "sectionDescPh": "e.g. Explain Newton's first law with everyday examples, check understanding after each idea, finish with 3 practice questions.",
@@ -435,6 +457,8 @@
     "retry": "Try again",
     "errors": {
       "SECTION_NEEDS_TOPIC": "Describe what this section should teach (at least a sentence) before generating.",
+      "INVALID_FLOW": "Describe at least two nodes and connect them with ->.",
+      "FLOW_NEEDS_DESCRIPTIONS": "Add a short description for every node in the flow (Name: …).",
       "AI_NOT_CONFIGURED": "No AI model is active yet. Ask an administrator to activate one.",
       "AI_INVALID_OUTPUT": "The AI returned an invalid draft twice. Try again, or simplify the description.",
       "AI_OUTPUT_TRUNCATED": "The AI's answer was too long and got cut off. Try a smaller page range or a shorter description.",
@@ -717,7 +741,43 @@
         "timeline": "Timeline",
         "mindmap": "Mind map",
         "chart": "Chart"
-      }
+      },
+      "video": "Video",
+      "videoFailed": "The video could not be played.",
+      "videoRetry": "Try again",
+      "details": {
+        "purpose": "Purpose",
+        "input": "Input",
+        "output": "Output",
+        "example": "Example",
+        "close": "Close details"
+      },
+      "more": "More"
+    },
+    "notes": {
+      "title": "Notes board",
+      "open": "Notes",
+      "close": "Close notes",
+      "hint": "Write a note and press Enter or Add. Clip a part or the chart, image or page on the right to add it here.",
+      "empty": "Nothing clipped yet.",
+      "textPh": "Write a note…",
+      "add": "Add to notes",
+      "submit": "Add",
+      "added": "Added to notes",
+      "download": "Download",
+      "downloadFail": "Couldn't download this material.",
+      "remove": "Remove from notes",
+      "kind": {
+        "note": "Note",
+        "part": "Part",
+        "diagram": "Diagram",
+        "chart": "Chart",
+        "image": "Image",
+        "page": "Page"
+      },
+      "count": "{count} items",
+      "newNote": "New note",
+      "countOne": "1 item"
     },
     "unusedVisuals": "Not shown in any part: {names}. The AI found no part where it fits; it is still used as knowledge.",
     "aud": {
@@ -801,8 +861,33 @@
     "reviewingBody": "Checking that the story flows, the questions help and everything matches your references.",
     "actPreview": "Preview",
     "studentsSee": "Students see",
-    "showDiagram": "Diagram",
-    "showImage": "Image / page"
+    "showDiagram": "Use diagram",
+    "showImage": "Use image or page",
+    "video": {
+      "title": "Part video",
+      "add": "Add video",
+      "replace": "Replace video",
+      "remove": "Delete video",
+      "removeConfirm": "Delete this part’s video?",
+      "required": "Students must watch it",
+      "captions": "Add captions (.vtt)",
+      "removeCaptions": "Remove captions",
+      "hasCaptions": "Captions added",
+      "uploading": "Uploading… {pct}%",
+      "retry": "Retry upload",
+      "cancel": "Cancel",
+      "failed": "The upload failed. Check your connection and retry.",
+      "badType": "Upload an MP4 or WebM video.",
+      "tooLarge": "This video is too large.",
+      "storage": "Video storage is not set up on the server yet.",
+      "badCaptions": "Captions must be a WebVTT (.vtt) file.",
+      "preview": "Preview video",
+      "hidePreview": "Hide preview",
+      "hint": "Shown after this part and its check, before moving on."
+    },
+    "draftUnsavedShort": "{n} unsaved",
+    "saveShort": "Save",
+    "moreActions": "More actions"
   },
   "learning": {
     "badge": "Student preview",
@@ -818,6 +903,8 @@
     "skip": "Skip",
     "again2": "Start again",
     "inputPh": "Ask a question, or answer in your own words…",
+    "asksLeft": "{n} extra questions left",
+    "asksNone": "No extra questions left. Use I understand, Explain again, or Skip to continue.",
     "send": "Send",
     "partBadge": "Part preview",
     "syllabus": "Syllabus",
@@ -832,6 +919,13 @@
     "replay": "Read again",
     "stop": "Stop reading",
     "speed": "Reading speed: {rate}",
-    "preparingVoice": "Preparing the voice…"
+    "videoContinue": "Continue",
+    "videoSkip": "Skip video",
+    "videoRequired": "Watch the video to continue.",
+    "videoFailedNote": "The video could not play. You can continue.",
+    "notes": {
+      "add": "Add to notes",
+      "added": "Added to notes"
+    }
   }
 }

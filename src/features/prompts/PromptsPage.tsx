@@ -8,7 +8,7 @@ import { PromptCard } from './PromptCard';
 const schema = z.object({
   items: z.array(
     z.object({
-      id: z.enum(['section-storyline', 'section-system', 'section-user', 'section-grounding-none', 'section-grounding-refs', 'section-review', 'tutor-system', 'section-diagram-regenerate']),
+      id: z.enum(['section-storyline', 'section-system', 'section-user', 'section-grounding-none', 'section-grounding-refs', 'section-review', 'tutor-system', 'section-diagram-regenerate', 'section-flow-assist', 'section-story-assist']),
       kind: z.enum(['system', 'user']),
       body: z.string(),
     }),
@@ -26,6 +26,8 @@ export async function PromptsPage({ lang }: { lang: Locale }) {
     'section-review': t.sectionReview,
     'tutor-system': t.tutorSystem,
     'section-diagram-regenerate': t.sectionDiagramRegenerate,
+    'section-flow-assist': t.sectionFlowAssist,
+    'section-story-assist': t.sectionStoryAssist,
   } as const;
   return (
     <Page>

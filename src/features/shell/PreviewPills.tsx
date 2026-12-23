@@ -1,7 +1,7 @@
 'use client';
 
-import { Loader2, Plus, Save, X, type LucideIcon } from 'lucide-react';
-import { cn } from 'cn';
+import { Ellipsis, Loader2, Plus, Save, X, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
 /** Extra actions above the chat composer (Add section, and section tools while creating or editing). */
@@ -32,61 +32,107 @@ export interface CardAction {
   disabled?: boolean;
 }
 
+export type SectionDraftBar = { unsaved: string; discard: string; save: string; more: string; busy: boolean; onDiscard: () => void; onSave: () => void };
+
+export type SectionActions = { actions: CardAction[] };
+
 /**
- * Section action card (Timeline design): while a draft is open, "N unsaved parts · Discard · Save parts" on top;
- * the section actions in one even row below.
+ * Chat header while a section is open (Chat header button design): course and section title, then an
+ * "N unsaved" tag and a compact Save while a draft is open. Discard sits in the ··· menu, since it is rarely used.
  */
-export function SectionActionCard({
-  draft,
-  actions,
-}: {
-  draft?: { unsaved: string; discard: string; save: string; busy: boolean; onDiscard: () => void; onSave: () => void };
-  actions: CardAction[];
-}) {
+export function SectionChatHeader({ course, title, draft }: { course?: string; title: string; draft?: SectionDraftBar }) {
+  const [menu, setMenu] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setMenu(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(false);
+    };
+    window.addEventListener('pointerdown', away);
+    window.addEventListener('keydown', esc);
+    return () => {
+      window.removeEventListener('pointerdown', away);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [menu]);
   return (
-    <div className="mx-3 mt-4 mb-2 flex flex-col gap-0.5 rounded-2xl border border-line bg-panel shadow-card">
-      {draft ? (
-        <div className="flex items-center gap-2 py-1.5 ps-3.5 pe-1.5">
-          <span role="status" className="flex min-w-0 flex-1 items-center gap-2 text-sm text-ink-muted">
-            <span className="size-2 flex-none rounded-full bg-amber" aria-hidden="true" />
-            <span className="truncate">{draft.unsaved}</span>
+    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <span className="flex min-w-0 flex-1 flex-col">
+        {course ? (
+          <span className="truncate text-xs text-ink-muted">
+            <bdi>{course}</bdi>
           </span>
-          <Button variant="ghost"
-            type="button"
-            disabled={draft.busy}
-            onClick={draft.onDiscard}
-            className="inline-flex h-9 flex-none items-center gap-1.5 rounded-[10px] px-3 text-sm text-danger hover:bg-danger-soft focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
-          >
-            <X className="size-4" aria-hidden="true" />
-            {draft.discard}
-          </Button>
-          <Button variant="ghost"
-            type="button"
-            disabled={draft.busy}
-            onClick={draft.onSave}
-            className="inline-flex h-9 flex-none items-center gap-1.5 rounded-[10px] bg-brand px-4 text-sm font-medium text-white shadow-brand hover:bg-brand-strong focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
-          >
-            {draft.busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Save className="size-4" aria-hidden="true" />}
+        ) : null}
+        <strong className="truncate text-[15px] font-semibold">
+          <bdi>{title}</bdi>
+        </strong>
+      </span>
+      {draft ? (
+        <span className="flex flex-none items-center gap-1.5">
+          <span role="status" className="flex h-[30px] items-center gap-1.5 rounded-full bg-amber-soft px-2.5 text-[12.5px] font-medium whitespace-nowrap text-[#7A4E06]">
+            <span className="size-2 flex-none rounded-full bg-amber" aria-hidden="true" />
+            {draft.unsaved}
+          </span>
+          <span ref={box} className="relative">
+            <Button type="button" variant="ghost" size="icon" aria-label={draft.more} title={draft.more} aria-expanded={menu} aria-haspopup="menu" onClick={() => setMenu((o) => !o)} className="size-[34px] rounded-[10px] text-ink-muted">
+              <Ellipsis aria-hidden="true" />
+            </Button>
+            {menu ? (
+              <span role="menu" className="absolute end-0 top-full z-30 mt-1 flex min-w-40 flex-col rounded-xl border border-line bg-white p-1 shadow-card dark:bg-panel">
+                <Button
+                  type="button"
+                  role="menuitem"
+                  variant="ghost"
+                  size="sm"
+                  disabled={draft.busy}
+                  onClick={() => {
+                    setMenu(false);
+                    draft.onDiscard();
+                  }}
+                  className="justify-start rounded-lg text-danger hover:bg-danger-soft hover:text-danger"
+                >
+                  <X aria-hidden="true" />
+                  {draft.discard}
+                </Button>
+              </span>
+            ) : null}
+          </span>
+          <Button type="button" disabled={draft.busy} onClick={draft.onSave} className="h-9 gap-1.5 rounded-[10px] px-3.5 text-[13.5px] shadow-brand">
+            {draft.busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
             {draft.save}
           </Button>
-        </div>
+        </span>
       ) : null}
-      <div className={`m-1.5 grid auto-cols-fr grid-flow-col rounded-xl bg-field ${draft ? 'mt-0' : ''}`}>
-        {actions.map((a, i) => (
+    </div>
+  );
+}
+
+/** Section actions (Slash commands design): /command chips above the composer, filtered when its text starts with "/". */
+export function SectionActionCard({ actions, empty }: SectionActions & { empty?: string }) {
+  return (
+    <div className="mx-3 mt-4 mb-2 flex flex-wrap gap-1.5">
+        {actions.map((a) => (
           <Button variant="ghost"
             key={a.label}
             type="button"
             disabled={a.disabled}
             aria-pressed={a.pressed}
-            title={a.label}
             onClick={a.onClick}
-            className={cn('flex h-[38px] min-w-0 items-center justify-center gap-1 rounded-none border-0 px-1 text-[13px] font-normal text-ink hover:bg-line-soft focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50 aria-pressed:bg-brand-soft aria-pressed:text-brand-strong', i ? 'border-s border-line' : 'rounded-s-xl', i === actions.length - 1 && 'rounded-e-xl')}
+            className="inline-flex h-[30px] items-center gap-1.5 rounded-full border border-line bg-panel px-2.5 text-[12.5px] font-normal whitespace-nowrap text-ink hover:bg-field focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50 aria-pressed:border-brand-line aria-pressed:bg-brand-soft aria-pressed:text-brand-strong"
           >
-            <a.icon className="size-4 flex-none" aria-hidden="true" />
-            <span className="truncate">{a.label}</span>
+            <a.icon className="size-[13px] flex-none" aria-hidden="true" />
+            <span dir="auto">
+              <span className="font-mono text-subtle" aria-hidden="true">
+                /
+              </span>
+              {a.label}
+            </span>
           </Button>
         ))}
-      </div>
+        {empty ? <p className="px-1 py-1.5 text-[12.5px] text-subtle">{empty}</p> : null}
     </div>
   );
 }

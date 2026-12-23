@@ -23,6 +23,17 @@ export interface CompanionState {
    * null = everything is shown (the builder).
    */
   revealed: CompanionHighlight | null;
+  /** A part video to watch (lessons): shown instead of the other material while set. */
+  video?: CompanionVideo | null;
+}
+
+export type VideoEvent = 'play' | 'pause' | 'progress' | 'ended' | 'failed';
+export interface CompanionVideo {
+  id: string;
+  hasCaptions: boolean;
+  /** Resume position, seconds. */
+  position: number;
+  onEvent: (event: VideoEvent, position: number, duration: number) => void;
 }
 
 const union = (a: CompanionHighlight, b: CompanionHighlight): CompanionHighlight => ({ nodes: [...new Set([...a.nodes, ...b.nodes])], edges: [...new Set([...a.edges, ...b.edges])] });
@@ -61,7 +72,8 @@ export function setCompanion(next: CompanionState | null) {
 /** Keep section diagrams in the panel when nothing is playing. */
 export function primeCompanion(diagrams: SectionDiagram[]) {
   if (!diagrams.length) {
-    if (current?.visuals.length) {
+    // A lesson's visuals or video stay; only an idle panel is cleared.
+    if (current?.visuals.length || current?.video) {
       current = { ...current, diagrams: [] };
       emit();
     } else if (current) {
@@ -107,7 +119,18 @@ export function playCompanion(opts: { diagrams: SectionDiagram[]; focus: Diagram
     override: !!(current?.override && sameDiagram),
     follow: current?.follow ?? true,
     revealed: opts.progressive ? (sameDiagram && current?.revealed ? union(current.revealed, opts.highlight) : opts.highlight) : null,
+    video: current?.video ?? null,
   };
+  emit();
+}
+
+export function setCompanionVideo(video: CompanionVideo | null) {
+  if (!current && !video) return;
+  // Same video: keep the element and its playback (callers pass a stable handler).
+  if ((current?.video?.id ?? null) === (video?.id ?? null)) return;
+  current = current
+    ? { ...current, video }
+    : { diagrams: [], diagramId: null, highlight: { nodes: [], edges: [] }, visuals: [], view: 'chat', autoView: 'chat', override: false, follow: true, revealed: null, video };
   emit();
 }
 
@@ -143,4 +166,5 @@ const subscribe = (fn: () => void) => {
   };
 };
 
-export const useCompanion = () => useSyncExternalStore(subscribe, () => current, () => null);
+export const getCompanion = () => current;
+export const useCompanion = () => useSyncExternalStore(subscribe, getCompanion, () => null);
