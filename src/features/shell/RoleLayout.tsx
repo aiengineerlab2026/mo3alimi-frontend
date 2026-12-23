@@ -24,7 +24,7 @@ export async function RoleLayout({ lang, role, children }: { lang: Locale; role:
       homeHref={homeFor(lang, role)}
       chat={
         <Suspense>
-          {role === 'teacher' ? <TeacherAssistant chat={d.chat} courses={d.courses} name={user.displayName} /> : <ChatPanel t={d.chat} role={role} />}
+          {role === 'teacher' ? <TeacherAssistant chat={d.chat} courses={d.courses} learning={d.learning} name={user.displayName} /> : <ChatPanel t={d.chat} role={role} />}
         </Suspense>
       }
     >

@@ -47,3 +47,20 @@ describe('tutor', () => {
     expect(tutorTurnSchema.safeParse({ task: 'feedback', verdict: 'great', feedback: 'f', narration: 'n' }).success).toBe(false);
   });
 });
+
+describe('learning session', () => {
+  it('keeps only student-safe fields of the current part', async () => {
+    const { learningSessionSchema } = await import('./types');
+    const id = '00000000-0000-4000-8000-000000000000';
+    const v = learningSessionSchema.parse({
+      id, kind: 'preview', status: 'active', scope: 'section', version: 2, courseTitle: 'Physics', language: 'en',
+      section: { id, title: 'Inertia', index: 0, count: 1 },
+      part: { index: 1, total: 3, title: 'Check', type: 'open_question', question: 'Why?', options: null, visuals: [], diagramFocus: null, expectedAnswer: 'secret', rubric: 'secret' },
+      syllabus: [{ id, title: 'Inertia', parts: ['Intro', 'Check'], content: 'secret' }],
+      attempts: 0, maxAttempts: 3, diagrams: [], messages: [],
+    });
+    expect(JSON.stringify(v)).not.toContain('secret');
+    expect(v.syllabus[0]?.parts).toEqual(['Intro', 'Check']);
+  });
+});
+

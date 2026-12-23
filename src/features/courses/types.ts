@@ -145,6 +145,8 @@ export const partSchema = z.object({
   /** 1-based earlier collect-only questions whose answers this part adapts to (runtime AI adaptation). */
   usesAnswers: z.array(z.number().int()).default([]),
   diagramFocus: diagramFocusSchema.nullable().default(null),
+  /** What students see when the part has both a diagram and an image/page; null = automatic (diagram first). */
+  material: z.enum(['diagram', 'visual']).nullable().default(null),
   expectedAnswer: z.string().nullable(),
   correctOptionId: z.string().nullable(),
   rubric: z.string().nullable(),
@@ -184,7 +186,7 @@ export const draftSchema = z.object({
   durationMinutes: z.number(),
   suggestedAssessments: z.array(z.string()).default([]),
   parts: z.array(
-    partSchema.pick({ type: true, title: true, content: true, narration: true, question: true, options: true, correctOptionId: true, expectedAnswer: true, rubric: true, interactionRequired: true, attachmentRequired: true, visuals: true, usesAnswers: true, diagramFocus: true, hint: true, correctFeedback: true, incorrectFeedback: true, objectives: true, citations: true }),
+    partSchema.pick({ type: true, title: true, content: true, narration: true, question: true, options: true, correctOptionId: true, expectedAnswer: true, rubric: true, interactionRequired: true, attachmentRequired: true, visuals: true, usesAnswers: true, diagramFocus: true, material: true, hint: true, correctFeedback: true, incorrectFeedback: true, objectives: true, citations: true }),
   ),
   diagrams: z.array(diagramSchema).default([]),
   contextWarning: z.string().nullable(),
@@ -243,3 +245,38 @@ export const assessmentQuestionSchema = z.object({
 export const assessmentDetailSchema = z.object({ assessment: assessmentSchema, questions: z.array(assessmentQuestionSchema) });
 export type Assessment = z.output<typeof assessmentSchema>;
 export type AssessmentQuestion = z.output<typeof assessmentQuestionSchema>;
+
+/** Live tutor session (preview today). Student-safe: no answer keys, rubrics or upcoming parts. */
+const sessionHighlight = z.object({ diagramId: z.string().nullable(), nodes: z.array(z.string()), edges: z.array(z.string()) });
+export const learningSessionSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(['preview', 'student']),
+  status: z.enum(['active', 'finished']),
+  /** 'part': a single-part preview that ends after that part. */
+  scope: z.enum(['section', 'part']),
+  version: z.number(),
+  courseTitle: z.string(),
+  language: z.enum(['ar', 'en']),
+  section: z.object({ id: z.uuid(), title: z.string(), index: z.number(), count: z.number() }),
+  part: z
+    .object({
+      index: z.number(),
+      total: z.number(),
+      title: z.string(),
+      type: z.string(),
+      question: z.string().nullable(),
+      options: z.array(z.object({ id: z.string(), text: z.string() })).nullable(),
+      visuals: z.array(visualSchema),
+      diagramFocus: sessionHighlight.nullable(),
+    })
+    .nullable(),
+  /** Course outline: section ids, titles and part titles only (no content or answers). */
+  syllabus: z.array(z.object({ id: z.uuid(), title: z.string(), parts: z.array(z.string()) })),
+  attempts: z.number(),
+  maxAttempts: z.number(),
+  diagrams: z.array(diagramSchema),
+  messages: z.array(
+    z.object({ id: z.uuid(), role: z.enum(['tutor', 'learner']), text: z.string(), sectionId: z.uuid(), partIndex: z.number(), highlights: sessionHighlight.nullable(), createdAt: date }),
+  ),
+});
+export type LearningSession = z.output<typeof learningSessionSchema>;

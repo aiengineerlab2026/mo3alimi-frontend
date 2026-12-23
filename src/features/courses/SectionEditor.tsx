@@ -9,12 +9,11 @@ import { CompanionView } from './CompanionView';
 import { primeCompanion, setCompanion, useCompanion } from './companion-view';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/i18n/get-dictionary';
-import { setSectionPartsOffer } from '@/features/shell/section-parts-offer';
+import { setSectionPartsOffer, STUDENT_PREVIEW_EVENT, type StudentPreviewRequest } from '@/features/shell/section-parts-offer';
 import { bff } from './client-api';
 import { errText } from './CourseForms';
-import { spokenFromShown } from './lesson-text';
 import { partsFromDraft } from './preview-parts';
-import { assessmentSchema, jobSchema, partSchema, QUESTION_TYPES, sectionDetailSchema, sectionSchema, tutorTurnSchema, type Audience, type Part, type Section, type SectionDiagram, type SectionDraft } from './types';
+import { assessmentSchema, jobSchema, partSchema, QUESTION_TYPES, sectionDetailSchema, sectionSchema, type Audience, type Part, type Section, type SectionDiagram, type SectionDraft } from './types';
 
 type T = Dictionary['courses'];
 // Parts saved before the tutor redesign may hold {{pN}}/{{answer}} slots; the tutor rewrites them at play time.
@@ -33,9 +32,11 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
   const previewParts = review ? partsFromDraft(section.id, review) : parts;
   const diagrams = useMemo(() => review?.diagrams ?? data.diagrams ?? [], [review?.diagrams, data.diagrams]);
   const diagramsJson = JSON.stringify(diagrams);
+  // Also refills the panel after a student preview clears it on exit.
+  const companionEmpty = companion === null;
   useEffect(() => {
     primeCompanion(JSON.parse(diagramsJson) as typeof diagrams);
-  }, [diagramsJson]);
+  }, [diagramsJson, companionEmpty]);
   useEffect(() => () => setCompanion(null), [section.id]);
 
   useEffect(() => {
@@ -50,8 +51,6 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
       content: t.f.content,
       question: t.f.question,
       preview: t.previewPart,
-      pause: t.pause,
-      resume: t.resume,
       audience: t.audience,
       description: t.sectionDesc,
       instructions: t.assess.instructions,
@@ -62,27 +61,16 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
       addAssessment: t.addAssessment,
       addPart: t.addPart,
       partOf: t.partOf,
+      studentsSee: t.studentsSee,
+      showDiagram: t.showDiagram,
+      showImage: t.showImage,
       correct: t.f.correct,
       draftIntro: t.draftIntro,
-      yourAnswer: t.yourAnswer,
-      answerPh: t.answerPh,
-      removeAnswer: t.removeAnswer,
       requireAttachment: t.requireAttachment,
       attachmentNote: t.attachmentNote,
-      attachFiles: t.attachFiles,
-      fileTooBig: t.fileTooBig,
-      removeFile: t.removeFile,
-      arVoiceHint: t.arVoiceHint,
       unusedVisuals: t.unusedVisuals,
       companionTitle: t.companionTitle,
       unitNames: t.refs.unit,
-      voiceUnavailable: t.voiceUnavailable,
-      useDeviceVoice: t.useDeviceVoice,
-      checkAnswer: t.tutor.check,
-      skipQuestion: t.tutor.skip,
-      adapting: t.tutor.adapting,
-      tutorFailed: t.tutor.failed,
-      verdict: t.tutor.verdict,
     };
     setSectionPartsOffer({
       busy: busy || section.status === 'generating',
@@ -94,29 +82,23 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         title: p.title,
         content: noSlots(p.content),
         question: p.question,
-        spoken: spokenFromShown(noSlots([p.content, p.question].filter(Boolean).join('\n\n'))),
         tone: p.type === 'multiple_choice' ? 'choice' : QUESTION_TYPES.has(p.type) ? 'question' : 'content',
         options: p.options,
         correctOptionId: p.correctOptionId,
         attachmentRequired: p.attachmentRequired,
         visuals: p.visuals,
         diagramFocus: p.diagramFocus,
-        usesAnswers: p.usesAnswers,
-        legacySlots: /\{\{\s*(?:answer|p\d+)\s*\}\}/.test(`${p.content}\n${p.narration}`),
+        material: p.material,
       })),
       unusedVisuals: review?.unusedVisuals ?? [],
       diagrams,
       settings: { title: section.title, audience: section.targetAudience, description: section.description, override: section.audienceOverride, courseAudience: data.courseAudience },
       coursesT: t,
       suggestedAssessments: review?.suggestedAssessments ?? section.suggestedAssessments,
-      tutor: async (req) => {
-        // The draft under review is what the teacher sees; otherwise the saved parts.
-        const turn = await bff(`/sections/${section.id}/tutor`, tutorTurnSchema, { method: 'POST', body: { source: review ? 'draft' : 'saved', ...req } });
-        return {
-          ...turn,
-          narration: turn.task === 'adapt' ? spokenFromShown(turn.content) : spokenFromShown(turn.feedback),
-        };
-      },
+      // Only once there is something to preview; the draft under review is what the teacher sees.
+      previewPart: previewParts.length
+        ? (part) => window.dispatchEvent(new CustomEvent<StudentPreviewRequest>(STUDENT_PREVIEW_EVENT, { detail: { sectionId: section.id, source: review ? 'draft' : 'saved', part } }))
+        : undefined,
       saveSettings: async (next) => {
         setError(null);
         try {
@@ -158,12 +140,12 @@ export function SectionEditor({ t, lang, courseId, courseLang, initial }: { t: T
         try {
           const current = review ?? null;
           if (current) {
-            const nextParts = current.parts.map((p, j) => (j === index ? { ...p, title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus } : p));
+            const nextParts = current.parts.map((p, j) => (j === index ? { ...p, title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus, material: next.material } : p));
             await bff(`/sections/${section.id}/draft`, sectionDetailSchema, { method: 'PUT', body: { ...current, parts: nextParts } });
           } else {
             const p = data.parts[index];
             if (!p) return;
-            await bff(`/parts/${p.id}`, partSchema, { method: 'PATCH', body: { title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus } });
+            await bff(`/parts/${p.id}`, partSchema, { method: 'PATCH', body: { title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus, material: next.material } });
           }
           setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
         } catch (e) {

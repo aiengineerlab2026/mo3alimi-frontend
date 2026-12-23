@@ -2,23 +2,35 @@
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BookOpen, ClipboardCheck, ClipboardList, Plus, RefreshCw, Settings2, Users } from 'lucide-react';
+import { BookOpen, ClipboardCheck, ClipboardList, GraduationCap, Plus, RefreshCw, Settings2, Users } from 'lucide-react';
 import { ChatPanel, type SectionChatTool } from '@/features/chat/ChatPanel';
 import { CourseCreateChat } from '@/features/courses/CourseCreateChat';
+import { LearningSession } from '@/features/courses/LearningSession';
 import { SectionCreateChat } from '@/features/courses/SectionCreateChat';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { useCourseSectionsOffer } from './course-sections-offer';
 import { SectionActionCard } from './PreviewPills';
-import { useSectionPartsOffer } from './section-parts-offer';
+import { STUDENT_PREVIEW_EVENT, useSectionPartsOffer, type StudentPreviewRequest } from './section-parts-offer';
 import { teacherCourseHome, teacherCourseHref, teacherCourseId, teacherSectionId } from './teacher-course-path';
 
 /** Teacher chat: Add/Edit section on the course. Assessment and settings pills only while creating or editing a section. */
-export function TeacherAssistant({ chat, courses, name }: { chat: Dictionary['chat']; courses: Dictionary['courses']; name: string }) {
+export function TeacherAssistant({ chat, courses, learning, name }: { chat: Dictionary['chat']; courses: Dictionary['courses']; learning: Dictionary['learning']; name: string }) {
   const path = usePathname();
   const params = useSearchParams();
   const router = useRouter();
   const courseId = teacherCourseId(path);
-  const editing = Boolean(teacherSectionId(path));
+  const sectionId = teacherSectionId(path);
+  const editing = Boolean(sectionId);
+  // Student preview of the open section: replaces the builder chat (kept, not deleted) until exited.
+  const [preview, setPreview] = useState<StudentPreviewRequest | null>(null);
+  useEffect(() => {
+    const open = (e: Event) => {
+      setPreview((e as CustomEvent<StudentPreviewRequest>).detail);
+      window.dispatchEvent(new Event('m3:show-chat'));
+    };
+    window.addEventListener(STUDENT_PREVIEW_EVENT, open);
+    return () => window.removeEventListener(STUDENT_PREVIEW_EVENT, open);
+  }, []);
   const [startedFor, setStartedFor] = useState<string | null>(null);
   const [tool, setTool] = useState<SectionChatTool>(null);
   const building = Boolean(courseId && !editing && (startedFor === courseId || params.get('build') === '1'));
@@ -49,6 +61,19 @@ export function TeacherAssistant({ chat, courses, name }: { chat: Dictionary['ch
     setTool((x) => (x === 'pickSection' ? null : 'pickSection'));
   };
 
+  if (preview && preview.sectionId === sectionId) {
+    return (
+      <LearningSession
+        key={`${preview.sectionId}:${preview.source}:${preview.part ?? 'all'}`}
+        t={learning}
+        sectionId={preview.sectionId}
+        source={preview.source}
+        part={preview.part}
+        onExit={() => setPreview(null)}
+        onWholeSection={() => setPreview({ sectionId: preview.sectionId, source: preview.source })}
+      />
+    );
+  }
   if (creatingCourse) return <CourseCreateChat key={path} t={courses} chat={chat} lang={lang} />;
   if (building && courseId) {
     return <SectionCreateChat t={courses} chat={chat} courseId={courseId} onLeave={() => setStartedFor(null)} />;
@@ -76,6 +101,12 @@ export function TeacherAssistant({ chat, courses, name }: { chat: Dictionary['ch
         }
         actions={[
           ...(courseId ? [{ label: courses.addSection, icon: Plus, onClick: start }] : []),
+          {
+            label: courses.actPreview,
+            icon: GraduationCap,
+            disabled: !sectionParts.parts.length || sectionParts.busy || !sectionId,
+            onClick: () => sectionId && setPreview({ sectionId, source: sectionParts.acceptDraft ? 'draft' : 'saved' }),
+          },
           { label: courses.actRegenerate, icon: RefreshCw, disabled: !sectionParts.regenerate || sectionParts.busy, onClick: () => void sectionParts.regenerate?.() },
           { label: courses.actAssessment, icon: ClipboardList, pressed: tool === 'assessment', onClick: () => toggle('assessment') },
           { label: courses.actSettings, icon: Settings2, pressed: tool === 'settings', onClick: () => toggle('settings') },
