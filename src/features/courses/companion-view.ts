@@ -21,8 +21,25 @@ export interface CompanionState {
    * null = everything is shown (the builder).
    */
   revealed: CompanionHighlight | null;
+  /** Builder: a part's title card, shown before its image/page (or while one is generated). */
+  card?: PartCard | null;
+  /** Lessons: a picture the tutor drew for one reply, shown until other material is shown. */
+  picture?: CompanionPicture | null;
   /** A part video to watch (lessons): shown instead of the other material while set. */
   video?: CompanionVideo | null;
+}
+
+export interface PartCard {
+  title: string;
+  status: 'title' | 'generating' | 'failed';
+}
+
+export interface CompanionPicture {
+  /** The tutor message it illustrates. */
+  id: string;
+  /** Object URL once drawn. */
+  src: string | null;
+  status: 'loading' | 'ready' | 'failed';
 }
 
 export type VideoEvent = 'play' | 'pause' | 'progress' | 'ended' | 'failed';
@@ -156,3 +173,31 @@ const subscribe = (fn: () => void) => {
 
 export const getCompanion = () => current;
 export const useCompanion = () => useSyncExternalStore(subscribe, getCompanion, () => null);
+
+/** Part with both a chart and an image/page: switch the panel from the chart to the image/page (kept until the next part). */
+export function showCompanionVisual() {
+  if (!current?.visuals.length) return;
+  const view = pickAutoView(undefined, current.visuals);
+  if (current.view === view) return;
+  current = { ...current, view };
+  emit();
+}
+
+
+/** Builder: show a part's title card in the panel (kept until other material is shown). */
+export function showCompanionCard(card: PartCard) {
+  current = { ...(current ?? { diagrams: [], diagramId: null, highlight: { nodes: [], edges: [] }, visuals: [], view: 'chat', follow: true, revealed: null }), card, video: null };
+  emit();
+}
+
+/** Lessons: show (or update, if still shown) the picture for a tutor reply. */
+export function showCompanionPicture(picture: CompanionPicture, onlyUpdate = false) {
+  if (onlyUpdate && current?.picture?.id !== picture.id) return;
+  current = { ...(current ?? { diagrams: [], diagramId: null, highlight: { nodes: [], edges: [] }, visuals: [], view: 'chat', follow: true, revealed: null }), picture, card: null };
+  emit();
+}
+
+/** True while the panel shows an image or a page (not a chart or the chat placeholder). */
+export function companionShowsVisual() {
+  return !!current?.picture || current?.view === 'image' || current?.view === 'page';
+}

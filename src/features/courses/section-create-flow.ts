@@ -1,9 +1,7 @@
-import { missingFlowDescriptions, parseFlowText } from './flow-text';
-
-export type CreateStep = 'name' | 'refs' | 'mode' | 'description' | 'flow' | 'story' | 'asks' | 'done';
+export type CreateStep = 'name' | 'refs' | 'mode' | 'description' | 'story' | 'asks' | 'done';
 export type SourceMode = 'general' | 'references_only' | 'references_and_general';
-export type CreateDraft = { title: string; description: string; sourceMode: SourceMode; hasRefs: boolean; flow: string; story: string; askLimit: number };
-export type CreateFail = 'name' | 'description' | 'flow' | 'flowDesc' | 'asks';
+export type CreateDraft = { title: string; description: string; sourceMode: SourceMode; hasRefs: boolean; story: string; askLimit: number };
+export type CreateFail = 'name' | 'description' | 'asks';
 
 export const ASK_LIMIT_DEFAULT = 20;
 export const ASK_LIMIT_MAX = 100;
@@ -49,14 +47,7 @@ export function applyCreateAnswer(
   }
   if (step === 'description') {
     if (!draft.hasRefs && text.length < 10) return { ok: false, reason: 'description' };
-    return { ok: true, step: 'flow', draft: { ...draft, description: text } };
-  }
-  if (step === 'flow') {
-    if (!text) return { ok: true, step: 'story', draft: { ...draft, flow: '' } };
-    const parsed = parseFlowText(text);
-    if (!parsed) return { ok: false, reason: 'flow' };
-    if (missingFlowDescriptions(parsed).length) return { ok: false, reason: 'flowDesc' };
-    return { ok: true, step: 'story', draft: { ...draft, flow: text } };
+    return { ok: true, step: 'story', draft: { ...draft, description: text } };
   }
   if (step === 'story') {
     return { ok: true, step: 'asks', draft: { ...draft, story: text } };

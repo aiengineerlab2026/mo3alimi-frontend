@@ -1,4 +1,5 @@
 import type { CompanionHighlight } from './companion-view';
+import { speakable } from './lesson-text';
 import type { DiagramFocus, LearningSession, PartVisual } from './types';
 
 type Msg = LearningSession['messages'][number];
@@ -45,6 +46,23 @@ export function materialFor(m: Msg, s: LearningSession, speaking: boolean): { fo
     visuals: current ? part.visuals : [],
     highlight,
   };
+}
+
+/**
+ * Vocalised spoken script for a part's opening tutor message. Live replies, the check question, and
+ * canned video/done lines keep their own text — only the first tutor message of this part is the opening.
+ */
+export function spokenScript(
+  message: { id: string; role: string; partIndex: number },
+  session: { messages: { id: string; role: string; partIndex: number }[]; part: { index: number; narration?: string } | null },
+): string | null {
+  if (message.role !== 'tutor') return null;
+  const part = session.part;
+  const narration = part?.narration?.trim() ?? '';
+  if (!part || part.index !== message.partIndex || !narration) return null;
+  const first = session.messages.find((x) => x.role === 'tutor' && x.partIndex === message.partIndex);
+  if (first?.id !== message.id) return null;
+  return speakable(narration);
 }
 
 /** Runs `fn` the first time the returned function is called; later calls do nothing. */

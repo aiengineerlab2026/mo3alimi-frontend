@@ -35,8 +35,8 @@ export function scoreVoice(v: VoiceChoice, lang: 'ar' | 'en'): number {
   const blob = `${v.name} ${v.uri}`.toLowerCase();
   if (lang === 'ar' ? !code.startsWith('ar') : !code.startsWith('en')) return -1;
   let score = 50;
-  if (lang === 'ar' && /^(ar-eg|ar-sa|ar-ae|ar-001|ar-xa)/.test(code)) score += 12;
-  if (lang === 'ar' && code.startsWith('ar-eg')) score += 6;
+  if (lang === 'ar' && /^(ar-xa|ar-001)/.test(code)) score += 14;
+  if (lang === 'ar' && /^(ar-sa|ar-ae|ar-eg)/.test(code)) score += 8;
   if (lang === 'en' && /^(en-us|en-gb|en-001)/.test(code)) score += 8;
   if (/\.premium\.|\.enhanced\.|\.eloquence\.|premium|enhanced|neural|natural|wavenet|studio|online/.test(blob)) score += 40;
   if (blob.includes('google')) score += 28;
@@ -122,7 +122,8 @@ export function speechChunks(text: string, max = 240): SpeechChunk[] {
     if (i < to && text.slice(i, to).trim()) out.push({ text: text.slice(i, to), start: i });
   };
   if (!text.trim()) return out;
-  const re = /(?<=[.!?؟。;:…،\n])\s+/g;
+  // Sentence ends only. Arabic ، is a clause pause: splitting there drops iʿrāb context for TTS.
+  const re = /(?<=[.!?؟。\n])\s+/g;
   let from = 0;
   for (const m of text.matchAll(re)) {
     const at = m.index ?? 0;
@@ -496,8 +497,9 @@ export function useNarrator(speechUrl?: string) {
       supported: d.supported || !!sv?.supported,
       async speak(text, opts) {
         const n = pick(opts.server);
-        d.stop();
-        sv?.stop();
+        // Silence only the other voice: sv.stop() would abort the look-ahead clips this sentence is about to play.
+        if (n === sv) d.stop();
+        else sv?.stop();
         const r = await n.speak(text, opts);
         if (r === 'failed' && n === sv) {
           setServerFailed(true);

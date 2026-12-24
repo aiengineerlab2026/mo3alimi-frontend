@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { applyCreateAnswer, parseAskLimit, type CreateDraft } from './section-create-flow';
 
-const empty: CreateDraft = { title: '', description: '', sourceMode: 'general', hasRefs: false, flow: '', story: '', askLimit: 20 };
+const empty: CreateDraft = { title: '', description: '', sourceMode: 'general', hasRefs: false, story: '', askLimit: 20 };
 
 describe('applyCreateAnswer', () => {
-  it('asks for files after a name, skips mode when there are no files, then flow and story', () => {
+  it('asks for files after a name, skips mode when there are no files, then the story (no flow question)', () => {
     expect(applyCreateAnswer('name', 'N', empty)).toEqual({ ok: false, reason: 'name' });
     const named = applyCreateAnswer('name', 'Inertia', empty);
     expect(named.ok && named.step).toBe('refs');
@@ -12,10 +12,8 @@ describe('applyCreateAnswer', () => {
     expect(noFiles.ok && noFiles.step).toBe('description');
     expect(applyCreateAnswer('description', 'too short', noFiles.ok ? noFiles.draft : empty).ok).toBe(false);
     const described = applyCreateAnswer('description', 'Explain inertia with everyday examples.', noFiles.ok ? noFiles.draft : empty);
-    expect(described.ok && described.step).toBe('flow');
-    const skippedFlow = applyCreateAnswer('flow', '', described.ok ? described.draft : empty);
-    expect(skippedFlow.ok && skippedFlow.step).toBe('story');
-    const story = applyCreateAnswer('story', 'A skateboard that keeps rolling.', skippedFlow.ok ? skippedFlow.draft : empty);
+    expect(described.ok && described.step).toBe('story');
+    const story = applyCreateAnswer('story', 'A skateboard that keeps rolling.', described.ok ? described.draft : empty);
     expect(story.ok && story.step).toBe('asks');
     expect(story.ok && story.draft.story).toContain('skateboard');
     const done = applyCreateAnswer('asks', '', story.ok ? story.draft : empty);
@@ -52,21 +50,7 @@ describe('applyCreateAnswer', () => {
     const mode = applyCreateAnswer('mode', 'Only these documents', refs.ok ? refs.draft : empty);
     expect(mode.ok && mode.draft.sourceMode).toBe('references_only');
     const skipped = applyCreateAnswer('description', '', mode.ok ? mode.draft : empty);
-    expect(skipped.ok && skipped.step).toBe('flow');
+    expect(skipped.ok && skipped.step).toBe('story');
   });
 
-  it('accepts a reviewed flow with node descriptions and -> edges', () => {
-    const described = applyCreateAnswer('description', 'Teach retrieval augmented generation.', empty);
-    const draft = described.ok ? described.draft : empty;
-    expect(applyCreateAnswer('flow', 'Query -> Index', draft).ok).toBe(false);
-    const flow = applyCreateAnswer(
-      'flow',
-      `Query: the learner's question
-Index: stored chunks
-Query -> Index: retrieve`,
-      draft,
-    );
-    expect(flow.ok && flow.step).toBe('story');
-    expect(flow.ok && flow.draft.flow).toContain('Query -> Index');
-  });
 });

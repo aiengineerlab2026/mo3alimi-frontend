@@ -1,17 +1,18 @@
 'use client';
 
-import { Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronDown, GraduationCap, ListChecks, Loader2, Mic, RefreshCw, Save, Trash2, Undo2, Users, Volume2, X, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import type { Dictionary } from '@/i18n/get-dictionary';
-import { CourseAudienceFields } from './AudienceFields';
+import { CourseAudienceFields, LEVEL_KEYS } from './AudienceFields';
 import { bff, ClientApiError } from './client-api';
-import { courseSchema, courseUpdateSchema, jobSchema, type Course } from './types';
+import { ACCENTS, courseSchema, courseUpdateSchema, jobSchema, PREBUILT_VOICES, type Audience, type Course, type LevelKey, type VoiceStatus } from './types';
+import { VoiceSetup } from './VoiceSetup';
 
 type T = Dictionary['courses'];
 export const errText = (t: T, e: unknown) => {
@@ -59,76 +60,146 @@ export function SaveState({ t, state }: { t: T; state: 'idle' | 'saving' | 'save
   );
 }
 
-export function CourseSettingsForm({ t, lang, course }: { t: T; lang: 'ar' | 'en'; course: Course }) {
+export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar' | 'en'; course: Course; voice: VoiceStatus | null }) {
   const router = useRouter();
-  const [v, setV] = useState({ title: course.title, language: course.language, description: course.description, audience: course.audience });
-  // Generated sections made with earlier settings, collected across autosaves until regenerated.
-  const [stale, setStale] = useState<ReadonlyMap<string, string>>(new Map());
-  const [regen, setRegen] = useState<'idle' | 'busy' | 'done'>('idle');
-  const [regenCount, setRegenCount] = useState(0);
-  const state = useAutosave(v, async (x) => {
-    if (x.title.trim().length < 2) throw new Error('invalid');
-    // Courses from before audience settings can still save other fields until an audience is entered.
-    const { audience, ...rest } = x;
-    const body = audience.targetAudience.trim().length >= 3 ? x : rest;
-    const res = await bff(`/courses/${course.id}`, courseUpdateSchema, { method: 'PATCH', body });
-    if (res.affectedSections.length) {
-      setStale((m) => new Map([...m, ...res.affectedSections.map((a) => [a.id, a.title] as const)]));
-      setRegen('idle');
+  const saved = { title: course.title, language: course.language, description: course.description, audience: course.audience, narrationVoice: course.narrationVoice, narrationAccent: course.narrationAccent };
+  const [v, setV] = useState(saved);
+  const [voiceNow, setVoiceNow] = useState(voice);
+  const [phase, setPhase] = useState<'idle' | 'saving' | 'regenerating' | 'done' | 'error'>('idle');
+  const [regen, setRegen] = useState({ total: 0, started: 0, failed: [] as string[] });
+  const [error, setError] = useState<string | null>(null);
+  const recorder = useRef<HTMLDialogElement>(null);
+  const dirty = JSON.stringify(v) !== JSON.stringify(saved);
+  const busy = phase === 'saving' || phase === 'regenerating';
+
+  /** Saves, then regenerates the sections the change affects. Each comes back as a draft the teacher reviews. */
+  async function save() {
+    if (v.title.trim().length < 2) {
+      setError(t.errors.VALIDATION_ERROR);
+      return;
     }
-    router.refresh();
-  });
-  async function regenerate() {
-    const ids = [...stale.keys()];
-    if (!ids.length || !confirm(t.aud.confirmRegenerate.replace('{n}', String(ids.length)))) return;
-    setRegen('busy');
+    setError(null);
+    setPhase('saving');
+    // Courses from before audience settings can still save other fields until an audience is entered.
+    const { audience, ...rest } = v;
+    const body = audience.targetAudience.trim().length >= 3 ? v : rest;
+    let affected: { id: string; title: string }[];
+    try {
+      affected = (await bff(`/courses/${course.id}`, courseUpdateSchema, { method: 'PATCH', body })).affectedSections;
+    } catch (e) {
+      setError(errText(t, e));
+      setPhase('error');
+      return;
+    }
+    setPhase('regenerating');
+    setRegen({ total: affected.length, started: 0, failed: [] });
     let started = 0;
-    for (const id of ids) {
+    const failed: string[] = [];
+    for (const a of affected) {
       try {
-        await bff(`/sections/${id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `aud-${id}-${Date.now()}` } });
+        await bff(`/sections/${a.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `cs-${a.id}-${Date.now()}` } });
         started++;
       } catch {
-        // ponytail: a section that can't regenerate (e.g. no topic) stays listed for the teacher to open.
-        continue;
+        // ponytail: a section that can't regenerate (e.g. no topic) is listed for the teacher to open.
+        failed.push(a.title || t.untitledSection);
       }
-      setStale((m) => {
-        const n = new Map(m);
-        n.delete(id);
-        return n;
-      });
+      setRegen({ total: affected.length, started, failed: [...failed] });
     }
-    setRegenCount(started);
-    setRegen('done');
+    setPhase('done');
     router.refresh();
   }
+
+  const accents = ACCENTS[v.language];
+  const f = t.fold;
+  const levelText = (k: LevelKey) => {
+    const x = v.audience[k];
+    return x ? (t.aud.opts[k] as Record<string, string>)[x] : null;
+  };
+  const voiceName = v.narrationVoice === 'auto' ? t.voice.auto : v.narrationVoice === 'mine' ? t.voice.mine : (t.voice.prebuilt as Record<string, string>)[v.narrationVoice];
+  const audienceProps = {
+    t,
+    idPrefix: 's-aud',
+    value: v.audience,
+    onChange: (audience: Audience) => setV((cur) => ({ ...cur, audience })),
+    context: { title: v.title, description: v.description },
+    // Settings already have a language: the suggestion never switches it silently.
+    onLanguage: () => undefined,
+  };
   return (
-    // Two columns on wide panels so the settings fit without scrolling.
-    <div className="grid max-w-5xl gap-x-8 gap-y-4 xl:grid-cols-2">
-      <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-3">
-          <h2 className="text-lg font-semibold">{t.settings}</h2>
-          <SaveState t={t} state={state} />
-        </div>
-        <p className="text-sm text-subtle">{t.autosaved}</p>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="s-title">{t.title}</Label>
-          <Input id="s-title" value={v.title} maxLength={160} onChange={(e) => setV({ ...v, title: e.target.value })} className="h-11 rounded-xl" />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="s-lang">{t.language}</Label>
-          <NativeSelect id="s-lang" value={v.language} onChange={(e) => setV({ ...v, language: e.target.value as 'ar' | 'en' })} className="h-11 rounded-xl">
-            <NativeSelectOption value="ar">{t.arabic}</NativeSelectOption>
-            <NativeSelectOption value="en">{t.english}</NativeSelectOption>
-          </NativeSelect>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="s-desc">{t.description}</Label>
-          <Textarea id="s-desc" value={v.description} maxLength={2000} rows={4} onChange={(e) => setV({ ...v, description: e.target.value })} className="rounded-xl" />
-        </div>
+    // Folding sections: one group open at a time (native exclusive <details>), each closed one shows a one-line summary.
+    <div className="flex max-w-3xl flex-col gap-3">
+      <h2 className="sr-only">{t.settings}</h2>
+      <div className="flex flex-col gap-2">
+        <Fold name="info" open icon={BookOpen} tint="bg-[#E7EEFC] text-[#2456D6]" title={f.info} summary={[v.title, v.language === 'ar' ? t.arabic : t.english, t.voice.accents[v.narrationAccent as keyof typeof t.voice.accents]]}>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr]">
+            <div className="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-1">
+              <Label htmlFor="s-title">{t.title}</Label>
+              <Input id="s-title" value={v.title} maxLength={160} onChange={(e) => setV({ ...v, title: e.target.value })} className="h-11 rounded-xl" dir="auto" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="s-lang">{t.language}</Label>
+              <NativeSelect
+                id="s-lang"
+                value={v.language}
+                // A new language starts on its default accent.
+                onChange={(e) => setV({ ...v, language: e.target.value as 'ar' | 'en', narrationAccent: '' })}
+                className="h-11 rounded-xl"
+              >
+                <NativeSelectOption value="ar">{t.arabic}</NativeSelectOption>
+                <NativeSelectOption value="en">{t.english}</NativeSelectOption>
+              </NativeSelect>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="s-accent">{t.voice.accent}</Label>
+              <NativeSelect id="s-accent" value={v.narrationAccent} aria-describedby="s-accent-hint" onChange={(e) => setV({ ...v, narrationAccent: e.target.value })} className="h-11 rounded-xl">
+                <NativeSelectOption value="">{t.voice.accents['']}</NativeSelectOption>
+                {accents.map((a) => (
+                  <NativeSelectOption key={a} value={a}>
+                    {t.voice.accents[a]}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+          </div>
+          <p id="s-accent-hint" className="sr-only">
+            {t.saveRegenHint}
+          </p>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="s-desc">{t.description}</Label>
+            <Textarea id="s-desc" value={v.description} maxLength={2000} rows={2} onChange={(e) => setV({ ...v, description: e.target.value })} className="rounded-xl" dir="auto" />
+          </div>
+        </Fold>
+        <Fold name="voice" icon={Volume2} tint="bg-[#FCF1DE] text-[#7A4E06]" title={f.voice} summary={[voiceName, voiceNow?.available ? (voiceNow.voice ? t.voice.voiceReady : t.voice.voiceNone) : null]}>
+          <VoiceSelect t={t} id="s-voice" value={v.narrationVoice} hasVoice={!!voiceNow?.voice} hint={t.voice.narrationVoiceHint} onChange={(narrationVoice) => setV({ ...v, narrationVoice: narrationVoice ?? 'auto' })} />
+          {voiceNow?.available ? (
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-sm text-ink-muted">{voiceNow.voice ? t.voice.voiceReady : t.voice.voiceNone}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => recorder.current?.showModal()} className="rounded-xl">
+                <Mic aria-hidden="true" />
+                {voiceNow.voice ? t.voice.rerecordVoice : t.voice.recordVoice}
+              </Button>
+            </div>
+          ) : null}
+        </Fold>
+        <Fold name="students" icon={Users} tint="bg-[#F1ECFB] text-[#5B3FB0]" title={f.students} summary={[v.audience.targetAudience.trim() || f.notSet]}>
+          <CourseAudienceFields part="students" {...audienceProps} />
+        </Fold>
+        <Fold name="style" icon={GraduationCap} tint="bg-[#E4F4E9] text-[#1E7A44]" title={f.style} summary={LEVEL_KEYS.map(levelText).some(Boolean) ? LEVEL_KEYS.map(levelText) : [t.aud.aiDecides]}>
+          <CourseAudienceFields part="style" {...audienceProps} />
+        </Fold>
+        <Fold name="prereq" icon={ListChecks} tint="bg-[#F3F5F9] text-ink-muted" title={f.prereq} summary={[v.audience.prerequisites.trim() || f.notSet]}>
+          <CourseAudienceFields part="prereq" {...audienceProps} />
+        </Fold>
+      </div>
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-[#F4C7C1] bg-[#FFFAF9] px-4 py-3 dark:bg-panel">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <strong className="text-sm font-semibold text-[#A0281C] dark:text-danger">{f.danger}</strong>
+          <span className="text-[12.5px] text-ink-muted">{f.dangerHint}</span>
+        </span>
         <Button
           type="button"
           variant="outline"
-          className="mt-4 self-start rounded-xl border-danger/30 text-danger hover:bg-danger-soft hover:text-danger"
+          className="rounded-xl border-[#F4C7C1] bg-white text-[#A0281C] hover:bg-danger-soft hover:text-danger dark:bg-transparent"
           onClick={async () => {
             if (!confirm(t.confirmDelete)) return;
             await bff(`/courses/${course.id}`, courseSchema.optional(), { method: 'DELETE' });
@@ -139,39 +210,112 @@ export function CourseSettingsForm({ t, lang, course }: { t: T; lang: 'ar' | 'en
           {t.deleteCourse}
         </Button>
       </div>
-      <div className="flex flex-col gap-4">
-        <CourseAudienceFields
-          t={t}
-          idPrefix="s-aud"
-          value={v.audience}
-          onChange={(audience) => setV((cur) => ({ ...cur, audience }))}
-          context={{ title: v.title, description: v.description }}
-          // Settings already have a language: the suggestion never switches it silently.
-          onLanguage={() => undefined}
-        />
-        {stale.size ? (
-          <div role="status" className="flex flex-col gap-2 rounded-xl border border-amber/40 bg-amber-soft px-3 py-2.5 text-sm text-[#7A4E06]">
-            <p className="flex items-start gap-2">
-              <RefreshCw className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-              <span>
-                {t.aud.affected.replace('{n}', String(stale.size))}
-                <span className="block" dir="auto">
-                  {[...stale.values()].map((x) => x || t.untitledSection).join(' · ')}
-                </span>
-              </span>
-            </p>
-            <Button type="button" size="sm" disabled={regen === 'busy'} onClick={() => void regenerate()} className="self-start rounded-xl">
-              {regen === 'busy' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
-              {t.aud.regenerateAffected}
-            </Button>
+      {voiceNow?.available ? (
+        // Native modal dialog: focus trap, Escape and backdrop for free; the panel itself doesn't grow.
+        <dialog ref={recorder} aria-labelledby="s-voice-title" className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card backdrop:bg-black/40">
+          <div className="flex max-h-[90vh] flex-col gap-3 overflow-y-auto p-5">
+            <div className="flex items-center gap-2">
+              <h3 id="s-voice-title" className="flex-1 text-lg font-semibold">
+                {t.voice.title}
+              </h3>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t.voice.close} onClick={() => recorder.current?.close()} className="rounded-lg">
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+            <p className="text-sm text-ink-muted">{t.voice.recordIn.replace('{lang}', v.language === 'ar' ? t.arabic : t.english)}</p>
+            {/* Keyed by language so switching the course language starts the recording over in that language. */}
+            <VoiceSetup key={v.language} t={t} lang={v.language} initial={voiceNow} onChange={setVoiceNow} />
           </div>
+        </dialog>
+      ) : null}
+      {/* The save bar shows while there is something to save or report. */}
+      {dirty || phase !== 'idle' || error ? (
+      <div className="sticky bottom-0 flex flex-col gap-1.5 rounded-2xl border border-[#E7DCC6] bg-white px-3 py-2.5 shadow-[0_-10px_24px_-20px_rgba(60,45,20,.5)] dark:border-line dark:bg-panel">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {dirty && !busy ? (
+            <span className="flex items-center gap-1.5 text-[13px] text-[#7A4E06]">
+              <span className="size-2 rounded-full bg-[#E9A23B]" aria-hidden="true" />
+              {t.unsavedChanges}
+            </span>
+          ) : null}
+          <span className="flex-1" />
+          <Button type="button" variant="ghost" disabled={!dirty || busy} onClick={() => setV(saved)} className="rounded-xl text-ink-muted">
+            <Undo2 aria-hidden="true" />
+            {f.cancel}
+          </Button>
+          <Button type="button" disabled={!dirty || busy} onClick={() => void save()} className="rounded-xl">
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
+            {f.save}
+          </Button>
+        </div>
+        {dirty && !busy && (v.narrationAccent !== saved.narrationAccent || v.language !== saved.language) ? <p className="text-[13px] text-subtle">{t.saveRegenHint}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
         ) : null}
-        {regen === 'done' && regenCount ? (
+        {phase === 'regenerating' ? (
+          <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
+            <RefreshCw className="size-4 animate-spin" aria-hidden="true" />
+            {t.regenerating.replace('{n}', String(regen.total))}
+          </p>
+        ) : phase === 'done' ? (
           <p role="status" className="text-sm text-subtle">
-            {t.aud.regenerated.replace('{n}', String(regenCount))}
+            {regen.started ? t.aud.regenerated.replace('{n}', String(regen.started)) : t.saved}
+            {regen.failed.length ? (
+              <span className="mt-1 block text-[#7A4E06]" dir="auto">
+                {regen.failed.join(' · ')}
+              </span>
+            ) : null}
           </p>
         ) : null}
       </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** One folding settings group: a header with icon, title and a one-line summary (shown while closed). */
+function Fold({ name, open, icon: Icon, tint, title, summary, children }: { name: string; open?: boolean; icon: LucideIcon; tint: string; title: string; summary: (string | null | undefined)[]; children: ReactNode }) {
+  return (
+    <details name="course-settings" open={open} className="group overflow-hidden rounded-2xl border border-[#E7DCC6] bg-white open:border-[#CBD8F3] dark:border-line dark:bg-panel" data-fold={name}>
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
+        <span className={`flex size-8 flex-none items-center justify-center rounded-[10px] ${tint}`}>
+          <Icon className="size-4" aria-hidden="true" />
+        </span>
+        <strong className="text-[15px] font-semibold">{title}</strong>
+        <span className="min-w-0 flex-1 truncate text-end text-[13px] text-ink-muted" dir="auto">
+          {summary.filter(Boolean).join(' · ')}
+        </span>
+        <ChevronDown className="size-4 flex-none text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="flex flex-col gap-3 px-4 pb-4">{children}</div>
+    </details>
+  );
+}
+
+/** Narration voice picker. `inherit` adds "Same as the course" (null) for section overrides. */
+export function VoiceSelect({ t, id, value, hasVoice, hint, inherit, onChange }: { t: T; id: string; value: string | null; hasVoice: boolean; hint: string; inherit?: boolean; onChange: (v: string | null) => void }) {
+  const v = t.voice;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{v.narrationVoice}</Label>
+      <NativeSelect id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} aria-describedby={`${id}-hint`} className="h-11 rounded-xl">
+        {inherit ? <NativeSelectOption value="">{v.sameAsCourse}</NativeSelectOption> : null}
+        <NativeSelectOption value="auto">{v.auto}</NativeSelectOption>
+        <NativeSelectOption value="mine">
+          {v.mine}
+          {hasVoice ? '' : ` ${v.noVoiceYet}`}
+        </NativeSelectOption>
+        {PREBUILT_VOICES.map((name) => (
+          <NativeSelectOption key={name} value={name}>
+            {v.prebuilt[name]}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      <p id={`${id}-hint`} className={inherit ? 'text-xs text-subtle' : 'sr-only'}>
+        {hint}
+      </p>
     </div>
   );
 }

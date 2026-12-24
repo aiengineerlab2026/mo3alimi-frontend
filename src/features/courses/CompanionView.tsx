@@ -1,6 +1,6 @@
 'use client';
 
-import { BookmarkPlus, Download, FileText, Film, Loader2, Locate, Maximize2, MessageSquare, Minimize2, Pencil, RefreshCw, Trash2, X } from 'lucide-react';
+import { BookmarkPlus, Download, FileText, Film, Loader2, Locate, Maximize2, MessageSquare, Minimize2, Pencil, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from 'cn';
@@ -56,6 +56,57 @@ export function CompanionView({
         <EmptyPanel />
         <LessonNotes t={t.notes} />
       </div>
+    );
+  }
+  if (state.card) {
+    const c = state.card;
+    return (
+      <section aria-label={c.title} className="relative flex min-h-80 min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 rounded-[18px] border border-[#EFE6D4] bg-[#FFFDF8] p-8 text-center dark:border-line dark:bg-panel">
+          <span className="text-xs font-medium tracking-[.08em] text-[#7A4E06] uppercase">{m.partTitle}</span>
+          <h3 className="max-w-xl text-[28px] leading-tight font-semibold text-balance text-ink" dir="auto">
+            {c.title}
+          </h3>
+          {c.status === 'generating' ? (
+            <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              {m.generatingImage}
+            </p>
+          ) : c.status === 'failed' ? (
+            <p role="alert" className="text-sm text-danger">
+              {m.imageFailed}
+            </p>
+          ) : null}
+        </div>
+        <LessonNotes t={t.notes} />
+      </section>
+    );
+  }
+  if (state.picture && !state.video) {
+    const p = state.picture;
+    return (
+      <section aria-label={m.tutorPicture} className="relative flex min-h-80 min-w-0 flex-1 flex-col gap-2">
+        <div className="flex items-center gap-2 px-0.5">
+          <Sparkles className="size-4 text-ink-muted" aria-hidden="true" />
+          <h3 className="text-[19px] font-semibold text-ink">{m.tutorPicture}</h3>
+        </div>
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[18px] border border-line bg-white p-3 shadow-card dark:bg-panel">
+          {p.src ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a same-origin object URL from the BFF, not optimisable
+            <img src={p.src} alt={m.tutorPicture} className="max-h-full max-w-full rounded-xl object-contain" />
+          ) : p.status === 'failed' ? (
+            <p role="alert" className="text-sm text-danger">
+              {m.tutorPictureFailed}
+            </p>
+          ) : (
+            <p role="status" className="flex items-center gap-2 text-sm text-ink-muted">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              {m.tutorPictureDrawing}
+            </p>
+          )}
+        </div>
+        <LessonNotes t={t.notes} />
+      </section>
     );
   }
   if (state.video) {

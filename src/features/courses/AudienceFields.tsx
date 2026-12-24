@@ -58,11 +58,13 @@ function OptionalText({ t, id, value, onChange, placeholders, disabled }: { t: T
 }
 
 /**
- * Course-level audience settings. "Suggest with AI" fills the levels (and the language when the audience
- * makes it clear); the teacher can change every value afterwards.
+ * Course-level audience settings, one group at a time (the settings page folds each into its own card):
+ * who the students are (plus "Suggest with AI", which fills the levels and, when clear, the language),
+ * the teaching style levels, and the optional prerequisites. The teacher can change every value afterwards.
  */
 export function CourseAudienceFields({
   t,
+  part,
   value,
   onChange,
   context,
@@ -71,6 +73,7 @@ export function CourseAudienceFields({
   disabled,
 }: {
   t: T;
+  part: 'students' | 'style' | 'prereq';
   value: Audience;
   onChange: (a: Audience) => void;
   /** Title and description sent with the suggestion request. */
@@ -93,10 +96,30 @@ export function CourseAudienceFields({
       setState('failed');
     }
   }
+  if (part === 'style') {
+    return (
+      <div className="grid gap-3 sm:grid-cols-2">
+        {KEYS.map((k) => (
+          <LevelSelect key={k} t={t} k={k} id={`${idPrefix}-${k}`} value={value[k]} disabled={disabled} onChange={(v) => onChange({ ...value, [k]: v ?? null })} />
+        ))}
+      </div>
+    );
+  }
+  if (part === 'prereq') {
+    return (
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(['prerequisites', 'priorKnowledge'] as const).map((k) => (
+          <div key={k} className="flex flex-col gap-1.5">
+            <Label htmlFor={`${idPrefix}-${k}`}>{t.aud[k]}</Label>
+            <Textarea id={`${idPrefix}-${k}`} rows={2} maxLength={2000} value={value[k]} disabled={disabled} placeholder={t.aud[`${k}Ph`]} onChange={(e) => onChange({ ...value, [k]: e.target.value })} className="min-h-[4rem] rounded-xl" />
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
-    <fieldset className="flex flex-col gap-3" disabled={disabled}>
-      <legend className="mb-1 text-base font-semibold">{t.aud.title}</legend>
-      <p className="-mt-1 text-sm text-subtle">{t.aud.hint}</p>
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-subtle">{t.aud.hint}</p>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${idPrefix}-target`}>{t.audience}</Label>
         <Textarea
@@ -106,6 +129,7 @@ export function CourseAudienceFields({
           maxLength={500}
           rows={2}
           value={value.targetAudience}
+          disabled={disabled}
           placeholder={t.aud.audiencePh}
           aria-describedby={`${idPrefix}-target-hint`}
           onChange={(e) => onChange({ ...value, targetAudience: e.target.value })}
@@ -116,7 +140,7 @@ export function CourseAudienceFields({
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={!ready || state === 'busy'} onClick={() => void recommend()} className="rounded-xl">
+        <Button type="button" variant="outline" size="sm" disabled={!ready || state === 'busy' || disabled} onClick={() => void recommend()} className="rounded-xl">
           {state === 'busy' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
           {state === 'busy' ? t.aud.recommending : t.aud.recommend}
         </Button>
@@ -126,13 +150,7 @@ export function CourseAudienceFields({
           </span>
         ) : null}
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {KEYS.map((k) => (
-          <LevelSelect key={k} t={t} k={k} id={`${idPrefix}-${k}`} value={value[k]} onChange={(v) => onChange({ ...value, [k]: v ?? null })} />
-        ))}
-      </div>
-      <OptionalText t={t} id={idPrefix} value={value} onChange={(k, v) => onChange({ ...value, [k]: v })} />
-    </fieldset>
+    </div>
   );
 }
 

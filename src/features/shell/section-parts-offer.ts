@@ -13,6 +13,8 @@ export interface SectionSettings {
   courseAudience: Audience;
   /** Extra AI questions a student may ask (not answers to “Is that clear?”). */
   askLimit: number;
+  /** Narration voice override; null = the course's voice. */
+  narrationVoice: string | null;
 }
 
 export interface SectionPartView {
@@ -53,9 +55,6 @@ export interface SectionPartsOffer {
     addAssessment: string;
     addPart: string;
     partOf: string; // "Part {n} of {total}"
-    studentsSee: string;
-    showDiagram: string;
-    showImage: string;
     correct: string;
     draftIntro: string; // "{n}" = number of draft parts
     companionTitle: string;
@@ -65,6 +64,8 @@ export interface SectionPartsOffer {
     unusedVisuals: string; // "{names}"
   };
   lang: 'ar' | 'en';
+  /** The teacher has a cloned voice (labels the "My voice" option). */
+  hasVoice: boolean;
   /** Shown in the chat header next to the section title. */
   courseTitle?: string;
   /** The draft's title while reviewing, else the saved one. */
@@ -83,6 +84,8 @@ export interface SectionPartsOffer {
   generateAssessment: (instructions: string) => Promise<void>;
   /** Opens the student preview at this part (clean session, real tutor). */
   previewPart?: (index: number) => void;
+  /** Shows the part in the material panel: its title for 2 s, then its image/page (generated when it has none). */
+  showPart?: (index: number) => void;
   /** The part's video controls (rendered by the courses feature, so this panel stays generic). */
   renderVideo?: (index: number) => ReactNode;
   add?: () => Promise<void>;

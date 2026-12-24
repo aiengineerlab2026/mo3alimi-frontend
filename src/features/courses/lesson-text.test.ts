@@ -4,7 +4,7 @@ import { arabicNumber, cleanArabic, readingOffset, sayArabicWord, speakable, spe
 describe('lesson text', () => {
   it('strips Markdown into readable text and keeps words intact', () => {
     expect(speakable('## Inertia\n\nObjects **resist** change.\n\n- a *push*\n- see [docs](https://x.y)\n\n| a | b |\n|---|---|\n| 1 | 2 |')).toBe(
-      'Inertia\n\nObjects resist change.\n\n• a push\n• see docs\n\na b\n\n1 2',
+      'Inertia\n\nObjects resist change.\n\na push\nsee docs\n\na b\n\n1 2',
     );
     expect(speakable('snake_case and 2*3 stay')).toBe('snake_case and 2*3 stay');
     expect(speakable('القصور **الذاتي**')).toBe('القصور الذاتي');

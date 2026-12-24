@@ -4,7 +4,7 @@ import { Languages } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Logo } from '@/components/brand/Logo';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { ChatMessage } from '@/components/chat-message';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
@@ -24,6 +24,7 @@ interface Line {
   id: number;
   role: 'user' | 'assistant';
   text: string;
+  at: number;
   /** Inline controls under this question while it is the current step. */
   controls?: 'levels' | 'language';
 }
@@ -34,14 +35,14 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
   const c = t.cbuild;
   const [step, setStep] = useState<CourseStep>('title');
   const [draft, setDraft] = useState<CourseDraft>(EMPTY_COURSE);
-  const [lines, setLines] = useState<Line[]>([{ id: 1, role: 'assistant', text: c.askTitle }]);
+  const [lines, setLines] = useState<Line[]>(() => [{ id: 1, role: 'assistant', text: c.askTitle, at: Date.now() }]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const nextId = useRef(2);
   const composer = useRef<HTMLTextAreaElement>(null);
-  const push = (role: Line['role'], text: string, controls?: Line['controls']) => setLines((m) => [...m, { id: nextId.current++, role, text, controls }]);
+  const push = (role: Line['role'], text: string, controls?: Line['controls']) => setLines((m) => [...m, { id: nextId.current++, role, text, controls, at: Date.now() }]);
   const langName = (l: 'ar' | 'en') => (l === 'ar' ? t.arabic : t.english);
   const levelOpts = (k: (typeof LEVEL_KEYS)[number]) => t.aud.opts[k] as Record<string, string>;
 
@@ -149,19 +150,13 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
         <div className="flex flex-col gap-4">
           {lines.map((m) =>
             m.role === 'user' ? (
-              <p key={m.id} className="m3-prose max-w-[85%] self-end whitespace-pre-wrap rounded-[16px_16px_4px_16px] bg-line-soft px-3.5 py-2.5 text-[15px] rtl:rounded-[16px_16px_16px_4px]" dir="auto">
-                {m.text}
-              </p>
+              <ChatMessage key={m.id} from="user" at={m.at} className="whitespace-pre-wrap">
+                <span dir="auto">{m.text}</span>
+              </ChatMessage>
             ) : (
-              <div key={m.id} className="flex gap-2">
-                <Avatar className="mt-0.5 size-7 rounded-lg after:rounded-lg">
-                  <AvatarFallback className="rounded-lg bg-brand text-white">
-                    <Icon name="spark" size={15} />
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex min-w-0 flex-1 flex-col gap-2">
-                  <p className="text-sm font-semibold">{chat.assistant}</p>
-                  <p className="m3-prose text-[15px] whitespace-pre-wrap">{m.text}</p>
+              <ChatMessage key={m.id} from="assistant" name={chat.assistant} at={m.at} bubble={false}>
+                <div className="flex min-w-0 flex-col gap-2">
+                  <p className="m3-prose w-full rounded-2xl rounded-se-sm border border-line bg-white px-3.5 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap dark:bg-panel">{m.text}</p>
                   {/* Controls only while their question is the latest message. */}
                   {m.id === lastId && m.controls === 'levels' && step === 'levels' ? (
                     <div className="grid gap-3 rounded-xl border border-line bg-panel p-3 sm:grid-cols-2">
@@ -181,7 +176,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
                     </div>
                   ) : null}
                 </div>
-              </div>
+              </ChatMessage>
             ),
           )}
           {waiting ? <ThinkingStatus label={waiting} /> : null}

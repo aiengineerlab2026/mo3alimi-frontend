@@ -7,7 +7,7 @@ import { cn } from 'cn';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { ChatMessage } from '@/components/chat-message';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,6 +25,7 @@ import { Markdown } from '@/features/courses/Markdown';
 import { AddToNotesButton } from '@/features/courses/LessonNotes';
 import { clipLessonNote, partClip } from '@/features/courses/lesson-notes';
 import { SectionAudienceFields } from '@/features/courses/AudienceFields';
+import { VoiceSelect } from '@/features/courses/CourseForms';
 import { isImageKind, type DiagramFocus } from '@/features/courses/types';
 
 type Role = 'admin' | 'teacher' | 'student';
@@ -34,10 +35,12 @@ interface Msg {
   role: 'user' | 'assistant';
   content: string;
   error?: string;
+  /** When it was sent (ms), for the time beside the name. */
+  at?: number;
 }
 
 const messagesSchema = z.object({
-  items: z.array(z.object({ id: z.string(), role: z.enum(['user', 'assistant']), content: z.string(), model: z.string().nullable() })),
+  items: z.array(z.object({ id: z.string(), role: z.enum(['user', 'assistant']), content: z.string(), model: z.string().nullable(), createdAt: z.coerce.date().optional() })),
 });
 const createdSchema = z.object({ id: z.string() });
 const errorSchema = z.object({ error: z.object({ code: z.string() }) });
@@ -156,7 +159,7 @@ export function ChatPanel({
     }
     setConversationId(c);
     void fetch(`/api/v1/conversations/${encodeURIComponent(c)}/messages`)
-      .then(async (r) => (r.ok ? messagesSchema.parse(await r.json()).items : []))
+      .then(async (r) => (r.ok ? messagesSchema.parse(await r.json()).items.map((m) => ({ ...m, at: m.createdAt?.getTime() })) : []))
       .then(setMessages, () => setMessages([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only react to URL changes
   }, [c]);
@@ -176,9 +179,9 @@ export function ChatPanel({
       setFileNote(null);
       const ctrl = new AbortController();
       abort.current = ctrl;
-      const userMsg: Msg = { id: crypto.randomUUID(), role: 'user', content };
+      const userMsg: Msg = { id: crypto.randomUUID(), role: 'user', content, at: Date.now() };
       const replyId = crypto.randomUUID();
-      setMessages((m) => [...m, userMsg, { id: replyId, role: 'assistant', content: '' }]);
+      setMessages((m) => [...m, userMsg, { id: replyId, role: 'assistant', content: '', at: Date.now() }]);
       const patch = (fn: (m: Msg) => Msg) => setMessages((all) => all.map((m) => (m.id === replyId ? fn(m) : m)));
 
       try {
@@ -303,15 +306,15 @@ export function ChatPanel({
         <div className="flex flex-col gap-4">
           {messages.map((m) =>
             m.role === 'user' ? (
-              <p key={m.id} className="m3-prose max-w-[85%] self-end whitespace-pre-wrap rounded-[16px_16px_4px_16px] bg-line-soft px-3.5 py-2.5 text-[15px] rtl:rounded-[16px_16px_16px_4px]">
+              <ChatMessage key={m.id} from="user" at={m.at} className="whitespace-pre-wrap">
                 {m.content}
-              </p>
+              </ChatMessage>
             ) : !m.content && !m.error ? (
               <ThinkingStatus key={m.id} label={t.thinking} />
             ) : (
-              <Assistant key={m.id} label={label}>
+              <Assistant key={m.id} label={label} at={m.at}>
                 {/* Model output is rendered as plain text: never as HTML. */}
-                {m.content ? <p className="m3-prose text-[15px] whitespace-pre-wrap">{m.content}</p> : null}
+                {m.content ? <p className="whitespace-pre-wrap">{m.content}</p> : null}
                 {m.error ? (
                   <Alert className="border-amber/30 bg-amber-soft">
                     <AlertDescription className="text-alert">{errorText(m.error)}</AlertDescription>
@@ -502,7 +505,7 @@ function SectionPartMessages({ offer, cancelLabel }: { offer: NonNullable<Return
       if (!next.delete(key)) next.add(key);
       return next;
     });
-  const [draft, setDraft] = useState({ title: '', content: '', question: '', attachmentRequired: false, diagramId: '', nodes: [] as string[], material: 'diagram' as 'diagram' | 'visual' });
+  const [draft, setDraft] = useState({ title: '', content: '', question: '', attachmentRequired: false, diagramId: '', nodes: [] as string[] });
   const pe = offer.coursesT.partEdit;
   const [contentMode, setContentMode] = useState<'write' | 'preview'>('write');
   const contentRef = useRef<HTMLTextAreaElement>(null);
@@ -530,9 +533,9 @@ function SectionPartMessages({ offer, cancelLabel }: { offer: NonNullable<Return
       attachmentRequired: p.attachmentRequired,
       diagramId: p.diagramFocus?.diagramId ?? '',
       nodes: p.diagramFocus?.nodes ?? [],
-      material: p.material ?? 'diagram',
     });
     setEditing(i);
+    offer.showPart?.(i);
   };
   const save = async () => {
     if (editing == null) return;
@@ -547,22 +550,10 @@ function SectionPartMessages({ offer, cancelLabel }: { offer: NonNullable<Return
       question: p?.question !== null ? draft.question.slice(0, 2000) : null,
       attachmentRequired: p?.tone !== 'content' && draft.attachmentRequired,
       diagramFocus,
-      // The pick only matters when the part has both; otherwise it shows whatever it has.
-      material: diagramFocus && p?.visuals.length ? draft.material : null,
+      // Parts with both a chart and an image show both (chart first); there is no pick any more.
+      material: null,
     });
     setEditing(null);
-  };
-  const setMaterial = async (i: number, material: 'diagram' | 'visual') => {
-    const p = offer.parts[i];
-    if (!p?.diagramFocus || !p.visuals.length || p.material === material) return;
-    await offer.save(i, {
-      title: p.title,
-      content: p.content,
-      question: p.question,
-      attachmentRequired: p.attachmentRequired,
-      diagramFocus: p.diagramFocus,
-      material,
-    });
   };
   const field = 'min-h-11 rounded-xl border-[1.5px] border-[#D6DCE6] dark:border-line';
   const iconBtn = 'flex size-8 items-center justify-center rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4';
@@ -590,7 +581,13 @@ function SectionPartMessages({ offer, cancelLabel }: { offer: NonNullable<Return
         const tone = TONES[p.tone];
         const ToneIcon = tone.icon;
         return (
-          <li key={p.key} className={cn('flex flex-col gap-2.5 rounded-[18px] p-3', editing === i ? 'bg-[#FCF1DE] ring-2 ring-[#E9A23B] dark:bg-amber/10' : tone.block)}>
+          <li
+            key={p.key}
+            // Selecting a part (a click on the card itself, not on its controls) shows it in the material panel.
+            onClick={(e) => {
+              if (!(e.target as HTMLElement).closest('button, a, input, textarea, select, label, form')) offer.showPart?.(i);
+            }}
+            className={cn('flex flex-col gap-2.5 rounded-[18px] p-3', editing === i ? 'bg-[#FCF1DE] ring-2 ring-[#E9A23B] dark:bg-amber/10' : tone.block)}>
             <div className="flex items-center gap-2 px-1">
               <span className={cn('inline-flex h-6 flex-none items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-white', tone.pill)}>
                 <ToneIcon className="size-3.5" aria-hidden="true" />
@@ -760,18 +757,6 @@ function SectionPartMessages({ offer, cancelLabel }: { offer: NonNullable<Return
                   ) : null}
                 </fieldset>
               ) : null}
-              {draft.diagramId && p.visuals.length ? (
-                <fieldset className="flex flex-col gap-1.5">
-                  <legend className="mb-1 text-[13px] font-semibold">{offer.labels.studentsSee}</legend>
-                  {(['diagram', 'visual'] as const).map((m) => (
-                    <label key={m} className="flex items-center gap-2 text-sm">
-                      {/* Native radio: Base UI's renders an inline style the nonce CSP blocks. */}
-                      <input type="radio" name={`part-${p.key}-material`} checked={draft.material === m} onChange={() => setDraft((d) => ({ ...d, material: m }))} className="size-4 accent-brand" />
-                      {m === 'diagram' ? offer.labels.showDiagram : offer.labels.showImage}
-                    </label>
-                  ))}
-                </fieldset>
-              ) : null}
               {p.tone !== 'content' ? (
                 <label className="flex cursor-pointer items-center gap-2.5 text-sm">
                   {/* Native checkbox as a switch: Base UI's renders an inline style the nonce CSP blocks. */}
@@ -811,7 +796,10 @@ function SectionPartMessages({ offer, cancelLabel }: { offer: NonNullable<Return
                   type="button"
                   aria-expanded={open}
                   aria-controls={`part-${p.key}-body`}
-                  onClick={() => toggle(p.key)}
+                  onClick={() => {
+                    if (!open) offer.showPart?.(i);
+                    toggle(p.key);
+                  }}
                   className="-m-1 flex h-auto min-w-0 flex-1 items-start justify-start gap-2 rounded-lg p-1 text-start whitespace-normal hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                   <span className="min-w-0 flex-1 text-[17px] font-semibold break-words">{p.title}</span>
@@ -886,26 +874,6 @@ function SectionPartMessages({ offer, cancelLabel }: { offer: NonNullable<Return
             </>
           )}
             </div>
-            {p.diagramFocus && p.visuals.length > 0 && editing !== i ? (
-              <fieldset className="flex flex-col gap-1.5 px-1">
-                <legend className="text-sm font-medium">{offer.labels.studentsSee}</legend>
-                <div className="flex flex-wrap gap-3">
-                  {(['diagram', 'visual'] as const).map((m) => (
-                    <label key={m} className="flex items-center gap-2 text-sm">
-                      <input
-                        type="radio"
-                        name={`part-${p.key}-see`}
-                        checked={(p.material ?? 'diagram') === m}
-                        disabled={offer.busy}
-                        onChange={() => void setMaterial(i, m)}
-                        className="size-4 accent-brand"
-                      />
-                      {m === 'diagram' ? offer.labels.showDiagram : offer.labels.showImage}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            ) : null}
           </li>
         );
       })}
@@ -994,6 +962,7 @@ function SectionToolForm({
         override: settings.override,
         courseAudience: settings.courseAudience,
         askLimit: settings.askLimit,
+        narrationVoice: settings.narrationVoice,
       });
       onClose();
     } catch {
@@ -1047,6 +1016,15 @@ function SectionToolForm({
               />
               <p className="text-xs text-subtle">{offer.labels.askLimitHint}</p>
             </div>
+            <VoiceSelect
+              t={offer.coursesT}
+              id="section-settings-voice"
+              inherit
+              value={settings.narrationVoice}
+              hasVoice={offer.hasVoice}
+              hint={offer.coursesT.voice.sectionVoiceHint}
+              onChange={(narrationVoice) => setSettings((s) => ({ ...s, narrationVoice }))}
+            />
             <SectionAudienceFields
               t={offer.coursesT}
               course={settings.courseAudience}
@@ -1116,19 +1094,12 @@ function SectionToolForm({
   );
 }
 
-function Assistant({ label, children }: { label: string; children: React.ReactNode }) {
+/** An assistant message in the "Names + times" style: spark avatar, name, time, white bubble. */
+function Assistant({ label, at, children }: { label: string; at?: number; children: React.ReactNode }) {
   return (
-    <div className="flex gap-2">
-      <Avatar className="mt-0.5 size-7 rounded-lg after:rounded-lg">
-        <AvatarFallback className="rounded-lg bg-brand text-white">
-          <Icon name="spark" size={15} />
-        </AvatarFallback>
-      </Avatar>
-      <div className="min-w-0 flex-1">
-        <p className="mb-1 text-sm font-semibold">{label}</p>
-        {children}
-      </div>
-    </div>
+    <ChatMessage from="assistant" name={label} at={at} className="flex flex-col gap-2">
+      {children}
+    </ChatMessage>
   );
 }
 

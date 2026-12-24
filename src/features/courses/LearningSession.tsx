@@ -3,7 +3,7 @@
 import { ArrowRight, Check, ChevronDown, CircleCheck, Gauge, GraduationCap, ListOrdered, LogOut, Pause, Play, RefreshCw, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react';
 import { cn } from 'cn';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { ChatMessage } from '@/components/chat-message';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
@@ -12,7 +12,7 @@ import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { Icon } from '@/features/shell/icons';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff } from './client-api';
-import { playCompanion, setCompanion, setCompanionHighlight, setCompanionVideo, type VideoEvent } from './companion-view';
+import { companionShowsVisual, playCompanion, setCompanion, setCompanionHighlight, setCompanionVideo, showCompanionPicture, showCompanionVisual, type CompanionPicture, type VideoEvent } from './companion-view';
 import { materialFor, once, splitAtCues } from './lesson-sync';
 import { readingOffset, spokenFromShown, wordEnd } from './lesson-text';
 import { Markdown } from './Markdown';
@@ -31,6 +31,11 @@ type Action = 'message' | 'understood' | 'again' | 'skip' | 'video_continue' | '
  * Previews use the same engine as students; future parts and answer keys never reach the browser.
  * With `part`, only that part is previewed, from a clean session.
  */
+/** How long a part's chart stays on screen from its title before the image/page replaces it. */
+const CHART_HOLD_MS = 2000;
+/** Pause between the end of one part and the start of the next. */
+const PART_GAP_MS = 2000;
+
 export function LearningSession({
   t,
   sectionId,
@@ -50,7 +55,8 @@ export function LearningSession({
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [input, setInput] = useState('');
-  const [pending, setPending] = useState<string | null>(null);
+  // The learner's message while its turn is in flight, styled like a sent one.
+  const [pending, setPending] = useState<{ text: string; at: number } | null>(null);
   const [syllabusOpen, setSyllabusOpen] = useState(false);
   /** The segment being read: `text` is what is spoken, `shown` the same piece as displayed, starting at `base`. */
   const [speaking, setSpeaking] = useState<{ id: string; base: number; shown: string; chars: number; text: string } | null>(null);
@@ -63,6 +69,31 @@ export function LearningSession({
   // Latest request wins: an older response arriving late is ignored.
   const seq = useRef(0);
   const voice = useRef(0);
+  /** The part narrated last (`sectionId:partIndex`), to pause when the lesson moves on to another one. */
+  const lastPart = useRef<string | null>(null);
+  // Pictures the tutor drew for its replies this visit (message id → picture), freed on leave.
+  const pictures = useRef(new Map<string, CompanionPicture>());
+  useEffect(() => {
+    const all = pictures.current;
+    return () => {
+      for (const p of all.values()) if (p.src) URL.revokeObjectURL(p.src);
+    };
+  }, []);
+  /** Starts drawing the picture a tutor reply asked for; it shows when that reply is read (see showFor). */
+  const draw = (sessionId: string, id: string) => {
+    if (pictures.current.has(id)) return;
+    const set = (p: CompanionPicture) => {
+      pictures.current.set(id, p);
+      showCompanionPicture(p, true);
+    };
+    set({ id, src: null, status: 'loading' });
+    fetch(`/api/v1/learning-sessions/${sessionId}/messages/${id}/illustration`, { method: 'POST', cache: 'no-store' })
+      .then(async (res) => {
+        if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) throw new Error(String(res.status));
+        set({ id, src: URL.createObjectURL(await res.blob()), status: 'ready' });
+      })
+      .catch(() => set({ id, src: null, status: 'failed' }));
+  };
   /** Tutor messages waiting for their server voice: hidden (a loader shows instead) until their audio starts. */
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(() => new Set());
   // Counts what is visible, so the chat follows each message as its voice reveals it.
@@ -87,6 +118,16 @@ export function LearningSession({
 
   /** Shows the material a message belongs to (its own diagram mapping, or its part's visuals). */
   const showFor = (m: Msg, s: Session, speaking: boolean) => {
+    const picture = pictures.current.get(m.id);
+    if (picture) return showCompanionPicture(picture);
+    // A check after the part ("Is that clear?": a later tutor line with no material of its own) keeps the part's
+    // image/page on screen, or shows it, instead of jumping back to the chart.
+    const opening = s.messages.find((x) => x.role === 'tutor' && x.sectionId === m.sectionId && x.partIndex === m.partIndex)?.id === m.id;
+    if (m.role === 'tutor' && !m.highlights && !opening) {
+      if (companionShowsVisual()) return;
+      const visuals = materialFor(m, s, speaking)?.visuals ?? [];
+      if (visuals.length) return playCompanion({ diagrams: s.diagrams, focus: null, visuals, highlight: { nodes: [], edges: [] }, progressive: true });
+    }
     const mat = materialFor(m, s, speaking);
     if (mat) playCompanion({ diagrams: s.diagrams, ...mat, progressive: true });
   };
@@ -108,21 +149,38 @@ export function LearningSession({
     const server = s.voice === 'gemini';
     // With the server voice, text appears together with its audio, never before it.
     setWaiting(new Set(server && hide ? msgs.map((m) => m.id) : []));
-    const steps = msgs.flatMap((m) =>
-      splitAtCues(m.text, m.highlights?.cues)
-        .map((seg, i) => ({ m, seg, first: i === 0, spoken: spokenFromShown(seg.text) }))
-        .filter((x) => x.spoken.trim()),
-    );
+    // The voice reads exactly what is written on screen, segment by segment (no separate narration script).
+    // A part with both a chart and an image/page: the voice reads the part title with the chart on screen, then the
+    // content with the image/page (switched when the content starts playing).
+    const steps = msgs
+      .flatMap((m) => {
+        const segs = splitAtCues(m.text, m.highlights?.cues).map((seg, i) => ({ m, seg, first: i === 0, spoken: spokenFromShown(seg.text), visual: false, hold: false }));
+        const mat = materialFor(m, s, true);
+        const opening = s.part && m.partIndex === s.part.index && s.messages.find((x) => x.role === 'tutor' && x.partIndex === m.partIndex)?.id === m.id;
+        if (!mat?.focus || !mat.visuals.length || !opening || !s.part?.title.trim()) return segs;
+        // The chart lights this part's elements while its title is read, so it shows where the lesson is.
+        const title = { m, seg: { start: 0, text: '', highlight: { nodes: mat.focus.nodes, edges: mat.focus.edges } }, first: true, spoken: spokenFromShown(s.part.title), visual: false, hold: true };
+        return [title, ...segs.map((x) => ({ ...x, first: false, visual: true }))];
+      })
+      .filter((x) => x.spoken.trim());
     const opts = { lang: s.language, server };
     // Start generating the first two sentences now; each step then fetches the one after next while it plays.
     for (const x of steps.slice(0, 2)) n.prefetch?.(x.spoken, opts);
-    for (const [i, { m, seg, first, spoken }] of steps.entries()) {
+    for (const [i, { m, seg, first, spoken, visual, hold }] of steps.entries()) {
+      // Moving to another part: a 2 s pause before it is shown and spoken.
+      const partKey = `${m.sectionId}:${m.partIndex}`;
+      if (lastPart.current && lastPart.current !== partKey) await new Promise((r) => setTimeout(r, PART_GAP_MS));
+      if (voice.current !== my) return;
+      lastPart.current = partKey;
+      let shownAt = Date.now();
       if (voice.current !== my) return;
       // Material and highlight follow what is heard: applied when this segment's audio starts playing (first word
       // event), not when its audio is requested; if the voice fails they still apply once the segment is over.
       const heard = once(() => {
+        shownAt = Date.now();
         if (first) showFor(m, s, true);
         if (seg.highlight) setCompanionHighlight(seg.highlight);
+        if (visual) showCompanionVisual();
       });
       const after = steps[i + 2];
       if (after) n.prefetch?.(after.spoken, opts);
@@ -144,6 +202,8 @@ export function LearningSession({
         heard();
         reveal(m.id);
       }
+      // The chart stays at least 2 s after its title starts, so it is seen before the image/page replaces it.
+      if (hold && voice.current === my) await new Promise((r) => setTimeout(r, Math.max(0, CHART_HOLD_MS - (Date.now() - shownAt))));
     }
     if (voice.current === my) {
       setSpeaking(null);
@@ -207,6 +267,8 @@ export function LearningSession({
   const apply = (next: Session, before: Session | null) => {
     const known = new Set(before?.messages.map((m) => m.id));
     const fresh = next.messages.filter((m) => m.role === 'tutor' && !known.has(m.id));
+    // Drawn in parallel with the voice; only for new replies (history is not redrawn).
+    if (before) for (const m of fresh) if (m.illustration) draw(next.id, m.id);
     setView(next);
     // On open, read the tutor's latest turn in full (e.g. the part and its check question), not the older history.
     const lastLearner = next.messages.findLastIndex((m) => m.role === 'learner');
@@ -219,7 +281,8 @@ export function LearningSession({
   useEffect(() => {
     let alive = true;
     const my = ++seq.current;
-    bff('/learning-sessions', learningSessionSchema, { method: 'POST', body: { sectionId, source, ...(part === undefined ? {} : { part }) } }).then(
+    // Every Preview press starts from the beginning instead of resuming an older run.
+    bff('/learning-sessions', learningSessionSchema, { method: 'POST', body: { sectionId, source, restart: true, ...(part === undefined ? {} : { part }) } }).then(
       (v) => {
         if (alive && seq.current === my) apply(v, null);
       },
@@ -263,7 +326,7 @@ export function LearningSession({
     const before = view;
     setBusy(true);
     setError(null);
-    setPending(text ?? null);
+    setPending(text ? { text, at: Date.now() } : null);
     try {
       const v = await bff(`/learning-sessions/${view.id}/turns`, learningSessionSchema, {
         method: 'POST',
@@ -444,17 +507,12 @@ export function LearningSession({
         <div className="flex flex-col gap-4">
           {view?.messages.filter((m) => !waiting.has(m.id)).map((m) =>
             m.role === 'learner' ? (
-              <p key={m.id} className="m3-prose max-w-[85%] self-end rounded-[16px_16px_4px_16px] bg-line-soft px-3.5 py-2.5 text-[15px] whitespace-pre-wrap rtl:rounded-[16px_16px_16px_4px]" dir="auto">
-                {m.text}
-              </p>
+              <ChatMessage key={m.id} from="user" at={m.createdAt.getTime()} className="whitespace-pre-wrap">
+                <span dir="auto">{m.text}</span>
+              </ChatMessage>
             ) : (
-              <div key={m.id} className="flex gap-2">
-                <Avatar className="mt-0.5 size-7 rounded-lg after:rounded-lg">
-                  <AvatarFallback className="rounded-lg bg-brand text-white">
-                    <Icon name="spark" size={15} />
-                  </AvatarFallback>
-                </Avatar>
-                <div className="group/msg min-w-0 flex-1" dir="auto">
+              <ChatMessage key={m.id} from="assistant" name={t.tutor} at={m.createdAt.getTime()} bubble={false}>
+                <div className="group/msg min-w-0 rounded-2xl rounded-se-sm border border-line bg-white px-3.5 py-2.5 dark:bg-panel" dir="auto">
                   <Markdown readingAt={speaking?.id === m.id ? speaking.base + readingOffset(speaking.text, speaking.chars, speaking.shown) : undefined}>{m.text}</Markdown>
                   <div className="mt-1 flex flex-wrap items-center gap-1">
                     {firstTutorId.get(m.partIndex) === m.id ? (
@@ -477,13 +535,13 @@ export function LearningSession({
                     )}
                   </div>
                 </div>
-              </div>
+              </ChatMessage>
             ),
           )}
           {pending ? (
-            <p className="m3-prose max-w-[85%] self-end rounded-[16px_16px_4px_16px] bg-line-soft px-3.5 py-2.5 text-[15px] whitespace-pre-wrap opacity-70 rtl:rounded-[16px_16px_16px_4px]" dir="auto">
-              {pending}
-            </p>
+            <ChatMessage from="user" at={pending.at} className="whitespace-pre-wrap">
+              <span dir="auto">{pending.text}</span>
+            </ChatMessage>
           ) : null}
           {busy || preparing ? <ThinkingStatus label={t.thinking} /> : null}
           {error ? (

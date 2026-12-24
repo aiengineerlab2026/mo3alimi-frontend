@@ -54,12 +54,21 @@ export const recommendationSchema = z.object({
   language: z.enum(['ar', 'en']).nullable(),
 });
 
+/** The teacher's own cloned narration voice (the provider id never reaches the browser). */
+export const voiceSchema = z.object({ available: z.boolean(), voice: z.object({ createdAt: z.string() }).nullable() });
+export type VoiceStatus = z.infer<typeof voiceSchema>;
+/** Narration accents per course language (TTS locales); '' = the language default. */
+export const ACCENTS = { ar: ['ar-XA', 'ar-EG'], en: ['en-US', 'en-GB', 'en-IN', 'en-AU'] } as const;
+export const PREBUILT_VOICES = ['Kore', 'Puck', 'Charon', 'Aoede', 'Leda', 'Fenrir', 'Orus', 'Zephyr'] as const;
+
 export const courseSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   language: z.enum(['ar', 'en']),
   description: z.string(),
   audience: audienceSchema.default(EMPTY_AUDIENCE),
+  narrationVoice: z.string().default('auto'),
+  narrationAccent: z.string().default(''),
   status: z.string(),
   sectionCount: z.number(),
   createdAt: date,
@@ -86,6 +95,7 @@ export const sectionSchema = z.object({
   contextWarning: z.string().nullable(),
   phase: z.string().nullable().optional(),
   askLimit: z.number().int().catch(20),
+  narrationVoice: z.string().nullable().catch(null),
   references: z.array(z.object({ documentId: z.uuid(), fromUnit: z.number(), toUnit: z.number(), showDuringExplanation: z.boolean().default(false) })),
   partCount: z.number(),
   updatedAt: date,
@@ -298,6 +308,8 @@ export const learningSessionSchema = z.object({
       question: z.string().nullable(),
       options: z.array(z.object({ id: z.string(), text: z.string() })).nullable(),
       visuals: z.array(visualSchema),
+      /** Spoken script for this part (Arabic: fully vocalised). Absent on older backends. */
+      narration: z.string().catch(''),
       diagramFocus: sessionHighlight.nullable(),
       video: z
         .object({ id: z.uuid(), required: z.boolean(), hasCaptions: z.boolean(), position: z.number(), completed: z.boolean(), failed: z.boolean() })
@@ -315,7 +327,7 @@ export const learningSessionSchema = z.object({
   asksUsed: z.number().int().catch(0),
   diagrams: z.array(diagramSchema),
   messages: z.array(
-    z.object({ id: z.uuid(), role: z.enum(['tutor', 'learner']), text: z.string(), sectionId: z.uuid(), partIndex: z.number(), highlights: sessionHighlight.nullable(), createdAt: date }),
+    z.object({ id: z.uuid(), role: z.enum(['tutor', 'learner']), text: z.string(), sectionId: z.uuid(), partIndex: z.number(), highlights: sessionHighlight.nullable(), illustration: z.boolean().catch(false), createdAt: date }),
   ),
 });
 export type LearningSession = z.output<typeof learningSessionSchema>;

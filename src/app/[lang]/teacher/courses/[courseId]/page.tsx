@@ -6,7 +6,7 @@ import { EmptyState, Page } from '@/components/page-layout';
 import { CourseSettingsForm } from '@/features/courses/CourseForms';
 import { CourseReferences } from '@/features/courses/References';
 import { CourseSectionsBridge, SectionList } from '@/features/courses/SectionForms';
-import { getCourse, listCourseAssessments } from '@/features/courses/server';
+import { getCourse, getVoice, listCourseAssessments } from '@/features/courses/server';
 import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 
@@ -26,6 +26,7 @@ export default async function CourseBuilder({ params, searchParams }: PageProps<
   const [{ courses: t }, { course, sections }] = await Promise.all([getDictionary(lang), getCourse(courseId)]);
   const base = `/${lang}/teacher/courses/${course.id}`;
   const assessments = tab === 'assessments' ? (await listCourseAssessments(course.id)).items : [];
+  const voice = tab === 'settings' ? await getVoice() : null;
 
   return (
     <Page>
@@ -87,7 +88,7 @@ export default async function CourseBuilder({ params, searchParams }: PageProps<
           <EmptyState title={t.assess.title} body={t.assess.courseNone} />
         )
       ) : (
-        <CourseSettingsForm t={t} lang={lang} course={course} />
+        <CourseSettingsForm t={t} lang={lang} course={course} voice={voice} />
       )}
     </Page>
   );

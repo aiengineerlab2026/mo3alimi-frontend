@@ -9,7 +9,7 @@ import { serverEnv } from '@/lib/server-env';
  * - State-changing requests must be same-origin (CSRF defence for cookie auth).
  * - The backend still authorizes every request.
  */
-const ALLOWED = /^(conversations|admin|guest|courses|sections|parts|jobs|documents|assessments|assessment-questions|prompts|learning-sessions|videos)(\/|$)/;
+const ALLOWED = /^(conversations|admin|guest|courses|sections|parts|jobs|documents|assessments|assessment-questions|prompts|learning-sessions|videos|voice)(\/|$)/;
 const FILE_NAME = /^[A-Za-z0-9%._~()'!*-]{1,600}$/; // encodeURIComponent output only
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
 const GUEST = /^guest(\/|$)/;

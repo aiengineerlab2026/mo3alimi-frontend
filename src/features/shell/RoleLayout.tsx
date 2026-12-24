@@ -1,5 +1,6 @@
 import 'server-only';
 import { Suspense, type ReactNode } from 'react';
+import { ChatUserProvider } from '@/components/chat-message';
 import { ChatPanel } from '@/features/chat/ChatPanel';
 import { TeacherAssistant } from './TeacherAssistant';
 import type { Locale } from '@/i18n/config';
@@ -23,9 +24,11 @@ export async function RoleLayout({ lang, role, children }: { lang: Locale; role:
       nav={navFor(role, lang, d.nav)}
       homeHref={homeFor(lang, role)}
       chat={
-        <Suspense>
-          {role === 'teacher' ? <TeacherAssistant chat={d.chat} courses={d.courses} learning={d.learning} name={user.displayName} /> : <ChatPanel t={d.chat} role={role} />}
-        </Suspense>
+        <ChatUserProvider name={user.displayName}>
+          <Suspense>
+            {role === 'teacher' ? <TeacherAssistant chat={d.chat} courses={d.courses} learning={d.learning} name={user.displayName} /> : <ChatPanel t={d.chat} role={role} />}
+          </Suspense>
+        </ChatUserProvider>
       }
     >
       {children}

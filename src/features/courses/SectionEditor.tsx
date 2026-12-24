@@ -2,11 +2,11 @@
 
 import { AlertTriangle, Loader2, RefreshCw, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { EmptyPanel } from '@/components/page-layout';
 import { CompanionView } from './CompanionView';
-import { primeCompanion, setCompanion, useCompanion } from './companion-view';
+import { playCompanion, primeCompanion, setCompanion, showCompanionCard, useCompanion } from './companion-view';
 import { LessonNotes } from './LessonNotes';
 import { clearLessonNotes, loadLessonNotes } from './lesson-notes';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,7 @@ import { bff } from './client-api';
 import { errText } from './CourseForms';
 import { PartVideoManager } from './PartVideoManager';
 import { partsFromDraft } from './preview-parts';
-import { assessmentSchema, jobSchema, partSchema, partVideoListSchema, type PartVideo, QUESTION_TYPES, sectionDetailSchema, sectionSchema, type Audience, type Part, type Section, type SectionDiagram, type SectionDraft } from './types';
+import { visualSchema, assessmentSchema, jobSchema, partSchema, partVideoListSchema, type PartVideo, QUESTION_TYPES, sectionDetailSchema, sectionSchema, type Audience, type Part, type Section, type SectionDiagram, type SectionDraft } from './types';
 
 type T = Dictionary['courses'];
 // Parts saved before the tutor redesign may hold {{pN}}/{{answer}} slots; the tutor rewrites them at play time.
@@ -24,7 +24,11 @@ const SLOT = /\{\{\s*(?:answer|p\d+)\s*\}\}/g;
 const noSlots = (s: string) => s.replace(SLOT, '').replace(/ {2,}/g, ' ');
 const sortedJson = (o: object) => JSON.stringify(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
 
-export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; courseTitle: string; initial: { section: Section; parts: Part[]; draft: SectionDraft | null; diagrams?: SectionDiagram[]; courseAudience: Audience } }) {
+/** How long a selected part's title stays in the panel before its image/page. */
+const PART_TITLE_MS = 2000;
+const partImageSchema = z.object({ visual: visualSchema });
+
+export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasVoice, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; courseTitle: string; hasVoice: boolean; initial: { section: Section; parts: Part[]; draft: SectionDraft | null; diagrams?: SectionDiagram[]; courseAudience: Audience } }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +39,48 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, init
   const previewParts = review ? partsFromDraft(section.id, review) : parts;
   const diagrams = useMemo(() => review?.diagrams ?? data.diagrams ?? [], [review?.diagrams, data.diagrams]);
   const diagramsJson = JSON.stringify(diagrams);
+  const reload = useCallback(async () => {
+    setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
+  }, [section.id]);
+
+  /**
+   * Shows a part in the material panel: its title for 2 s, then its image/page. A part without one gets an
+   * illustration generated from its text (stored with the part, so it is made once). The latest pick wins.
+   */
+  const showSeq = useRef(0);
+  const showPart = useCallback(
+    async (i: number) => {
+      const p = previewParts[i];
+      if (!p) return;
+      const my = ++showSeq.current;
+      showCompanionCard({ title: p.title, status: 'title' });
+      await new Promise((r) => setTimeout(r, PART_TITLE_MS));
+      if (showSeq.current !== my) return;
+      let visual = p.visuals[0];
+      if (!visual) {
+        showCompanionCard({ title: p.title, status: 'generating' });
+        try {
+          visual = (await bff(`/sections/${section.id}/part-image`, partImageSchema, { method: 'POST', body: { partKey: p.partKey, source: review ? 'draft' : 'saved' } })).visual;
+          void reload().catch(() => {});
+        } catch {
+          if (showSeq.current === my) showCompanionCard({ title: p.title, status: 'failed' });
+          return;
+        }
+        if (showSeq.current !== my) return;
+      }
+      playCompanion({ diagrams, focus: null, visuals: [visual], highlight: { nodes: [], edges: [] } });
+    },
+    [previewParts, diagrams, section.id, review, reload],
+  );
+  // A section that just finished generating opens on its first part.
+  const wasGenerating = useRef(section.status === 'generating');
+  useEffect(() => {
+    if (section.status === 'generating') wasGenerating.current = true;
+    else if (wasGenerating.current) {
+      wasGenerating.current = false;
+      void showPart(0);
+    }
+  }, [section.status, showPart]);
   // Part videos, by part key (ready ones; the newest wins).
   const [videos, setVideos] = useState<ReadonlyMap<string, PartVideo>>(() => new Map());
   const fetchVideos = useCallback(async () => {
@@ -89,9 +135,6 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, init
       addAssessment: t.addAssessment,
       addPart: t.addPart,
       partOf: t.partOf,
-      studentsSee: t.studentsSee,
-      showDiagram: t.showDiagram,
-      showImage: t.showImage,
       correct: t.f.correct,
       draftIntro: t.draftIntro,
       requireAttachment: t.requireAttachment,
@@ -104,6 +147,7 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, init
       busy: busy || section.status === 'generating',
       labels,
       lang: courseLang,
+      hasVoice,
       courseTitle,
       sectionTitle: review?.title || section.title || t.untitledSection,
       parts: previewParts.map((p) => ({
@@ -122,10 +166,11 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, init
       })),
       unusedVisuals: review?.unusedVisuals ?? [],
       diagrams,
-      settings: { title: section.title, audience: section.targetAudience, description: section.description, override: section.audienceOverride, courseAudience: data.courseAudience, askLimit: section.askLimit },
+      settings: { title: section.title, audience: section.targetAudience, description: section.description, override: section.audienceOverride, courseAudience: data.courseAudience, askLimit: section.askLimit, narrationVoice: section.narrationVoice },
       coursesT: t,
       suggestedAssessments: review?.suggestedAssessments ?? section.suggestedAssessments,
       // Only once there is something to preview; the draft under review is what the teacher sees.
+      showPart: (i) => void showPart(i),
       previewPart: previewParts.length
         ? (part) => window.dispatchEvent(new CustomEvent<StudentPreviewRequest>(STUDENT_PREVIEW_EVENT, { detail: { sectionId: section.id, source: review ? 'draft' : 'saved', part } }))
         : undefined,
@@ -138,7 +183,7 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, init
         try {
           await bff(`/sections/${section.id}`, sectionSchema, {
             method: 'PATCH',
-            body: { title: next.title, targetAudience: next.audience, description: next.description, audienceOverride: next.override, askLimit: next.askLimit },
+            body: { title: next.title, targetAudience: next.audience, description: next.description, audienceOverride: next.override, askLimit: next.askLimit, narrationVoice: next.narrationVoice },
           });
           // Content made with the old audience settings: offer to regenerate (a new draft; saved parts stay until accepted).
           const audienceChanged = next.audience !== section.targetAudience || sortedJson(next.override) !== sortedJson(section.audienceOverride);
@@ -264,11 +309,8 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, init
         : undefined,
     });
     return () => setSectionPartsOffer(null);
-  }, [busy, courseId, courseLang, courseTitle, data.courseAudience, data.parts, diagrams, lang, loadVideos, previewParts, review, router, section.askLimit, section.description, section.audienceOverride, section.id, section.status, section.suggestedAssessments, section.targetAudience, section.title, t, videos]);
+  }, [busy, courseId, courseLang, courseTitle, hasVoice, section.narrationVoice, data.courseAudience, data.parts, diagrams, lang, loadVideos, previewParts, review, router, section.askLimit, section.description, section.audienceOverride, section.id, section.status, section.suggestedAssessments, section.targetAudience, section.title, showPart, t, videos]);
 
-  const reload = useCallback(async () => {
-    setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
-  }, [section.id]);
 
   // Poll while the background job runs.
   useEffect(() => {

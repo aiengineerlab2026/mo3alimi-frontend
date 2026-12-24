@@ -87,5 +87,6 @@ describe('diagram node details and part videos', () => {
     const s = learningSessionSchema.parse(base);
     expect(s.videoStage).toBe(false);
     expect(s.part?.video).toBeNull();
+    expect(s.part?.narration).toBe('');
   });
 });

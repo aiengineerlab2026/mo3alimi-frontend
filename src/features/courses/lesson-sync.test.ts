@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { materialFor, splitAtCues } from './lesson-sync';
+import { materialFor, spokenScript, splitAtCues } from './lesson-sync';
 import { learningSessionSchema } from './types';
 
 const S = '00000000-0000-4000-8000-0000000000aa';
@@ -26,6 +26,29 @@ describe('splitAtCues', () => {
 
   it('applies a cue at 0 to the first segment and ignores out-of-range cues', () => {
     expect(splitAtCues('Hello', [{ at: 0, nodes: ['a'], edges: [] }, { at: 99, nodes: ['b'], edges: [] }])).toEqual([{ start: 0, text: 'Hello', highlight: { nodes: ['a'], edges: [] } }]);
+  });
+});
+
+describe('spokenScript', () => {
+  const opening = msg(1, null);
+  const check = msg(1, null, '00000000-0000-4000-8000-0000000000b2');
+  const reply = { ...msg(1, null, '00000000-0000-4000-8000-0000000000b3'), text: 'Try this analogy.' };
+
+  it('speaks the vocalised narration for the opening tutor message of the current part', () => {
+    const s = session([opening, check]);
+    s.part!.narration = 'هَلْ لاحَظْتَ؟';
+    expect(spokenScript(s.messages[0]!, s)).toBe('هَلْ لاحَظْتَ؟');
+    expect(spokenScript(s.messages[1]!, s)).toBeNull();
+  });
+
+  it('does not replace a live tutor reply with the part opening', () => {
+    const s = session([opening, check, reply]);
+    s.part!.narration = 'هَلْ لاحَظْتَ؟';
+    expect(spokenScript(s.messages[2]!, s)).toBeNull();
+  });
+
+  it('leaves speech on the shown text when there is no narration', () => {
+    expect(spokenScript(session([opening]).messages[0]!, session([opening]))).toBeNull();
   });
 });
 

@@ -49,6 +49,9 @@ describe('speechChunks', () => {
     expect(chunks.map((c) => c.text)).toEqual(['Hello there.', 'How are you?', 'Fine.']);
     expect(chunks.every((c) => src.slice(c.start, c.start + c.text.length) === c.text)).toBe(true);
     expect(speechChunks('مرحبا. كيف حالك؟').map((c) => c.text).join(' ')).toContain('مرحبا');
+    // Arabic comma is a pause, not a sentence end — keep iʿrāb context in one utterance.
+    const clause = 'أولاً، ثم ثانياً.';
+    expect(speechChunks(clause).map((c) => c.text)).toEqual([clause]);
   });
 
   it('maps a later sentence after a blank line to the right character', () => {
@@ -114,6 +117,13 @@ describe('server narration chunks', () => {
     const comma = s.indexOf('،');
     // the comma's pause takes a bigger slice of time than its single character
     expect(charAtFraction(s, 0.5)).toBe(comma);
+  });
+
+  it('prefers Modern Standard Arabic locales over Egyptian dialect', () => {
+    const eg = v({ uri: 'eg', name: 'Google العربية', lang: 'ar-EG', localService: false });
+    const xa = v({ uri: 'xa', name: 'Google العربية', lang: 'ar-XA', localService: false });
+    expect(pickBestVoice([eg, xa], 'ar')?.uri).toBe('xa');
+    expect(scoreVoice(xa, 'ar')).toBeGreaterThan(scoreVoice(eg, 'ar'));
   });
 
   it('never uses a chosen voice of another language', () => {
