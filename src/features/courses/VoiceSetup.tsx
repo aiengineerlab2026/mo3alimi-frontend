@@ -13,31 +13,27 @@ type T = Dictionary['courses'];
 
 /**
  * Recording scripts per recording language. The consent lines are Google's exact phrases (en-US, ar-XA): the provider
- * checks the recording against them, so they are never paraphrased. The greeting line follows them in the same recording.
+ * checks the recording against them, so they are never paraphrased and nothing else is said in the recording.
  */
 const SCRIPTS = {
   en: {
     locale: 'en-US',
-    greeting: 'Hi, how are you?',
     consent: 'I am the owner of this voice and I consent to Google using this voice to create a synthetic voice model.',
-    after: "Hi, how are you? Let's learn something new together today.",
   },
   ar: {
     locale: 'ar-XA',
-    greeting: 'مرحبًا، كيف حالك؟',
     consent: 'أنا مالك هذا الصوت وأوافق على أن تستخدم Google هذا الصوت لإنشاء نموذج صوتي اصطناعي.',
-    after: 'مرحبًا، كيف حالك؟ هيا نتعلّم شيئًا جديدًا معًا اليوم.',
   },
 } as const;
 /**
  * One recording serves as both of Google's clips: the consent statement (verified, at most 15 s) followed by the
- * greeting, which makes it long enough (at least 10 s) to be the voice sample too.
+ * server, which repeats it to the provider's 10 s minimum for the voice sample.
  */
-const LIMITS = { min: 10, max: 15 } as const;
+const LIMITS = { min: 4, max: 15 } as const;
 type Clip = { wav: Uint8Array; seconds: number; url: string };
 
 /**
- * Records the teacher reading Google's consent statement and a greeting (one clip), and clones their voice for narration.
+ * Records the teacher reading Google's consent statement (one clip), and clones their voice for narration.
  * The backend validates the audio and the provider verifies consent; this is only the recording UI.
  */
 export function VoiceSetup({ t, initial, lang, onSkip, onChange }: { t: T; initial: VoiceStatus; lang: 'ar' | 'en'; onSkip?: () => void; onChange?: (s: VoiceStatus) => void }) {
@@ -117,7 +113,7 @@ export function VoiceSetup({ t, initial, lang, onSkip, onChange }: { t: T; initi
         <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 flex-none accent-brand" />
         {v.agree}
       </label>
-      <RecordStep t={t} label={v.step1} lang={lang} script={`${script.consent} ${script.after}`} guide={v.guide} greeting={script.greeting} limits={LIMITS} disabled={!agree || busy} clip={clip} onClip={setClip} />
+      <RecordStep t={t} label={v.step1} lang={lang} script={script.consent} guide={v.guide} limits={LIMITS} disabled={!agree || busy} clip={clip} onClip={setClip} />
       {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" disabled={!agree || busy || !clip} onClick={() => void create()} className="rounded-xl">
@@ -140,7 +136,7 @@ export function VoiceSetup({ t, initial, lang, onSkip, onChange }: { t: T; initi
   );
 }
 
-function RecordStep({ t, label, lang, script, guide, greeting, limits, disabled, clip, onClip }: { t: T; label: string; lang: 'ar' | 'en'; script: string; guide?: string; greeting?: string; limits: { min: number; max: number }; disabled: boolean; clip?: Clip; onClip: (c: Clip) => void }) {
+function RecordStep({ t, label, lang, script, guide, limits, disabled, clip, onClip }: { t: T; label: string; lang: 'ar' | 'en'; script: string; guide?: string; limits: { min: number; max: number }; disabled: boolean; clip?: Clip; onClip: (c: Clip) => void }) {
   const v = t.voice;
   const [live, setLive] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -178,6 +174,7 @@ function RecordStep({ t, label, lang, script, guide, greeting, limits, disabled,
             setError(v.tooShort.replace('{n}', String(limits.min)));
             return;
           }
+          setError(null);
           onClip({ wav, seconds, url: URL.createObjectURL(new Blob([wav.slice().buffer], { type: 'audio/wav' })) });
         },
         () => setError(v.VOICE_BAD_AUDIO),
@@ -202,14 +199,7 @@ function RecordStep({ t, label, lang, script, guide, greeting, limits, disabled,
         // Shown next to the recorder: what to say first, and why.
         <p role="note" className="flex gap-2 rounded-lg border border-amber/40 bg-amber-soft px-3 py-2 text-[13px] leading-relaxed text-[#7A4E06]">
           <Info className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-          <span>
-            {/* The greeting is in the recording language; bdi keeps its direction inside the UI-language sentence. */}
-            {guide.split('{greeting}')[0]}
-            <bdi lang={lang} className="font-semibold">
-              {greeting}
-            </bdi>
-            {guide.split('{greeting}')[1]}
-          </span>
+          <span>{guide}</span>
         </p>
       ) : null}
       <p lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'} className="rounded-lg bg-surface px-3 py-2 text-[15px] leading-relaxed">

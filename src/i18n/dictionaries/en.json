@@ -554,9 +554,9 @@
     "unmute": "Unmute",
     "voice": {
       "title": "Narrate in your own voice",
-      "intro": "Record one short clip and Mo3alimi will read your lessons aloud in your voice. Your recording is sent to Google to make the voice and is not stored by Mo3alimi.",
+      "intro": "Record Google’s short statement and Mo3alimi will read your lessons aloud in your voice. Your recording is sent to Google to make the voice and is not stored by Mo3alimi.",
       "agree": "This is my own voice, and I agree to it being used to narrate my courses.",
-      "step1": "Read this aloud at a normal pace (10–15 seconds)",
+      "step1": "Read this statement aloud at a normal pace",
       "record": "Record",
       "stop": "Stop",
       "rerecord": "Record again",
@@ -613,7 +613,7 @@
       "voiceNone": "You have not recorded your voice yet.",
       "recordIn": "You will read in {lang}, the course language.",
       "close": "Close",
-      "guide": "Read Google’s statement exactly, then say “{greeting}” in your own natural voice. This is how Mo3alimi learns to recognize your voice and speak your lessons with it."
+      "guide": "Read Google’s statement exactly, with nothing before or after it. Mo3alimi uses this recording to learn your voice and speak your lessons with it."
     },
     "speed": "Speed",
     "defaultVoice": "Clearest voice",
