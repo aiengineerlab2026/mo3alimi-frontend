@@ -36,7 +36,7 @@ type Clip = { wav: Uint8Array; seconds: number; url: string };
  * Records the teacher reading Google's consent statement (one clip), and clones their voice for narration.
  * The backend validates the audio and the provider verifies consent; this is only the recording UI.
  */
-export function VoiceSetup({ t, initial, lang, onSkip, onChange }: { t: T; initial: VoiceStatus; lang: 'ar' | 'en'; onSkip?: () => void; onChange?: (s: VoiceStatus) => void }) {
+export function VoiceSetup({ t, initial, lang, onChange }: { t: T; initial: VoiceStatus; lang: 'ar' | 'en'; onChange?: (s: VoiceStatus) => void }) {
   const v = t.voice;
   const script = SCRIPTS[lang];
   const [status, setStatus] = useState(initial);
@@ -124,11 +124,6 @@ export function VoiceSetup({ t, initial, lang, onSkip, onChange }: { t: T; initi
           <Button type="button" variant="ghost" onClick={() => setRecording(false)} className="rounded-xl">
             <X aria-hidden="true" />
             {v.cancel}
-          </Button>
-        ) : onSkip ? (
-          <Button type="button" variant="ghost" onClick={onSkip} className="rounded-xl">
-            <X aria-hidden="true" />
-            {v.skip}
           </Button>
         ) : null}
       </div>

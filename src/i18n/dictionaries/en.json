@@ -571,7 +571,6 @@
       "replace": "Record a new voice",
       "remove": "Delete my voice",
       "confirmRemove": "Delete your voice? Courses go back to the standard voice.",
-      "skip": "Not now",
       "unavailable": "Voice narration is not configured on the server yet.",
       "micDenied": "Microphone access was blocked. Allow it in your browser to record.",
       "failed": "Something went wrong. Please try again.",
@@ -917,7 +916,12 @@
       "askPriorKnowledge": "What do the learners already know about this topic? You can skip this.",
       "priorKnowledgePh": "e.g. they've written simple Python scripts, or send empty to skip…",
       "creating": "Mo3alimi is creating your course",
-      "failed": "I couldn't create the course. Send again to retry."
+      "failed": "I couldn't create the course. Send again to retry.",
+      "askVoice": "Last question: would you like Mo3alimi to narrate your lessons in your own voice? You record one short statement and Google creates the voice. You can also do this later in the course settings.",
+      "voiceYes": "Yes, record my voice",
+      "voiceNo": "Not now",
+      "voiceDone": "Voice recorded",
+      "voicePh": "Record your voice, or send to continue without it"
     },
     "planning": "Planning the storyline…",
     "planningBody": "Choosing one scenario that carries the whole lesson, and what each part builds on.",

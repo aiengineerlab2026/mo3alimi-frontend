@@ -1,6 +1,6 @@
 'use client';
 
-import { Languages } from 'lucide-react';
+import { ArrowRight, Languages, Mic, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Logo } from '@/components/brand/Logo';
@@ -16,7 +16,8 @@ import { LEVEL_KEYS, LevelSelect } from './AudienceFields';
 import { bff } from './client-api';
 import { applyCourseAnswer, EMPTY_COURSE, type CourseDraft, type CourseStep } from './course-create-flow';
 import { errText } from './CourseForms';
-import { courseSchema, recommendationSchema } from './types';
+import { courseSchema, recommendationSchema, voiceSchema, type VoiceStatus } from './types';
+import { VoiceSetup } from './VoiceSetup';
 
 type T = Dictionary['courses'];
 type ChatT = Dictionary['chat'];
@@ -26,7 +27,7 @@ interface Line {
   text: string;
   at: number;
   /** Inline controls under this question while it is the current step. */
-  controls?: 'levels' | 'language';
+  controls?: 'levels' | 'language' | 'voice';
 }
 
 /** Course creation as a conversation in the chat panel; ends on the new course with the section builder open. */
@@ -41,6 +42,13 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
   const [waiting, setWaiting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const nextId = useRef(2);
+  // Voice cloning: offered once, at the end, when the server can clone and the teacher has no voice yet.
+  const [voice, setVoice] = useState<VoiceStatus | null>(null);
+  const recorder = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    bff('/voice', voiceSchema).then(setVoice, () => setVoice(null));
+  }, []);
+  const offerVoice = !!voice?.available && !voice.voice;
   const composer = useRef<HTMLTextAreaElement>(null);
   const push = (role: Line['role'], text: string, controls?: Line['controls']) => setLines((m) => [...m, { id: nextId.current++, role, text, controls, at: Date.now() }]);
   const langName = (l: 'ar' | 'en') => (l === 'ar' ? t.arabic : t.english);
@@ -89,6 +97,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
   function echo(s: CourseStep, text: string, d: CourseDraft) {
     if (s === 'levels') return LEVEL_KEYS.map((k) => (d.audience[k] ? levelOpts(k)[d.audience[k]] : t.aud.aiDecides)).join(' · ');
     if (s === 'language') return d.language ? langName(d.language) : text;
+    if (s === 'voice') return text || c.voiceNo;
     return text || c.skipped;
   }
 
@@ -99,7 +108,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
       return;
     }
     const text = raw.trim();
-    const result = applyCourseAnswer(step, text, draft);
+    const result = applyCourseAnswer(step, text, draft, offerVoice);
     setInput('');
     if (!result.ok) {
       if (text) push('user', text);
@@ -128,6 +137,9 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
       case 'priorKnowledge':
         push('assistant', c.askPriorKnowledge);
         break;
+      case 'voice':
+        push('assistant', c.askVoice, 'voice');
+        break;
       case 'done':
         await create(result.draft);
         break;
@@ -136,7 +148,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
     }
   }
 
-  const placeholder = { title: c.titlePh, description: c.descriptionPh, audience: c.audiencePh, levels: c.levelsPh, language: c.languagePh, prerequisites: c.prerequisitesPh, priorKnowledge: c.priorKnowledgePh, done: '' }[step];
+  const placeholder = { title: c.titlePh, description: c.descriptionPh, audience: c.audiencePh, levels: c.levelsPh, language: c.languagePh, prerequisites: c.prerequisitesPh, priorKnowledge: c.priorKnowledgePh, voice: c.voicePh, done: '' }[step];
   // Optional steps and confirmations may be sent empty.
   const canSendEmpty = step !== 'title' && step !== 'audience' && !(step === 'language' && !draft.language);
   const lastId = lines.at(-1)?.id;
@@ -175,6 +187,18 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
                       ))}
                     </div>
                   ) : null}
+                  {m.id === lastId && m.controls === 'voice' && step === 'voice' ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" size="sm" disabled={busy} onClick={() => recorder.current?.showModal()} className="rounded-full">
+                        <Mic aria-hidden="true" />
+                        {c.voiceYes}
+                      </Button>
+                      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void answer('')} className="rounded-full">
+                        <ArrowRight className="rtl:-scale-x-100" aria-hidden="true" />
+                        {c.voiceNo}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
               </ChatMessage>
             ),
@@ -187,6 +211,36 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
           </p>
         ) : null}
       </div>
+
+      {offerVoice || step === 'voice' ? (
+        // Native modal dialog: focus trap, Escape and backdrop for free. Recorded in the course's language.
+        <dialog ref={recorder} aria-labelledby="cc-voice-title" className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card backdrop:bg-black/40">
+          <div className="flex max-h-[90vh] flex-col gap-3 overflow-y-auto p-5">
+            <div className="flex items-center gap-2">
+              <h3 id="cc-voice-title" className="flex-1 text-lg font-semibold">
+                {t.voice.title}
+              </h3>
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={t.voice.close} onClick={() => recorder.current?.close()} className="rounded-lg">
+                <X aria-hidden="true" />
+              </Button>
+            </div>
+            {voice && step === 'voice' ? (
+              <VoiceSetup
+                t={t}
+                lang={draft.language ?? lang}
+                initial={voice}
+                onChange={(s) => {
+                  setVoice(s);
+                  if (!s.voice) return;
+                  // Voice ready: close and finish creating the course.
+                  recorder.current?.close();
+                  void answer(c.voiceDone);
+                }}
+              />
+            ) : null}
+          </div>
+        </dialog>
+      ) : null}
 
       <form
         onSubmit={(e) => {

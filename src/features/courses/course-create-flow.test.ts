@@ -28,6 +28,13 @@ describe('course creation conversation', () => {
     expect(draft).toMatchObject({ title: 'Signals', description: '', language: 'en', audience: { targetAudience: 'Engineering faculty students', prerequisites: 'Calculus I', priorKnowledge: '' } });
   });
 
+  it('asks about recording the voice last, only when it is offered', () => {
+    const d = { ...EMPTY_COURSE, language: 'ar' as const };
+    expect(applyCourseAnswer('priorKnowledge', '', d, true)).toMatchObject({ ok: true, step: 'voice' });
+    expect(applyCourseAnswer('priorKnowledge', '', d, false)).toMatchObject({ ok: true, step: 'done' });
+    expect(applyCourseAnswer('voice', '', d, true)).toMatchObject({ ok: true, step: 'done', draft: d });
+  });
+
   it('requires a title and an audience, and a language when none was suggested', () => {
     expect(applyCourseAnswer('title', 'x', EMPTY_COURSE)).toEqual({ ok: false, reason: 'title' });
     expect(applyCourseAnswer('audience', 'ab', EMPTY_COURSE)).toEqual({ ok: false, reason: 'audience' });

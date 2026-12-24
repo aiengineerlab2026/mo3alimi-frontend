@@ -1,7 +1,7 @@
 import { EMPTY_AUDIENCE, type Audience } from './types';
 
 /** Course creation as a conversation: one question per step; levels and language are confirmed, not typed. */
-export type CourseStep = 'title' | 'description' | 'audience' | 'levels' | 'language' | 'prerequisites' | 'priorKnowledge' | 'done';
+export type CourseStep = 'title' | 'description' | 'audience' | 'levels' | 'language' | 'prerequisites' | 'priorKnowledge' | 'voice' | 'done';
 export type CourseDraft = { title: string; description: string; language: 'ar' | 'en' | null; audience: Audience };
 export const EMPTY_COURSE: CourseDraft = { title: '', description: '', language: null, audience: EMPTY_AUDIENCE };
 
@@ -15,7 +15,8 @@ export function parseLanguage(raw: string): 'ar' | 'en' | null {
 
 export type CourseAnswer = { ok: true; step: CourseStep; draft: CourseDraft } | { ok: false; reason: 'title' | 'audience' | 'language' };
 
-export function applyCourseAnswer(step: CourseStep, raw: string, draft: CourseDraft): CourseAnswer {
+/** `offerVoice`: ask, last, whether to record the teacher's voice (cloning is set up and they have none yet). */
+export function applyCourseAnswer(step: CourseStep, raw: string, draft: CourseDraft, offerVoice = false): CourseAnswer {
   const text = raw.trim();
   switch (step) {
     case 'title':
@@ -35,7 +36,10 @@ export function applyCourseAnswer(step: CourseStep, raw: string, draft: CourseDr
     case 'prerequisites':
       return { ok: true, step: 'priorKnowledge', draft: { ...draft, audience: { ...draft.audience, prerequisites: text.slice(0, 2000) } } };
     case 'priorKnowledge':
-      return { ok: true, step: 'done', draft: { ...draft, audience: { ...draft.audience, priorKnowledge: text.slice(0, 2000) } } };
+      return { ok: true, step: offerVoice ? 'voice' : 'done', draft: { ...draft, audience: { ...draft.audience, priorKnowledge: text.slice(0, 2000) } } };
+    case 'voice':
+      // Recording happens in a dialog; any typed answer (or none) goes on without it.
+      return { ok: true, step: 'done', draft };
     default:
       return { ok: true, step, draft };
   }
