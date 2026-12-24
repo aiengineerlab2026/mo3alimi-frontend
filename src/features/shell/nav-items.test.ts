@@ -31,9 +31,16 @@ const t = {
   groupAi: 'AI',
   groupSecurity: 'Security',
   prompts: 'Prompts',
+  settings: 'Settings',
 } as Dictionary['nav'];
 
 describe('navFor', () => {
+  it('adds a settings link for every authenticated role', () => {
+    for (const role of ['teacher', 'student', 'admin'] as const) {
+      expect(navFor(role, 'en', t).settings.href).toBe(`/en/${role}/settings`);
+    }
+  });
+
   it('adds a prompts link for every authenticated role', () => {
     for (const role of ['teacher', 'student', 'admin'] as const) {
       const hrefs = navFor(role, 'en', t).groups.flatMap((g) => g.items.map((i) => i.href));

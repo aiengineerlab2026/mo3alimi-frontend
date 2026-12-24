@@ -14,10 +14,13 @@ export interface NavGroup {
 }
 
 /** Role navigation. Visibility here is UX only; the backend authorizes every request. */
-export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primary?: NavItem; groups: NavGroup[] } {
+export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primary?: NavItem; groups: NavGroup[]; settings: NavItem } {
   const b = `/${lang}/${role}`;
+  // Shown in the sidebar footer, next to Sign out.
+  const settings: NavItem = { href: `${b}/settings`, label: t.settings, icon: 'gear' };
   if (role === 'teacher')
     return {
+      settings,
       primary: { href: `${b}/courses/new`, label: t.createCourse, icon: 'plus' },
       groups: [
         { label: t.groupTeach, items: [{ href: b, label: t.home, icon: 'home' }, { href: `${b}/courses`, label: t.courses, icon: 'book' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/students`, label: t.students, icon: 'people' }] },
@@ -27,12 +30,14 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
     };
   if (role === 'student')
     return {
+      settings,
       groups: [
         { label: t.groupLearn, items: [{ href: b, label: t.home, icon: 'home' }, { href: `${b}/courses`, label: t.courses, icon: 'book' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/assignments`, label: t.assignments, icon: 'task' }, { href: `${b}/exams`, label: t.upcomingExams, icon: 'cal' }] },
         { label: t.groupMe, items: [{ href: `${b}/grades`, label: t.grades, icon: 'grade' }, { href: `${b}/progress`, label: t.progress, icon: 'prog' }, { href: `${b}/bookmarks`, label: t.bookmarks, icon: 'mark' }, { href: `${b}/notifications`, label: t.notifications, icon: 'bell' }] },
       ],
     };
   return {
+    settings,
     groups: [
       { label: t.groupPlatform, items: [{ href: b, label: t.overview, icon: 'chart' }, { href: `${b}/users`, label: t.users, icon: 'people' }] },
       { label: t.groupAi, items: [{ href: `${b}/ai-models`, label: t.aiModels, icon: 'spark' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/usage`, label: t.aiUsage, icon: 'prog' }] },

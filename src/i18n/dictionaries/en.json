@@ -140,7 +140,8 @@
     "groupPlatform": "Platform",
     "groupAi": "AI",
     "groupSecurity": "Security",
-    "prompts": "Prompts"
+    "prompts": "Prompts",
+    "settings": "Settings"
   },
   "prompts": {
     "title": "Prompts",
@@ -945,5 +946,27 @@
     },
     "bannerNote": "You're previewing as a student · nothing is saved",
     "partOf": "Part {p} of {pc}"
+  },
+  "settings": {
+    "title": "Settings",
+    "intro": "Your account details. Only you can see and change them.",
+    "profile": "Profile",
+    "name": "Name",
+    "email": "Email",
+    "username": "Username",
+    "emailPassword": "Current password",
+    "emailPasswordHint": "Needed to change your email.",
+    "save": "Save changes",
+    "saved": "Saved.",
+    "password": "Password",
+    "change": "Change password",
+    "cancel": "Cancel",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "newPasswordHint": "At least 12 characters. Other devices will be signed out.",
+    "savePassword": "Update password",
+    "passwordSaved": "Password updated.",
+    "show": "Show password",
+    "hide": "Hide password"
   }
 }

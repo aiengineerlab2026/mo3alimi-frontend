@@ -25,7 +25,7 @@ interface Props {
   roleLabel?: string;
   /** Signed-out visitors: sign-up call to action instead of the account block. */
   guest?: { signUpHref: string; signInHref: string; t: { signUpFree: string; signIn: string; createAccount: string; keepTitle: string; keepBody: string } };
-  nav: { primary?: NavItem; groups: NavGroup[] };
+  nav: { primary?: NavItem; groups: NavGroup[]; settings?: NavItem };
   homeHref: string;
   chat?: ReactNode;
   children: ReactNode;
@@ -198,13 +198,32 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
             </CardContent>
           </Card>
         ) : (
-          <form action={logoutAction}>
+          <div className={cn('flex gap-1', collapsed && 'flex-col')}>
+          {/* Settings shares the Sign out row so the nav above keeps its height. */}
+          {nav.settings ? (
+            <Link
+              href={nav.settings.href}
+              aria-current={path === nav.settings.href ? 'page' : undefined}
+              aria-label={nav.settings.label}
+              title={nav.settings.label}
+              className={cn(
+                'flex size-9 flex-none items-center justify-center rounded-xl focus-visible:ring-3 focus-visible:ring-white/60 focus-visible:outline-none',
+                collapsed && 'self-center',
+                path === nav.settings.href ? 'bg-white/15 text-white' : 'text-white/65 hover:bg-white/10 hover:text-white',
+                onNav,
+              )}
+            >
+              <Icon name={nav.settings.icon} size={18} />
+            </Link>
+          ) : null}
+          <form action={logoutAction} className="min-w-0 flex-1 -order-1">
             <input type="hidden" name="lang" value={lang} />
             <Button type="submit" variant="ghost" className={cn('h-9 w-full gap-2.5 rounded-xl px-3 text-sm font-normal text-white/65 hover:bg-white/10 hover:text-white', onNav, collapsed ? 'justify-center' : 'justify-start')}>
               <Icon name="logout" size={18} className="rtl:-scale-x-100" />
               {collapsed ? <span className="sr-only">{t.signOut}</span> : t.signOut}
             </Button>
           </form>
+          </div>
         )}
       </div>
     </nav>
