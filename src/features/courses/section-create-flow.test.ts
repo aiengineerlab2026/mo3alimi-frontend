@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import ar from '@/i18n/dictionaries/ar.json';
+import en from '@/i18n/dictionaries/en.json';
 import { applyCreateAnswer, parseAskLimit, type CreateDraft } from './section-create-flow';
 
 const empty: CreateDraft = { title: '', description: '', sourceMode: 'general', hasRefs: false, story: '', askLimit: 20 };
 
 describe('applyCreateAnswer', () => {
+  it('maps the source-mode chips to the right mode in both languages', () => {
+    const d = { ...empty, hasRefs: true };
+    for (const b of [en.courses.build, ar.courses.build]) {
+      const only = applyCreateAnswer('mode', b.modeOnly, d);
+      const general = applyCreateAnswer('mode', b.modeGeneral, d);
+      expect(only.ok && only.draft.sourceMode).toBe('references_only');
+      expect(general.ok && general.draft.sourceMode).toBe('references_and_general');
+    }
+  });
+
   it('asks for files after a name, skips mode when there are no files, then the story (no flow question)', () => {
     expect(applyCreateAnswer('name', 'N', empty)).toEqual({ ok: false, reason: 'name' });
     const named = applyCreateAnswer('name', 'Inertia', empty);

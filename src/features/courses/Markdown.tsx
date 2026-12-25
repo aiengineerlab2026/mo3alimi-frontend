@@ -3,10 +3,21 @@
 import { useLayoutEffect, useRef, type ComponentPropsWithoutRef, type ElementType, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type ExtraProps } from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
+import { plainMath } from './plain-math';
 
 const SAFE_URL = /^(https?:|mailto:)/i;
 const BLOCKS = ['p', 'li', 'h1', 'h2', 'h3', 'h4', 'blockquote'] as const;
 const READING = 'scroll-mt-3 rounded-md bg-brand-soft text-brand-strong transition-colors';
+
+type MdNode = { type: string; value?: string; children?: MdNode[] };
+/** Shows LaTeX from older lessons as readable maths (ŷ = b₀ + b₁x). Text nodes keep their source positions, so readingAt still lines up. */
+const remarkPlainMath = () => (tree: MdNode) => {
+  const walk = (n: MdNode) => {
+    if (n.type === 'text' && n.value) n.value = plainMath(n.value);
+    n.children?.forEach(walk);
+  };
+  walk(tree);
+};
 
 /** Scrolls the highlighted block into view only when it sits outside the nearest scrollport. */
 export function scrollReadingIntoView(el: Element | null) {
@@ -37,6 +48,7 @@ export function Markdown({ children, readingAt }: { children: string; readingAt?
   return (
     <div ref={root} className="m3-prose m3-md max-w-full min-w-0 overflow-x-hidden text-[15px] break-words">
       <ReactMarkdown
+        remarkPlugins={[remarkPlainMath]}
         rehypePlugins={[rehypeSanitize]}
         disallowedElements={['img']}
         urlTransform={(url) => (SAFE_URL.test(url) ? defaultUrlTransform(url) : '')}

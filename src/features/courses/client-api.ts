@@ -19,9 +19,9 @@ async function fail(res: Response): Promise<never> {
 }
 
 /** Sends a file as the raw request body; the backend checks type by content, size and ownership. */
-export async function bffUpload<S extends z.ZodType>(path: `/${string}`, schema: S, file: File): Promise<z.output<S>> {
+export async function bffUpload<S extends z.ZodType>(path: `/${string}`, schema: S, file: File, method: 'POST' | 'PUT' = 'POST'): Promise<z.output<S>> {
   const res = await fetch(`/api/v1${path}`, {
-    method: 'POST',
+    method,
     headers: { accept: 'application/json', 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(file.name) },
     body: file,
     cache: 'no-store',

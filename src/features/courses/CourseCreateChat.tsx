@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Languages, Mic, X } from 'lucide-react';
+import { ArrowRight, ImagePlus, Languages, Mic, SkipForward, Sparkles, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { Logo } from '@/components/brand/Logo';
@@ -13,13 +13,16 @@ import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { Icon } from '@/features/shell/icons';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { LEVEL_KEYS, LevelSelect } from './AudienceFields';
-import { bff } from './client-api';
+import { bff, bffUpload } from './client-api';
+import { PreviewPills } from '@/features/shell/PreviewPills';
 import { applyCourseAnswer, EMPTY_COURSE, type CourseDraft, type CourseStep } from './course-create-flow';
 import { errText } from './CourseForms';
-import { courseSchema, recommendationSchema, voiceSchema, type VoiceStatus } from './types';
+import { COURSE_IMAGE_ACCEPT, courseImageAtSchema, courseSchema, isCourseImageFile, recommendationSchema, voiceSchema, type CourseImageSlot, type VoiceStatus } from './types';
 import { VoiceSetup } from './VoiceSetup';
 
 type T = Dictionary['courses'];
+/** Questions that may be left unanswered. */
+const OPTIONAL = new Set<CourseStep>(['description', 'prerequisites', 'priorKnowledge']);
 type ChatT = Dictionary['chat'];
 interface Line {
   id: number;
@@ -27,7 +30,7 @@ interface Line {
   text: string;
   at: number;
   /** Inline controls under this question while it is the current step. */
-  controls?: 'levels' | 'language' | 'voice';
+  controls?: 'levels' | 'language' | 'logo' | 'banner' | 'voice';
 }
 
 /** Course creation as a conversation in the chat panel; ends on the new course with the section builder open. */
@@ -45,6 +48,9 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
   // Voice cloning: offered once, at the end, when the server can clone and the teacher has no voice yet.
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const recorder = useRef<HTMLDialogElement>(null);
+  // Logo and banner picked in the chat (a ref: answer() reads it in the same tick it is picked). None: AI draws one.
+  const images = useRef<Partial<Record<CourseImageSlot, File>>>({});
+  const imageInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     bff('/voice', voiceSchema).then(setVoice, () => setVoice(null));
   }, []);
@@ -82,7 +88,16 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
     setWaiting(c.creating);
     setError(null);
     try {
-      const course = await bff('/courses', courseSchema, { method: 'POST', body: { title: next.title, description: next.description, language: next.language, audience: next.audience } });
+      const picked = images.current;
+      const course = await bff('/courses', courseSchema, {
+        method: 'POST',
+        body: { title: next.title, description: next.description, language: next.language, audience: next.audience, aiLogo: !picked.logo, aiBanner: !picked.banner },
+      });
+      // The course exists either way; a failed upload can be redone in the course settings.
+      for (const slot of ['logo', 'banner'] as const) {
+        const file = picked[slot];
+        if (file) await bffUpload(`/courses/${course.id}/images/${slot}`, courseImageAtSchema, file, 'PUT').catch(() => undefined);
+      }
       router.push(`/${lang}/teacher/courses/${course.id}?build=1`);
     } catch (e) {
       setError(errText(t, e));
@@ -98,6 +113,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
     if (s === 'levels') return LEVEL_KEYS.map((k) => (d.audience[k] ? levelOpts(k)[d.audience[k]] : t.aud.aiDecides)).join(' · ');
     if (s === 'language') return d.language ? langName(d.language) : text;
     if (s === 'voice') return text || c.voiceNo;
+    if (s === 'logo' || s === 'banner') return text || c.logoAi;
     return text || c.skipped;
   }
 
@@ -137,6 +153,12 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
       case 'priorKnowledge':
         push('assistant', c.askPriorKnowledge);
         break;
+      case 'logo':
+        push('assistant', c.askLogo, 'logo');
+        break;
+      case 'banner':
+        push('assistant', c.askBanner, 'banner');
+        break;
       case 'voice':
         push('assistant', c.askVoice, 'voice');
         break;
@@ -148,7 +170,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
     }
   }
 
-  const placeholder = { title: c.titlePh, description: c.descriptionPh, audience: c.audiencePh, levels: c.levelsPh, language: c.languagePh, prerequisites: c.prerequisitesPh, priorKnowledge: c.priorKnowledgePh, voice: c.voicePh, done: '' }[step];
+  const placeholder = { title: c.titlePh, description: c.descriptionPh, audience: c.audiencePh, levels: c.levelsPh, language: c.languagePh, prerequisites: c.prerequisitesPh, priorKnowledge: c.priorKnowledgePh, logo: c.logoPh, banner: c.logoPh, voice: c.voicePh, done: '' }[step];
   // Optional steps and confirmations may be sent empty.
   const canSendEmpty = step !== 'title' && step !== 'audience' && !(step === 'language' && !draft.language);
   const lastId = lines.at(-1)?.id;
@@ -185,6 +207,18 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
                           {langName(l)}
                         </Button>
                       ))}
+                    </div>
+                  ) : null}
+                  {m.id === lastId && (m.controls === 'logo' || m.controls === 'banner') && step === m.controls ? (
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" size="sm" disabled={busy} onClick={() => imageInput.current?.click()} className="rounded-full">
+                        <ImagePlus aria-hidden="true" />
+                        {m.controls === 'logo' ? c.logoUpload : c.bannerUpload}
+                      </Button>
+                      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void answer('')} className="rounded-full">
+                        <Sparkles aria-hidden="true" />
+                        {c.logoAi}
+                      </Button>
                     </div>
                   ) : null}
                   {m.id === lastId && m.controls === 'voice' && step === 'voice' ? (
@@ -241,6 +275,31 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
           </div>
         </dialog>
       ) : null}
+
+      {/* One file input for the logo or banner question that is open. */}
+      <input
+        ref={imageInput}
+        type="file"
+        accept={COURSE_IMAGE_ACCEPT}
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file || (step !== 'logo' && step !== 'banner')) return;
+          if (!isCourseImageFile(file)) {
+            push('assistant', c.logoInvalid);
+            return;
+          }
+          images.current = { ...images.current, [step]: file };
+          void answer(file.name);
+        }}
+      />
+      {/* Optional questions: one tap sends an empty answer. */}
+      {OPTIONAL.has(step) ? <PreviewPills extras={[{ label: c.noAnswer, icon: SkipForward, mirror: true, disabled: busy, onClick: () => void answer('') }]} /> : null}
+      {/* Suggested levels: one tap confirms them as shown. */}
+      {step === 'levels' ? <PreviewPills extras={[{ label: c.continue, icon: ArrowRight, mirror: true, disabled: busy, onClick: () => void answer('') }]} /> : null}
 
       <form
         onSubmit={(e) => {

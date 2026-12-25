@@ -2,10 +2,12 @@
 
 import { Ellipsis, Loader2, Plus, Save, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 
 /** Extra actions above the chat composer (Add section, and section tools while creating or editing). */
-export function PreviewPills({ extras }: { extras?: { label: string; onClick: () => void }[] }) {
+/** Chips above the composer. `icon` defaults to a plus; `mirror` flips a directional icon in RTL. */
+export function PreviewPills({ extras }: { extras?: { label: string; onClick: () => void; icon?: LucideIcon; mirror?: boolean; disabled?: boolean }[] }) {
   if (!extras?.length) return null;
   return (
     <div className="mx-3 mt-4 mb-2 flex flex-wrap gap-2">
@@ -14,9 +16,10 @@ export function PreviewPills({ extras }: { extras?: { label: string; onClick: ()
           key={a.label}
           type="button"
           onClick={a.onClick}
+          disabled={a.disabled}
           className="inline-flex h-auto max-w-full items-center gap-1.5 rounded-full border border-brand-line whitespace-normal bg-brand-soft px-3 py-1.5 text-sm font-medium text-brand-strong hover:bg-brand-soft/80 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
-          <Plus className="size-3.5 flex-none" aria-hidden="true" />
+          {a.icon ? <a.icon className={cn('size-3.5 flex-none', a.mirror && 'rtl:-scale-x-100')} aria-hidden="true" /> : <Plus className="size-3.5 flex-none" aria-hidden="true" />}
           <span className="truncate">{a.label}</span>
         </Button>
       ))}

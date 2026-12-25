@@ -1,6 +1,6 @@
 'use client';
 
-import { Paperclip, Sparkles, X } from 'lucide-react';
+import { FileText, Globe, Paperclip, SkipForward, Sparkles, X } from 'lucide-react';
 import { z } from 'zod';
 import { usePathname, useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
@@ -29,7 +29,6 @@ import {
   refFileProblem,
   REF_ACCEPT,
   type SectionRef,
-  type SourceMode,
 } from './types';
 
 type T = Dictionary['courses'];
@@ -136,10 +135,8 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
       await onFiles(files);
       return;
     }
-    if (!text && step === 'refs') {
-      await skipRefs();
-      return;
-    }
+    // References are required: this step only takes attached files.
+    if (step === 'refs') return;
     if (!text && step !== 'description' && step !== 'name' && step !== 'story' && step !== 'asks') return;
     setInput('');
     setError(null);
@@ -190,15 +187,6 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
       setAssisting(false);
       setBusy(false);
     }
-  }
-
-  async function skipRefs() {
-    if (busy) return;
-    push('user', t.build.skipRefs);
-    const next = { ...draft, hasRefs: false, sourceMode: 'general' as SourceMode };
-    setDraft(next);
-    setStep('description');
-    push('assistant', t.build.askDescRequired);
   }
 
   /** Validates and stages picked files; uploading waits for send. */
@@ -325,6 +313,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
 
   // Editable until the section is created, then a read-only record of the choice.
   const editable = step === 'mode' || step === 'description' || step === 'story';
+  const optional = step === 'name' || (step === 'description' && draft.hasRefs) || step === 'story' || step === 'asks';
   function docToggles(ids: string[]) {
     return (
       <fieldset className="flex w-full flex-col gap-2 rounded-xl border border-line bg-panel p-3">
@@ -383,6 +372,15 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
 
       <PreviewPills
         extras={[
+          // Optional questions: one tap sends an empty answer (the AI names it, no references, default limit…).
+          ...(optional ? [{ label: t.cbuild.noAnswer, icon: SkipForward, mirror: true, disabled: busy, onClick: () => void answer('') }] : []),
+          // Source mode: one tap answers (the "only" label is what applyCreateAnswer reads as documents-only).
+          ...(step === 'mode'
+            ? [
+                { label: t.build.modeOnly, icon: FileText, disabled: busy, onClick: () => void answer(t.build.modeOnly) },
+                { label: t.build.modeGeneral, icon: Globe, disabled: busy, onClick: () => void answer(t.build.modeGeneral) },
+              ]
+            : []),
           { label: t.addSection, onClick: restart },
           { label: t.addAssessment, onClick: () => void addAssessment() },
           { label: t.editSettings, onClick: editSettings },
@@ -400,8 +398,21 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
             composer.current?.focus();
           }
         }}
+        // The references step takes files only: dropped here or picked with Attach.
+        onDragOver={(e) => {
+          if (step === 'refs') e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (step !== 'refs') return;
+          e.preventDefault();
+          pick(e.dataTransfer.files);
+        }}
         className="m-3 mt-1 cursor-text rounded-[18px] border-[1.5px] border-input bg-panel p-2 shadow-brand transition-shadow focus-within:border-brand focus-within:ring-3 focus-within:ring-ring/30"
       >
+        {step === 'refs' ? (
+          <p className="px-2 py-1 text-[15px] text-subtle">{placeholder}</p>
+        ) : (
+        <>
         <label className="sr-only" htmlFor="m3-section-composer">
           {placeholder}
         </label>
@@ -422,6 +433,8 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
           placeholder={placeholder}
           className="max-h-[400px] min-h-0 resize-none overflow-y-auto border-0 bg-transparent px-2 py-1 text-[15px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"
         />
+        </>
+        )}
         {step === 'refs' && pending.length ? (
           <ul className="flex flex-wrap gap-1.5 px-1 pb-1">
             {pending.map((f, i) => (
@@ -471,7 +484,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
               />
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 disabled={busy}
                 onClick={() => fileRef.current?.click()}
@@ -484,7 +497,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
           ) : (
             <span />
           )}
-          <Button type="submit" size="icon-lg" disabled={busy || ((step === 'mode' || step === 'done') && !input.trim())} aria-label={chat.send} className="rounded-full disabled:opacity-40">
+          <Button type="submit" size="icon-lg" disabled={busy || ((step === 'mode' || step === 'done') && !input.trim()) || (step === 'refs' && !pending.length)} aria-label={chat.send} className="rounded-full disabled:opacity-40">
             <Icon name="send" size={18} />
           </Button>
         </div>

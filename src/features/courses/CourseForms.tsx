@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, ChevronDown, GraduationCap, ListChecks, Loader2, Mic, RefreshCw, Save, Trash2, Undo2, Users, Volume2, X, type LucideIcon } from 'lucide-react';
+import { BookOpen, ChevronDown, GraduationCap, Image as ImageIcon, ImagePlus, ListChecks, Loader2, Sparkles, Mic, RefreshCw, Save, Trash2, Undo2, Users, Volume2, X, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
@@ -10,8 +10,8 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { CourseAudienceFields, LEVEL_KEYS } from './AudienceFields';
-import { bff, ClientApiError } from './client-api';
-import { ACCENTS, courseSchema, courseUpdateSchema, jobSchema, PREBUILT_VOICES, type Audience, type Course, type LevelKey, type VoiceStatus } from './types';
+import { bff, bffUpload, ClientApiError } from './client-api';
+import { ACCENTS, courseSchema, courseUpdateSchema, jobSchema, PREBUILT_VOICES, COURSE_IMAGE_ACCEPT, courseImageAtSchema, courseImageSrc, isCourseImageFile, type Audience, type CourseImageSlot, type Course, type LevelKey, type VoiceStatus } from './types';
 import { VoiceSetup } from './VoiceSetup';
 
 type T = Dictionary['courses'];
@@ -69,6 +69,28 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
   const [regen, setRegen] = useState({ total: 0, started: 0, failed: [] as string[] });
   const [error, setError] = useState<string | null>(null);
   const recorder = useRef<HTMLDialogElement>(null);
+  // Logo and banner save on their own, right away (not part of Save).
+  const [imageAt, setImageAt] = useState({ logoAt: course.logoAt, bannerAt: course.bannerAt });
+  const [imageBusy, setImageBusy] = useState<CourseImageSlot | null>(null);
+  const imageSrc = (slot: CourseImageSlot) => courseImageSrc({ id: course.id, ...imageAt }, slot);
+  async function changeImage(slot: CourseImageSlot, file?: File) {
+    if (file && !isCourseImageFile(file)) {
+      setError(t.cbuild.logoInvalid);
+      return;
+    }
+    setImageBusy(slot);
+    setError(null);
+    try {
+      const path = `/courses/${course.id}/images/${slot}` as const;
+      const r = file ? await bffUpload(path, courseImageAtSchema, file, 'PUT') : await bff(`${path}/generate`, courseImageAtSchema, { method: 'POST' });
+      setImageAt((cur) => ({ ...cur, [slot === 'logo' ? 'logoAt' : 'bannerAt']: r.at }));
+      router.refresh();
+    } catch (e) {
+      setError(errText(t, e));
+    } finally {
+      setImageBusy(null);
+    }
+  }
   const dirty = JSON.stringify(v) !== JSON.stringify(saved);
   const busy = phase === 'saving' || phase === 'regenerating';
 
@@ -129,8 +151,8 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
     // Folding sections: one group open at a time (native exclusive <details>), each closed one shows a one-line summary.
     <div className="flex max-w-3xl flex-col gap-3">
       <h2 className="sr-only">{t.settings}</h2>
-      <div className="flex flex-col gap-2">
-        <Fold name="info" open icon={BookOpen} tint="bg-[#E7EEFC] text-[#2456D6]" title={f.info} summary={[v.title, v.language === 'ar' ? t.arabic : t.english, t.voice.accents[v.narrationAccent as keyof typeof t.voice.accents]]}>
+      <div className="flex flex-col gap-1.5">
+        <Fold name="info" open icon={BookOpen} image={imageSrc('logo')} tint="bg-[#E7EEFC] text-[#2456D6]" title={f.info} summary={[v.title, v.language === 'ar' ? t.arabic : t.english, t.voice.accents[v.narrationAccent as keyof typeof t.voice.accents]]}>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr]">
             <div className="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-1">
               <Label htmlFor="s-title">{t.title}</Label>
@@ -169,6 +191,13 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
             <Textarea id="s-desc" value={v.description} maxLength={2000} rows={2} onChange={(e) => setV({ ...v, description: e.target.value })} className="rounded-xl" dir="auto" />
           </div>
         </Fold>
+        <Fold name="images" icon={ImageIcon} tint="bg-[#E7F3FB] text-[#1D6FA3]" title={f.images} summary={[imageAt.logoAt ? f.logo : null, imageAt.bannerAt ? f.banner : null].some(Boolean) ? [imageAt.logoAt ? f.logo : null, imageAt.bannerAt ? f.banner : null] : [f.notSet]}>
+          <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
+            {(['logo', 'banner'] as const).map((slot) => (
+              <CourseImageField key={slot} slot={slot} label={slot === 'logo' ? f.logo : f.banner} src={imageSrc(slot)} busy={imageBusy === slot} disabled={!!imageBusy} upload={f.logoUpload} generate={f.logoGenerate} onFile={(file) => void changeImage(slot, file)} onGenerate={() => void changeImage(slot)} />
+            ))}
+          </div>
+        </Fold>
         <Fold name="voice" icon={Volume2} tint="bg-[#FCF1DE] text-[#7A4E06]" title={f.voice} summary={[voiceName, voiceNow?.available ? (voiceNow.voice ? t.voice.voiceReady : t.voice.voiceNone) : null]}>
           <VoiceSelect t={t} id="s-voice" value={v.narrationVoice} hasVoice={!!voiceNow?.voice} hint={t.voice.narrationVoiceHint} onChange={(narrationVoice) => setV({ ...v, narrationVoice: narrationVoice ?? 'auto' })} />
           {voiceNow?.available ? (
@@ -191,7 +220,7 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
           <CourseAudienceFields part="prereq" {...audienceProps} />
         </Fold>
       </div>
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-[#F4C7C1] bg-[#FFFAF9] px-4 py-3 dark:bg-panel">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed border-[#F4C7C1] bg-[#FFFAF9] px-4 py-2 dark:bg-panel">
         <span className="flex min-w-0 flex-1 flex-col">
           <strong className="text-sm font-semibold text-[#A0281C] dark:text-danger">{f.danger}</strong>
           <span className="text-[12.5px] text-ink-muted">{f.dangerHint}</span>
@@ -275,14 +304,64 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
   );
 }
 
+/** One course image (square logo or wide banner): its preview, an upload button and "Generate with AI". */
+function CourseImageField({ slot, label, src, busy, disabled, upload, generate, onFile, onGenerate }: { slot: CourseImageSlot; label: string; src: string | null; busy: boolean; disabled: boolean; upload: string; generate: string; onFile: (f: File) => void; onGenerate: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5" role="group" aria-label={label}>
+      <span className="text-sm leading-none font-medium select-none">{label}</span>
+      <div className="flex items-center gap-2">
+        <div className={`flex flex-none items-center justify-center overflow-hidden rounded-xl border border-line bg-field ${slot === 'logo' ? 'size-16' : 'aspect-video h-16'}`}>
+          {busy ? (
+            <Loader2 className="size-4 animate-spin text-ink-muted" aria-hidden="true" />
+          ) : src ? (
+            // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated image
+            <img src={src} alt="" className="size-full object-cover" />
+          ) : (
+            <ImageIcon className="size-5 text-subtle" aria-hidden="true" />
+          )}
+        </div>
+        <div className="flex flex-col gap-1">
+          <input
+            ref={input}
+            type="file"
+            accept={COURSE_IMAGE_ACCEPT}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) onFile(file);
+            }}
+          />
+          <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => input.current?.click()} className="justify-start rounded-lg">
+            <ImagePlus aria-hidden="true" />
+            {upload}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={onGenerate} className="justify-start rounded-lg">
+            <Sparkles aria-hidden="true" />
+            {generate}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** One folding settings group: a header with icon, title and a one-line summary (shown while closed). */
-function Fold({ name, open, icon: Icon, tint, title, summary, children }: { name: string; open?: boolean; icon: LucideIcon; tint: string; title: string; summary: (string | null | undefined)[]; children: ReactNode }) {
+function Fold({ name, open, icon: Icon, image, tint, title, summary, children }: { name: string; open?: boolean; icon: LucideIcon; image?: string | null; tint: string; title: string; summary: (string | null | undefined)[]; children: ReactNode }) {
   return (
     <details name="course-settings" open={open} className="group overflow-hidden rounded-2xl border border-[#E7DCC6] bg-white open:border-[#CBD8F3] dark:border-line dark:bg-panel" data-fold={name}>
-      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
-        <span className={`flex size-8 flex-none items-center justify-center rounded-[10px] ${tint}`}>
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
+        {image ? (
+          // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated image
+          <img src={image} alt="" className="size-8 flex-none rounded-[10px] object-cover" />
+        ) : (
+          <span className={`flex size-8 flex-none items-center justify-center rounded-[10px] ${tint}`}>
+            <Icon className="size-4" aria-hidden="true" />
+          </span>
+        )}
         <strong className="text-[15px] font-semibold">{title}</strong>
         <span className="min-w-0 flex-1 truncate text-end text-[13px] text-ink-muted" dir="auto">
           {summary.filter(Boolean).join(' · ')}

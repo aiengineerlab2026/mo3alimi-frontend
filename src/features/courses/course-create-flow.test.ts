@@ -23,15 +23,19 @@ describe('course creation conversation', () => {
       ['language', 'English'],
       ['prerequisites', 'Calculus I'],
       ['priorKnowledge', ''],
+      ['logo', ''],
+      ['banner', ''],
     ]);
     expect(step).toBe('done');
     expect(draft).toMatchObject({ title: 'Signals', description: '', language: 'en', audience: { targetAudience: 'Engineering faculty students', prerequisites: 'Calculus I', priorKnowledge: '' } });
   });
 
-  it('asks about recording the voice last, only when it is offered', () => {
+  it('asks for a logo and a banner, then about recording the voice last, only when it is offered', () => {
     const d = { ...EMPTY_COURSE, language: 'ar' as const };
-    expect(applyCourseAnswer('priorKnowledge', '', d, true)).toMatchObject({ ok: true, step: 'voice' });
-    expect(applyCourseAnswer('priorKnowledge', '', d, false)).toMatchObject({ ok: true, step: 'done' });
+    expect(applyCourseAnswer('priorKnowledge', '', d, true)).toMatchObject({ ok: true, step: 'logo' });
+    expect(applyCourseAnswer('logo', 'logo.png', d, true)).toMatchObject({ ok: true, step: 'banner' });
+    expect(applyCourseAnswer('banner', '', d, true)).toMatchObject({ ok: true, step: 'voice' });
+    expect(applyCourseAnswer('banner', 'cover.jpg', d, false)).toMatchObject({ ok: true, step: 'done' });
     expect(applyCourseAnswer('voice', '', d, true)).toMatchObject({ ok: true, step: 'done', draft: d });
   });
 

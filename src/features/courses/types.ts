@@ -71,9 +71,24 @@ export const courseSchema = z.object({
   narrationAccent: z.string().default(''),
   status: z.string(),
   sectionCount: z.number(),
+  /** When the logo last changed (its cache key), or null without one. */
+  logoAt: z.string().nullable().catch(null),
+  bannerAt: z.string().nullable().catch(null),
   createdAt: date,
   updatedAt: date,
 });
+
+/** A course's two images: a square logo and a wide banner (the course card's cover). */
+export type CourseImageSlot = 'logo' | 'banner';
+/** Same-origin URL of a course image; its timestamp makes each new image a new URL. */
+export function courseImageSrc(c: { id: string; logoAt: string | null; bannerAt: string | null }, slot: CourseImageSlot) {
+  const at = slot === 'logo' ? c.logoAt : c.bannerAt;
+  return at ? `/api/v1/courses/${c.id}/images/${slot}?v=${encodeURIComponent(at)}` : null;
+}
+export const COURSE_IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp';
+export const COURSE_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
+export const isCourseImageFile = (f: File) => COURSE_IMAGE_ACCEPT.split(',').includes(f.type) && f.size <= COURSE_IMAGE_MAX_BYTES;
+export const courseImageAtSchema = z.object({ at: z.string() });
 
 export const sectionSchema = z.object({
   id: z.uuid(),

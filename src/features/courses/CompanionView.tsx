@@ -1,6 +1,6 @@
 'use client';
 
-import { BookmarkPlus, Download, FileText, Film, Loader2, Locate, Maximize2, MessageSquare, Minimize2, Pencil, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import { BookmarkPlus, Download, FileText, Film, Loader2, Locate, Maximize2, Minimize2, Pencil, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from 'cn';
@@ -273,12 +273,7 @@ export function CompanionView({
       ) : null}
       <div ref={panel} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-[#EFE6D4] bg-[#FFFDF8] dark:border-line dark:bg-panel">
         {view === 'chat' ? (
-          <div className="m-4 flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[#E7DCC6] p-6 text-center dark:border-line">
-            <span className="flex size-12 items-center justify-center rounded-full bg-[#F3ECDF] text-[#7A4E06] dark:bg-field dark:text-amber">
-              <MessageSquare className="size-5" aria-hidden="true" />
-            </span>
-            <p className="max-w-64 text-sm text-ink-muted">{m.noMaterial}</p>
-          </div>
+          <EmptyPanel />
         ) : view === 'diagram' && diagram ? (
           editing ? (
             <DiagramEditor

@@ -391,7 +391,7 @@
     "build": {
       "askName": "What is the section name? It's optional: send empty and I'll name it from the lesson content.",
       "needName": "Please give the section a longer name, or send empty and I will name it.",
-      "askRefs": "Add the reference documents for this section (PDF, DOCX, PPTX, TXT or PNG/JPEG/WebP images), or skip if you will teach from a description only.",
+      "askRefs": "Add the reference documents for this section (PDF, DOCX, PPTX, TXT or PNG/JPEG/WebP images). They are required: the lesson is built from them. You can attach several files at once.",
       "askMode": "Should the lesson stay inside these documents only, or may I also use general knowledge?",
       "askDesc": "Do you want to add a description of what to teach? You can skip this if the documents are enough.",
       "askDescRequired": "What should this section teach?",
@@ -408,13 +408,12 @@
       "storyPh": "The teaching story or mechanism, or send empty to skip…",
       "working": "Designing the interactive section…",
       "failed": "I couldn't generate that section. Try again from Add section.",
-      "skipRefs": "No documents",
       "skipDesc": "No extra description",
-      "modeOnly": "Only these documents",
-      "modeGeneral": "These documents and general knowledge",
+      "modeOnly": "Stay inside these documents only",
+      "modeGeneral": "Also use general knowledge",
       "attach": "Attach files",
       "namePh": "e.g. Newton’s first law, or send empty to let AI name it…",
-      "refsPh": "Attach files, or send empty to skip…",
+      "refsPh": "Attach one or more files, or drop them here",
       "modePh": "Only these documents, or also general knowledge…",
       "descPh": "Optional brief, or send empty to skip…",
       "previewPill": "Preview lesson",
@@ -809,7 +808,6 @@
         "example": "Example",
         "close": "Close details"
       },
-      "noMaterial": "No chart or image for this part. Follow along in the chat.",
       "partTitle": "Part",
       "generatingImage": "Creating an illustration for this part…",
       "imageFailed": "No illustration could be created for this part.",
@@ -921,7 +919,16 @@
       "voiceYes": "Yes, record my voice",
       "voiceNo": "Not now",
       "voiceDone": "Voice recorded",
-      "voicePh": "Record your voice, or send to continue without it"
+      "voicePh": "Record your voice, or send to continue without it",
+      "noAnswer": "Skip",
+      "askLogo": "Would you like to add a logo image for this course? Upload a PNG, JPEG or WebP image (up to 4 MB), or I'll create one with AI from the course title and description.",
+      "logoUpload": "Upload a logo",
+      "logoAi": "Create one with AI",
+      "logoPh": "Upload a logo, or send to let AI create one",
+      "logoInvalid": "The image must be PNG, JPEG or WebP, up to 4 MB.",
+      "continue": "Continue",
+      "askBanner": "And a banner image for the course card? Upload a wide photo (PNG, JPEG or WebP, up to 4 MB), or I'll create a realistic one with AI.",
+      "bannerUpload": "Upload a banner"
     },
     "planning": "Planning the storyline…",
     "planningBody": "Choosing one scenario that carries the whole lesson, and what each part builds on.",
@@ -984,8 +991,14 @@
       "danger": "Danger zone",
       "dangerHint": "Deleting the course permanently removes all its sections and assessments.",
       "cancel": "Cancel",
-      "save": "Save changes"
-    }
+      "save": "Save changes",
+      "logo": "Logo",
+      "logoUpload": "Upload",
+      "logoGenerate": "Generate with AI",
+      "images": "Images",
+      "banner": "Banner"
+    },
+    "creatingImages": "Creating course images…"
   },
   "learning": {
     "badge": "Student preview",

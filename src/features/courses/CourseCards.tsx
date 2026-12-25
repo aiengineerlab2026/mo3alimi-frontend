@@ -1,9 +1,11 @@
-import { ArrowRight, BookOpen, Globe, Layers, Plus } from 'lucide-react';
+import { ArrowRight, BookOpen, Globe, Layers, Loader2, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from 'cn';
 import { EmptyState } from '@/components/page-layout';
 import type { Dictionary } from '@/i18n/get-dictionary';
-import type { Course } from './types';
+import { DeleteCourseButton } from './DeleteCourseButton';
+import { RefreshWhileImagesPending } from './RefreshWhileImagesPending';
+import { courseImageSrc, type Course } from './types';
 
 // Cover cards: each course gets a tinted cover; colours rotate so neighbours differ.
 const COVERS = [
@@ -15,20 +17,52 @@ const COVERS = [
 /** `newCourse` adds a dashed "New course" tile at the end (and replaces the empty state). */
 export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Dictionary['courses']; lang: string; courses: Course[]; newCourse?: { href: string; label: string }; empty?: string }) {
   if (!courses.length && !newCourse) return <EmptyState title={empty ?? t.noCourses} body={empty ? '' : t.noCoursesBody} />;
+  // A course created in the last 2 minutes without both images: they are still being drawn.
+  // eslint-disable-next-line react-hooks/purity -- server-rendered once per request; the client re-checks on refresh
+  const now = Date.now();
+  const recent = (c: Course) => now - c.createdAt.getTime() < 120_000;
+  const pending = courses.some((c) => (!c.logoAt || !c.bannerAt) && recent(c));
   return (
+    <>
+    <RefreshWhileImagesPending pending={pending} />
     <ul className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
       {courses.map((c, i) => {
         const tone = COVERS[i % COVERS.length] ?? COVERS[0];
         const published = c.status === 'published';
+        const logo = courseImageSrc(c, 'logo');
+        const banner = courseImageSrc(c, 'banner');
+        // Still being drawn (new course): a loading state in its place.
+        const drawing = { logo: !logo && recent(c), banner: !banner && recent(c) };
         return (
-          <li key={c.id}>
+          <li key={c.id} className="relative">
             <Link
               href={`/${lang}/teacher/courses/${c.id}`}
               className="group flex h-full flex-col overflow-hidden rounded-[18px] border border-line bg-white shadow-card transition-[box-shadow,translate] hover:shadow-lift focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-safe:hover:-translate-y-0.5 dark:bg-panel"
             >
-              <div className={cn('relative h-[92px] flex-none', tone.cover)}>
-                <span className={cn('absolute start-4 -bottom-5 flex size-12 items-center justify-center rounded-[14px] text-white ring-4 ring-white dark:ring-panel', tone.badge)}>
-                  <BookOpen className="size-6" aria-hidden="true" />
+              <div className={cn('relative h-[120px] flex-none', tone.cover)}>
+                {banner || drawing.banner ? <span className="absolute inset-0 animate-pulse bg-ink/5" aria-hidden="true" /> : null}
+                {banner ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated image
+                  <img src={banner} alt="" className="absolute inset-0 size-full object-cover" />
+                ) : drawing.banner ? (
+                  <span role="status" className="absolute inset-0 flex items-center justify-center">
+                    <Loader2 className="size-5 animate-spin text-ink-muted" aria-hidden="true" />
+                    <span className="sr-only">{t.creatingImages}</span>
+                  </span>
+                ) : null}
+                <span className={cn('absolute start-4 -bottom-5 flex size-12 items-center justify-center overflow-hidden rounded-[14px] text-white ring-4 ring-white dark:ring-panel', tone.badge)}>
+                  {logo ? (
+                    // The pulse shows until the image has loaded over it.
+                    <span className="relative size-full bg-white">
+                      <span className="absolute inset-0 animate-pulse bg-ink/10" aria-hidden="true" />
+                      {/* eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated image */}
+                      <img src={logo} alt="" className="absolute inset-0 size-full object-cover" />
+                    </span>
+                  ) : drawing.logo ? (
+                    <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <BookOpen className="size-6" aria-hidden="true" />
+                  )}
                 </span>
                 <span
                   className={cn(
@@ -59,6 +93,14 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
                 <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" aria-hidden="true" />
               </div>
             </Link>
+            {/* A sibling of the card link (a button can't sit inside a link), placed over its footer. */}
+            <DeleteCourseButton
+              courseId={c.id}
+              label={`${t.deleteCourse}: ${c.title}`}
+              confirmText={t.confirmDelete}
+              failed={t.errors.UNKNOWN}
+              className="absolute start-2.5 bottom-2 rounded-lg text-subtle hover:bg-danger-soft hover:text-danger"
+            />
           </li>
         );
       })}
@@ -74,5 +116,6 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
         </li>
       ) : null}
     </ul>
+    </>
   );
 }
