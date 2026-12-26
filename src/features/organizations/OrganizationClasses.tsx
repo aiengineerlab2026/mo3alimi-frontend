@@ -189,8 +189,22 @@ export function OrganizationClasses({ t, initial }: { t: T; initial: Classes }) 
                     {t.studentsCount.replace('{n}', String(c.students.length))} · {t.coursesCount.replace('{n}', String(c.courses.length))}
                   </span>
                 </span>
-                <Button type="button" size="icon-sm" variant="ghost" aria-label={`${t.manageClass}: ${c.name}`} onClick={() => manageDlg(c.id)}>
+                <Button type="button" size="icon-sm" variant="ghost" aria-label={`${t.manageClass}: ${c.name}`} title={t.manageClass} onClick={() => manageDlg(c.id)}>
                   <Settings2 aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="ghost"
+                  disabled={busy}
+                  aria-label={`${t.deleteClass}: ${c.name}`}
+                  title={t.deleteClass}
+                  className="text-danger hover:bg-danger-soft hover:text-danger"
+                  onClick={() => {
+                    if (confirm(t.deleteClassConfirm)) void run(async () => setData(await bff(`/organization/classes/${c.id}`, classesSchema, { method: 'DELETE' })));
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
                 </Button>
               </div>
               {empty ? (

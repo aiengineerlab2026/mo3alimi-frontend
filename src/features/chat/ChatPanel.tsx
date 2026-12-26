@@ -372,14 +372,14 @@ export function ChatPanel({
           if (slash !== null) runFirstCommand();
           else void send(input);
         }}
-        // The whole box acts as the input: clicks on its padding focus the textarea, and it carries the focus ring.
+        // The whole box acts as the input: clicks on its padding focus the textarea; the pill carries the focus ring.
         onMouseDown={(e) => {
           if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.composerPad !== undefined) {
             e.preventDefault();
             composer.current?.focus();
           }
         }}
-        className="m-3 mt-1 flex cursor-text flex-col gap-2.5 rounded-[20px] border-[1.5px] border-input bg-panel px-3.5 py-3 transition-shadow focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/12"
+        className="m-3 mt-1 flex cursor-text flex-col gap-2"
       >
         <label className="sr-only" htmlFor="m3-composer">
           {placeholder}
@@ -411,33 +411,9 @@ export function ChatPanel({
             {fileNote}
           </p>
         ) : null}
-        {/* Slash commands design: the text on top, then attach · hint · send. The text grows up to 400px. */}
-        <div data-composer-pad className="flex flex-col gap-2.5">
-          <Textarea
-            id="m3-composer"
-            ref={composer}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (slash !== null) {
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  setInput('');
-                  return;
-                }
-                const first = commands?.find((a) => !a.disabled);
-                return submitOnEnter(e, () => first && runCommand(first.onClick));
-              }
-              submitOnEnter(e, () => void send(input));
-            }}
-            enterKeyHint="send"
-            rows={1}
-            maxLength={guest ? 2000 : 8000}
-            disabled={outOfQuestions}
-            placeholder={actions ? t.placeholderSlash : placeholder}
-            className="max-h-[400px] min-h-9 w-full resize-none overflow-y-auto rounded-none border-0 bg-transparent px-0 py-[7px] text-[15px] leading-[22px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"
-          />
-          <div data-composer-pad className="flex items-center gap-2">
+        {/* Slim pill design: + · text · mic inside one rounded line, a big send beside it. The text grows up to 400px. */}
+        <div data-composer-pad className="flex items-end gap-2">
+          <div data-composer-pad className="flex min-w-0 flex-1 items-end gap-1 rounded-[26px] border border-line-soft bg-panel py-[6px] ps-2 pe-1.5 shadow-[0_1px_2px_rgba(20,26,38,.06),0_10px_24px_-14px_rgba(20,26,38,.35)] transition-shadow focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/12">
             {guest ? null : (
               <>
                 <input
@@ -465,33 +441,56 @@ export function ChatPanel({
                   onClick={() => fileRef.current?.click()}
                   aria-label={t.attach}
                   title={t.attach}
-                  className="flex size-8 flex-none items-center justify-center rounded-[10px] bg-field text-ink-muted hover:bg-line-soft hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+                  className="flex size-[38px] flex-none items-center justify-center rounded-full bg-field text-ink-muted hover:bg-line-soft hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
                 >
-                  <Paperclip className="size-[18px]" aria-hidden="true" />
+                  <Plus className="size-[18px]" aria-hidden="true" />
                 </Button>
               </>
             )}
+            <Textarea
+              id="m3-composer"
+              ref={composer}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (slash !== null) {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setInput('');
+                    return;
+                  }
+                  const first = commands?.find((a) => !a.disabled);
+                  return submitOnEnter(e, () => first && runCommand(first.onClick));
+                }
+                submitOnEnter(e, () => void send(input));
+              }}
+              enterKeyHint="send"
+              rows={1}
+              maxLength={guest ? 2000 : 8000}
+              disabled={outOfQuestions}
+              placeholder={actions ? t.placeholderSlash : placeholder}
+              className="max-h-[400px] min-h-[38px] min-w-0 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-1.5 py-2 text-[15px] leading-[22px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"
+            />
             <MicButton
               labels={{ dictate: t.dictate, stop: t.stopDictation, denied: t.micDenied, error: t.micError }}
               disabled={outOfQuestions || busy}
               onText={(said) => setInput((v) => (v.trim() ? `${v.trimEnd()} ${said}` : said))}
-              className="flex size-8 flex-none items-center justify-center rounded-[10px] bg-field text-ink-muted hover:bg-line-soft hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+              className="flex size-[38px] flex-none items-center justify-center rounded-full text-ink-muted hover:bg-line-soft hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
             />
-            <span data-composer-pad className="min-w-0 flex-1 truncate text-xs text-ink-muted">
-              {t.enterHint}
-            </span>
-            {busy ? (
-              <Button type="button" variant="secondary" onClick={() => abort.current?.abort()} className="h-9 flex-none rounded-full bg-amber-soft px-3 text-alert hover:bg-amber-soft/80">
-                <Icon name="stop" size={14} />
-                {t.stop}
-              </Button>
-            ) : (
-              <Button type="submit" size="icon" disabled={(!input.trim() && !files.length) || outOfQuestions} aria-label={t.send} className="size-[38px] flex-none rounded-full shadow-[0_8px_16px_-8px_rgba(36,86,214,.8)] disabled:opacity-40 disabled:shadow-none">
-                <Icon name="send" size={18} />
-              </Button>
-            )}
           </div>
+          {busy ? (
+            <Button type="button" variant="secondary" onClick={() => abort.current?.abort()} aria-label={t.stop} title={t.stop} className="size-[52px] flex-none rounded-full bg-amber-soft text-alert hover:bg-amber-soft/80">
+              <Icon name="stop" size={16} />
+            </Button>
+          ) : (
+            <Button type="submit" size="icon" disabled={(!input.trim() && !files.length) || outOfQuestions} aria-label={t.send} title={t.send} className="size-[52px] flex-none rounded-full shadow-[0_8px_16px_-8px_rgba(36,86,214,.8)] disabled:opacity-40 disabled:shadow-none">
+              <Icon name="send" size={18} />
+            </Button>
+          )}
         </div>
+        <span data-composer-pad className="truncate text-center text-xs text-subtle">
+          {t.enterHint}
+        </span>
       </form>
     </div>
   );
