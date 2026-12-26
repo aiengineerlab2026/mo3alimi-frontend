@@ -14,7 +14,7 @@ export const userSchema = z.object({
   id: z.uuid(),
   username: z.string(),
   displayName: z.string(),
-  role: z.enum(['admin', 'teacher', 'student']),
+  role: z.enum(['admin', 'teacher', 'student', 'organization']),
   locale: z.string(),
   mustChangePassword: z.boolean(),
 });
@@ -51,16 +51,18 @@ export const getUser = cache(async (): Promise<SessionUser | null> => {
   }
 });
 
-export const homeFor = (lang: Locale, role: Role) => `/${lang}/${role}`;
+// Admins land on their courses (library authoring); the platform overview stays in their menu.
+export const homeFor = (lang: Locale, role: Role) => (role === 'admin' ? `/${lang}/teacher/courses` : `/${lang}/${role}`);
 
 /**
  * UX gate for role areas. NOT a security boundary: the backend authorizes every request.
  */
-export async function requireRole(lang: Locale, role: Role) {
+export async function requireRole(lang: Locale, role: Role | readonly Role[] | 'any') {
   const user = await getUser();
   if (!user) redirect(`/${lang}/login`);
   if (user.mustChangePassword) redirect(`/${lang}/change-password`);
-  if (user.role !== role) redirect(homeFor(lang, user.role));
+  const ok = role === 'any' || (typeof role === 'string' ? user.role === role : role.includes(user.role));
+  if (!ok) redirect(homeFor(lang, user.role));
   return user;
 }
 

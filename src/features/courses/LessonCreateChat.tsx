@@ -13,22 +13,22 @@ import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { Icon } from '@/features/shell/icons';
 import { PreviewPills } from '@/features/shell/PreviewPills';
-import { teacherAssessmentHref, teacherSectionHref } from '@/features/shell/teacher-course-path';
+import { teacherAssessmentHref, teacherLessonHref } from '@/features/shell/teacher-course-path';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff, bffUpload, ClientApiError } from './client-api';
 import { errText } from './CourseForms';
-import { ASK_LIMIT_DEFAULT, applyCreateAnswer, type CreateDraft, type CreateStep } from './section-create-flow';
+import { ASK_LIMIT_DEFAULT, applyCreateAnswer, type CreateDraft, type CreateStep } from './lesson-create-flow';
 import {
   assessmentSchema,
   documentListSchema,
   documentSchema,
   jobSchema,
-  sectionDetailSchema,
-  sectionSchema,
+  lessonDetailSchema,
+  lessonSchema,
   type CourseDocument,
   refFileProblem,
   REF_ACCEPT,
-  type SectionRef,
+  type LessonRef,
 } from './types';
 
 type T = Dictionary['courses'];
@@ -45,12 +45,12 @@ interface Line {
 const MAX_PENDING = 10;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: ChatT; courseId: string; onLeave?: () => void }) {
+export function LessonCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: ChatT; courseId: string; onLeave?: () => void }) {
   const path = usePathname();
   const router = useRouter();
   const [step, setStep] = useState<CreateStep>('name');
   const [draft, setDraft] = useState<CreateDraft>({ title: '', description: '', sourceMode: 'general', hasRefs: false, story: '', askLimit: ASK_LIMIT_DEFAULT });
-  const [refs, setRefs] = useState<SectionRef[]>([]);
+  const [refs, setRefs] = useState<LessonRef[]>([]);
   const [refNames, setRefNames] = useState<Readonly<Record<string, string>>>({});
   // Picked but not sent yet: the teacher can remove any before sending.
   const [pending, setPending] = useState<File[]>([]);
@@ -63,16 +63,17 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   const [assisting, setAssisting] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const sendRef = useRef<HTMLButtonElement>(null);
   const nextId = useRef(2);
   const wantAssessment = useRef(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
-  const scroller = useStickChatToEnd(lines.length + (waiting ? 1 : 0));
+  const scroller = useStickChatToEnd(`${lines.length}|${waiting ? 1 : 0}`);
   const push = (role: Line['role'], text: string, docs?: string[]) => setLines((m) => [...m, { id: nextId.current++, role, text, docs, at: Date.now() }]);
-  async function finish(next: CreateDraft, nextRefs: SectionRef[]) {
+  async function finish(next: CreateDraft, nextRefs: LessonRef[]) {
     setBusy(true);
     setWaiting(true);
     try {
-      const section = await bff(`/courses/${courseId}/sections`, sectionSchema, {
+      const lesson = await bff(`/courses/${courseId}/lessons`, lessonSchema, {
         method: 'POST',
         body: {
           ...(next.title && { title: next.title }), // omitted: the AI names it
@@ -86,25 +87,25 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
       });
       router.refresh();
       window.dispatchEvent(new Event('m3:show-workspace'));
-      setCreatedId(section.id);
-      await bff(`/sections/${section.id}/generate`, jobSchema, {
+      setCreatedId(lesson.id);
+      await bff(`/lessons/${lesson.id}/generate`, jobSchema, {
         method: 'POST',
-        headers: { 'idempotency-key': `gen-${section.id}` },
+        headers: { 'idempotency-key': `gen-${lesson.id}` },
       });
-      await waitForDraft(section.id);
+      await waitForDraft(lesson.id);
       if (wantAssessment.current) {
-        const assessment = await bff(`/sections/${section.id}/assessments/generate`, assessmentSchema, {
+        const assessment = await bff(`/lessons/${lesson.id}/assessments/generate`, assessmentSchema, {
           method: 'POST',
           body: { instructions: (next.description || next.title).slice(0, 4000) },
-          headers: { 'idempotency-key': `asm-${section.id}` },
+          headers: { 'idempotency-key': `asm-${lesson.id}` },
         });
         onLeave?.();
         router.push(teacherAssessmentHref(path, courseId, assessment.id));
         return;
       }
-      // Open the new section straight away, with all its parts.
+      // Open the new lesson straight away, with all its parts.
       onLeave?.();
-      router.push(teacherSectionHref(path, courseId, section.id));
+      router.push(teacherLessonHref(path, courseId, lesson.id));
     } catch (e) {
       router.refresh();
       setError(errText(t, e));
@@ -115,11 +116,11 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
     }
   }
 
-  async function waitForDraft(sectionId: string) {
+  async function waitForDraft(lessonId: string) {
     for (let i = 0; i < 60; i++) {
-      const detail = await bff(`/sections/${sectionId}`, sectionDetailSchema);
-      if (detail.section.status === 'review' || detail.section.status === 'ready') return detail;
-      if (detail.section.status === 'failed') throw new ClientApiError(502, detail.section.lastError ?? 'UNKNOWN');
+      const detail = await bff(`/lessons/${lessonId}`, lessonDetailSchema);
+      if (detail.lesson.status === 'review' || detail.lesson.status === 'ready') return detail;
+      if (detail.lesson.status === 'failed') throw new ClientApiError(502, detail.lesson.lastError ?? 'UNKNOWN');
       await sleep(2000);
     }
     throw new ClientApiError(504, 'UNKNOWN');
@@ -162,14 +163,14 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   async function generateAssist() {
     if (busy || step !== 'story') return;
     if (!draft.description.trim() && !refs.length) {
-      setError(t.errors.SECTION_NEEDS_TOPIC);
+      setError(t.errors.LESSON_NEEDS_TOPIC);
       return;
     }
     setBusy(true);
     setAssisting(true);
     setError(null);
     try {
-      const r = await bff(`/courses/${courseId}/section-assist`, z.object({ text: z.string() }), {
+      const r = await bff(`/courses/${courseId}/lesson-assist`, z.object({ text: z.string() }), {
         method: 'POST',
         body: {
           task: step,
@@ -196,6 +197,8 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
     const bad = picked.map((f) => ({ f, problem: refFileProblem(f) })).filter((x) => x.problem);
     const ok = picked.filter((f) => !refFileProblem(f) && !pending.some((p) => p.name === f.name && p.size === f.size));
     setPending([...pending, ...ok].slice(0, MAX_PENDING));
+    // Attached files are sent with the send button: select it, so Enter sends them.
+    if (ok.length) requestAnimationFrame(() => sendRef.current?.focus());
     const first = bad[0];
     setFileNote(first?.problem ? `${first.f.name}: ${t.refs[first.problem]}` : pending.length + ok.length > MAX_PENDING ? t.build.tooManyFiles.replace('{n}', String(MAX_PENDING)) : null);
   }
@@ -204,7 +207,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
     if (!list.length || busy || step !== 'refs') return;
     setBusy(true);
     setError(null);
-    const added: SectionRef[] = [];
+    const added: LessonRef[] = [];
     const names: string[] = [];
     try {
       for (const file of list) {
@@ -268,7 +271,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
   function editSettings() {
     if (createdId) {
       onLeave?.();
-      router.push(teacherSectionHref(path, courseId, createdId));
+      router.push(teacherLessonHref(path, courseId, createdId));
       return;
     }
     setStep('name');
@@ -280,7 +283,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
       setBusy(true);
       setError(null);
       try {
-        const assessment = await bff(`/sections/${createdId}/assessments/generate`, assessmentSchema, {
+        const assessment = await bff(`/lessons/${createdId}/assessments/generate`, assessmentSchema, {
           method: 'POST',
           body: { instructions: (draft.description || draft.title).slice(0, 4000) },
           headers: { 'idempotency-key': `asm-${createdId}-${Date.now()}` },
@@ -311,7 +314,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
                 ? t.build.asksPh
                 : t.build.descPh;
 
-  // Editable until the section is created, then a read-only record of the choice.
+  // Editable until the lesson is created, then a read-only record of the choice.
   const editable = step === 'mode' || step === 'description' || step === 'story';
   const optional = step === 'name' || (step === 'description' && draft.hasRefs) || step === 'story' || step === 'asks';
   function docToggles(ids: string[]) {
@@ -381,7 +384,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
                 { label: t.build.modeGeneral, icon: Globe, disabled: busy, onClick: () => void answer(t.build.modeGeneral) },
               ]
             : []),
-          { label: t.addSection, onClick: restart },
+          { label: t.addLesson, onClick: restart },
           { label: t.addAssessment, onClick: () => void addAssessment() },
           { label: t.editSettings, onClick: editSettings },
         ]}
@@ -413,11 +416,11 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
           <p className="px-2 py-1 text-[15px] text-subtle">{placeholder}</p>
         ) : (
         <>
-        <label className="sr-only" htmlFor="m3-section-composer">
+        <label className="sr-only" htmlFor="m3-lesson-composer">
           {placeholder}
         </label>
         <Textarea
-          id="m3-section-composer"
+          id="m3-lesson-composer"
           ref={composer}
           value={input}
           onChange={(e) => setInput(e.target.value)}
@@ -497,7 +500,7 @@ export function SectionCreateChat({ t, chat, courseId, onLeave }: { t: T; chat: 
           ) : (
             <span />
           )}
-          <Button type="submit" size="icon-lg" disabled={busy || ((step === 'mode' || step === 'done') && !input.trim()) || (step === 'refs' && !pending.length)} aria-label={chat.send} className="rounded-full disabled:opacity-40">
+          <Button ref={sendRef} type="submit" size="icon-lg" disabled={busy || ((step === 'mode' || step === 'done') && !input.trim()) || (step === 'refs' && !pending.length)} aria-label={chat.send} className={`rounded-full disabled:opacity-40 ${step === 'refs' && pending.length ? 'ring-3 ring-ring/50' : ''}`}>
             <Icon name="send" size={18} />
           </Button>
         </div>

@@ -18,7 +18,7 @@ export const QUESTION_TYPES: ReadonlySet<PartType> = new Set(['interactive_quest
 
 const date = z.coerce.date();
 
-/** Audience and teaching settings: set on the course, inherited by sections. A null level = the AI chooses. */
+/** Audience and teaching settings: set on the course, inherited by lessons. A null level = the AI chooses. */
 export const DIFFICULTY = ['beginner', 'intermediate', 'advanced'] as const;
 export const VOCABULARY = ['simple', 'standard', 'technical'] as const;
 export const DEPTH = ['overview', 'standard', 'in_depth'] as const;
@@ -36,7 +36,7 @@ export const audienceSchema = z.object({
 });
 export type Audience = z.output<typeof audienceSchema>;
 export const EMPTY_AUDIENCE: Audience = audienceSchema.parse({});
-/** Section overrides: an absent key inherits the course. */
+/** Lesson overrides: an absent key inherits the course. */
 export const audienceOverrideSchema = z.object({
   difficulty: z.enum(DIFFICULTY).nullable().optional(),
   vocabulary: z.enum(VOCABULARY).nullable().optional(),
@@ -70,7 +70,14 @@ export const courseSchema = z.object({
   narrationVoice: z.string().default('auto'),
   narrationAccent: z.string().default(''),
   status: z.string(),
-  sectionCount: z.number(),
+  visibility: z.enum(['private', 'public']).catch('private'),
+  profileVisible: z.boolean().catch(false),
+  sourceCourseId: z.uuid().nullable().catch(null),
+  /** The caller's standing: the creator, or a teacher an organization assigned (editor: may also edit). */
+  access: z.enum(['owner', 'editor', 'teacher', 'viewer']).catch('owner'),
+  /** Whose recorded voice narrates the course for every listener; null = a server voice. */
+  narrator: z.string().nullable().catch(null),
+  lessonCount: z.number(),
   /** When the logo last changed (its cache key), or null without one. */
   logoAt: z.string().nullable().catch(null),
   bannerAt: z.string().nullable().catch(null),
@@ -90,7 +97,7 @@ export const COURSE_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 export const isCourseImageFile = (f: File) => COURSE_IMAGE_ACCEPT.split(',').includes(f.type) && f.size <= COURSE_IMAGE_MAX_BYTES;
 export const courseImageAtSchema = z.object({ at: z.string() });
 
-export const sectionSchema = z.object({
+export const lessonSchema = z.object({
   id: z.uuid(),
   courseId: z.uuid(),
   position: z.number(),
@@ -161,7 +168,7 @@ export const diagramSchema = z.object({
   series: z.array(z.object({ name: z.string(), points: z.array(z.object({ label: z.string(), value: z.number() })).default([]) })).default([]),
   citedExcerpts: z.array(z.string()).default([]),
 });
-export type SectionDiagram = z.output<typeof diagramSchema>;
+export type LessonDiagram = z.output<typeof diagramSchema>;
 export type DiagramFocus = z.output<typeof diagramFocusSchema>;
 export type DiagramCue = z.output<typeof diagramCueSchema>;
 export type MaterialView = 'diagram' | 'image' | 'page' | 'chat';
@@ -170,7 +177,7 @@ export const partSchema = z.object({
   id: z.uuid(),
   /** Stable across edits, reorders and regeneration; part videos attach to it. */
   partKey: z.string().catch(''),
-  sectionId: z.uuid(),
+  lessonId: z.uuid(),
   position: z.number(),
   type: z.enum(PART_TYPES),
   title: z.string(),
@@ -221,10 +228,10 @@ export const documentSchema = z.object({
 export const documentListSchema = z.object({ items: z.array(documentSchema) });
 export const jobSchema = z.object({ id: z.uuid(), status: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']), errorCode: z.string().nullable(), phase: z.string().nullable() });
 
-export const courseDetailSchema = z.object({ course: courseSchema, sections: z.array(sectionSchema) });
-/** PATCH /courses/:id: generated sections whose content no longer matches the new settings. */
-export const courseUpdateSchema = courseSchema.extend({ affectedSections: z.array(z.object({ id: z.uuid(), title: z.string() })).default([]) });
-/** AI-generated plan awaiting the teacher's review; nothing is saved to the section until it is accepted. */
+export const courseDetailSchema = z.object({ course: courseSchema, lessons: z.array(lessonSchema) });
+/** PATCH /courses/:id: generated lessons whose content no longer matches the new settings. */
+export const courseUpdateSchema = courseSchema.extend({ affectedLessons: z.array(z.object({ id: z.uuid(), title: z.string() })).default([]) });
+/** AI-generated plan awaiting the teacher's review; nothing is saved to the lesson until it is accepted. */
 export const draftSchema = z.object({
   title: z.string(),
   summary: z.string(),
@@ -240,26 +247,28 @@ export const draftSchema = z.object({
   contextWarning: z.string().nullable(),
   unusedVisuals: z.array(z.string()).default([]),
 });
-export type SectionDraft = z.infer<typeof draftSchema>;
-/** POST /sections/:id/tutor: an adapted part or feedback on an answer (never carries answer keys). */
+export type LessonDraft = z.infer<typeof draftSchema>;
+/** POST /lessons/:id/tutor: an adapted part or feedback on an answer (never carries answer keys). */
 export const tutorTurnSchema = z.discriminatedUnion('task', [
   z.object({ task: z.literal('adapt'), content: z.string(), narration: z.string(), cues: z.array(diagramCueSchema).optional() }),
   z.object({ task: z.literal('feedback'), verdict: z.enum(['correct', 'partial', 'incorrect', 'noted', 'skipped']), feedback: z.string(), narration: z.string() }),
 ]);
 export type TutorTurn = z.output<typeof tutorTurnSchema>;
-export const sectionDetailSchema = z.object({
-  section: sectionSchema,
+export const lessonDetailSchema = z.object({
+  lesson: lessonSchema,
   parts: z.array(partSchema),
   draft: draftSchema.nullable(),
   diagrams: z.array(diagramSchema).default([]),
   courseAudience: audienceSchema.default(EMPTY_AUDIENCE),
+  canEdit: z.boolean().catch(true),
 });
 
 export type Course = z.output<typeof courseSchema>;
-export type Section = z.output<typeof sectionSchema>;
+export type LessonDetail = z.output<typeof lessonDetailSchema>;
+export type Lesson = z.output<typeof lessonSchema>;
 export type Part = z.output<typeof partSchema>;
 export type CourseDocument = z.output<typeof documentSchema>;
-export type SectionRef = Section['references'][number];
+export type LessonRef = Lesson['references'][number];
 export type SourceMode = 'general' | 'references_only' | 'references_and_general';
 
 export const ASSESSMENT_Q_TYPES = ['multiple_choice', 'true_false', 'short_answer', 'essay'] as const;
@@ -267,7 +276,7 @@ export type AssessmentQType = (typeof ASSESSMENT_Q_TYPES)[number];
 export const assessmentSchema = z.object({
   id: z.uuid(),
   courseId: z.uuid(),
-  sectionId: z.uuid(),
+  lessonId: z.uuid(),
   title: z.string(),
   instructions: z.string(),
   source: z.enum(['manual', 'ai']),
@@ -309,11 +318,11 @@ export const learningSessionSchema = z.object({
   kind: z.enum(['preview', 'student']),
   status: z.enum(['active', 'finished']),
   /** 'part': a single-part preview that ends after that part. */
-  scope: z.enum(['section', 'part']),
+  scope: z.enum(['lesson', 'part']),
   version: z.number(),
   courseTitle: z.string(),
   language: z.enum(['ar', 'en']),
-  section: z.object({ id: z.uuid(), title: z.string(), index: z.number(), count: z.number() }),
+  lesson: z.object({ id: z.uuid(), title: z.string(), index: z.number(), count: z.number() }),
   part: z
     .object({
       index: z.number(),
@@ -334,7 +343,7 @@ export const learningSessionSchema = z.object({
     .nullable(),
   /** The part is done and its video is showing; Continue / Skip moves on. */
   videoStage: z.boolean().catch(false),
-  /** Course outline: section ids, titles and part titles only (no content or answers). */
+  /** Course outline: lesson ids, titles and part titles only (no content or answers). */
   syllabus: z.array(z.object({ id: z.uuid(), title: z.string(), parts: z.array(z.string()) })),
   attempts: z.number(),
   maxAttempts: z.number(),
@@ -342,7 +351,7 @@ export const learningSessionSchema = z.object({
   asksUsed: z.number().int().catch(0),
   diagrams: z.array(diagramSchema),
   messages: z.array(
-    z.object({ id: z.uuid(), role: z.enum(['tutor', 'learner']), text: z.string(), sectionId: z.uuid(), partIndex: z.number(), highlights: sessionHighlight.nullable(), illustration: z.boolean().catch(false), createdAt: date }),
+    z.object({ id: z.uuid(), role: z.enum(['tutor', 'learner']), text: z.string(), lessonId: z.uuid(), partIndex: z.number(), highlights: sessionHighlight.nullable(), illustration: z.boolean().catch(false), check: z.object({ kind: z.enum(['choice', 'yes_no', 'text', 'clear']), options: z.array(z.object({ id: z.string(), text: z.string() })) }).nullable().catch(null), createdAt: date }),
   ),
 });
 export type LearningSession = z.output<typeof learningSessionSchema>;

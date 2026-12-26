@@ -23,7 +23,7 @@ import {
   type Assessment,
   type AssessmentQType,
   type AssessmentQuestion,
-  type Section,
+  type Lesson,
 } from './types';
 
 type T = Dictionary['courses'];
@@ -35,8 +35,8 @@ const STATUS_TONE: Record<Assessment['status'], string> = {
 };
 const field = 'rounded-xl';
 
-/** A section's assessments. Nothing is created without an explicit teacher action. */
-export function SectionAssessments({ t, lang, courseId, section }: { t: T; lang: string; courseId: string; section: Section }) {
+/** A lesson's assessments. Nothing is created without an explicit teacher action. */
+export function LessonAssessments({ t, lang, courseId, lesson }: { t: T; lang: string; courseId: string; lesson: Lesson }) {
   const a = t.assess;
   const router = useRouter();
   const [items, setItems] = useState<Assessment[] | null>(null);
@@ -49,11 +49,11 @@ export function SectionAssessments({ t, lang, courseId, section }: { t: T; lang:
   const [title, setTitle] = useState('');
 
   const load = useCallback(async () => {
-    setItems((await bff(`/sections/${section.id}/assessments`, assessmentListSchema)).items);
-  }, [section.id]);
+    setItems((await bff(`/lessons/${lesson.id}/assessments`, assessmentListSchema)).items);
+  }, [lesson.id]);
   useEffect(() => {
     let live = true;
-    bff(`/sections/${section.id}/assessments`, assessmentListSchema).then(
+    bff(`/lessons/${lesson.id}/assessments`, assessmentListSchema).then(
       (r) => {
         if (live) setItems(r.items);
       },
@@ -64,7 +64,7 @@ export function SectionAssessments({ t, lang, courseId, section }: { t: T; lang:
     return () => {
       live = false;
     };
-  }, [section.id]);
+  }, [lesson.id]);
   const generating = items?.some((x) => x.status === 'generating') ?? false;
   useEffect(() => {
     if (!generating) return;
@@ -87,13 +87,13 @@ export function SectionAssessments({ t, lang, courseId, section }: { t: T; lang:
     }
   }
   const generate = (body: { instructions: string; title?: string; questionCount?: number; types?: AssessmentQType[] }) =>
-    run(() => bff(`/sections/${section.id}/assessments/generate`, assessmentSchema, { method: 'POST', body, headers: { 'idempotency-key': `asm-${section.id}-${Date.now()}` } }));
+    run(() => bff(`/lessons/${lesson.id}/assessments/generate`, assessmentSchema, { method: 'POST', body, headers: { 'idempotency-key': `asm-${lesson.id}-${Date.now()}` } }));
 
   return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-card" aria-labelledby={`assess-${section.id}`}>
+    <section className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-card" aria-labelledby={`assess-${lesson.id}`}>
       <div className="flex items-center gap-2">
         <ClipboardList className="size-4 text-subtle" aria-hidden="true" />
-        <h2 id={`assess-${section.id}`} className="font-semibold">
+        <h2 id={`assess-${lesson.id}`} className="font-semibold">
           {a.title}
         </h2>
       </div>
@@ -149,11 +149,11 @@ export function SectionAssessments({ t, lang, courseId, section }: { t: T; lang:
         <p className="text-sm text-subtle">{a.none}</p>
       )}
 
-      {section.suggestedAssessments.length ? (
+      {lesson.suggestedAssessments.length ? (
         <div className="flex flex-col gap-1.5">
           <p className="text-sm font-medium">{a.suggestions}</p>
           <ul className="flex flex-wrap gap-2">
-            {section.suggestedAssessments.map((s) => (
+            {lesson.suggestedAssessments.map((s) => (
               <li key={s}>
                 <Button variant="ghost"
                   type="button"
@@ -185,13 +185,13 @@ export function SectionAssessments({ t, lang, courseId, section }: { t: T; lang:
           }}
         >
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`ai-ins-${section.id}`}>{a.instructions}</Label>
-            <Textarea id={`ai-ins-${section.id}`} rows={3} maxLength={4000} value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder={a.instructionsPh} className={`${field} bg-white`} />
+            <Label htmlFor={`ai-ins-${lesson.id}`}>{a.instructions}</Label>
+            <Textarea id={`ai-ins-${lesson.id}`} rows={3} maxLength={4000} value={instructions} onChange={(e) => setInstructions(e.target.value)} placeholder={a.instructionsPh} className={`${field} bg-white`} />
           </div>
           <div className="flex flex-wrap items-end gap-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`ai-n-${section.id}`}>{a.count}</Label>
-              <Input id={`ai-n-${section.id}`} type="number" min={1} max={30} value={count} onChange={(e) => setCount(Math.min(30, Math.max(1, Number(e.target.value) || 1)))} className={`${field} w-24 bg-white`} />
+              <Label htmlFor={`ai-n-${lesson.id}`}>{a.count}</Label>
+              <Input id={`ai-n-${lesson.id}`} type="number" min={1} max={30} value={count} onChange={(e) => setCount(Math.min(30, Math.max(1, Number(e.target.value) || 1)))} className={`${field} w-24 bg-white`} />
             </div>
             <fieldset className="flex flex-wrap gap-3">
               <legend className="mb-1.5 text-sm font-medium">{a.types}</legend>
@@ -222,7 +222,7 @@ export function SectionAssessments({ t, lang, courseId, section }: { t: T; lang:
             setBusy(true);
             setError(null);
             try {
-              const created = await bff(`/sections/${section.id}/assessments`, assessmentSchema, { method: 'POST', body: { title } });
+              const created = await bff(`/lessons/${lesson.id}/assessments`, assessmentSchema, { method: 'POST', body: { title } });
               router.push(`/${lang}/teacher/courses/${courseId}/assessments/${created.id}`);
             } catch (err) {
               setError(errText(t, err));
@@ -231,8 +231,8 @@ export function SectionAssessments({ t, lang, courseId, section }: { t: T; lang:
           }}
         >
           <div className="flex min-w-60 flex-1 flex-col gap-1.5">
-            <Label htmlFor={`m-title-${section.id}`}>{a.titleLabel}</Label>
-            <Input id={`m-title-${section.id}`} required minLength={2} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={a.titlePh} className={`${field} bg-white`} />
+            <Label htmlFor={`m-title-${lesson.id}`}>{a.titleLabel}</Label>
+            <Input id={`m-title-${lesson.id}`} required minLength={2} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={a.titlePh} className={`${field} bg-white`} />
           </div>
           <Button type="submit" disabled={busy || title.trim().length < 2} className="rounded-xl">
             {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Plus aria-hidden="true" />}
@@ -293,7 +293,7 @@ export function AssessmentEditor({ t, backHref, initial }: { t: T; backHref: str
     <div className="flex flex-col gap-4">
       <Link href={backHref} className="flex items-center gap-1 self-start text-sm text-subtle hover:underline">
         <ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden="true" />
-        {a.backToSection}
+        {a.backToLesson}
       </Link>
 
       <div className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-card">

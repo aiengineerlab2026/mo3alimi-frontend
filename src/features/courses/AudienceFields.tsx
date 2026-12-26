@@ -154,8 +154,8 @@ export function CourseAudienceFields({
   );
 }
 
-/** Section overrides: every field starts as "use the course setting". */
-export function SectionAudienceFields({
+/** Lesson overrides: every field starts as "use the course setting". */
+export function LessonAudienceFields({
   t,
   course,
   audience,
@@ -178,7 +178,7 @@ export function SectionAudienceFields({
   return (
     <fieldset className="flex flex-col gap-3" disabled={disabled}>
       <legend className="sr-only">{t.aud.title}</legend>
-      <p className="text-xs text-subtle">{t.aud.sectionHint}</p>
+      <p className="text-xs text-subtle">{t.aud.lessonHint}</p>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="sec-aud-target">{t.audience}</Label>
         <Textarea
@@ -186,7 +186,7 @@ export function SectionAudienceFields({
           rows={2}
           maxLength={500}
           value={audience}
-          placeholder={course.targetAudience ? t.aud.sectionAudiencePh.replace('{value}', course.targetAudience) : t.aud.audiencePh}
+          placeholder={course.targetAudience ? t.aud.lessonAudiencePh.replace('{value}', course.targetAudience) : t.aud.audiencePh}
           onChange={(e) => onChange(e.target.value, override)}
           className="min-h-[4rem] rounded-xl"
         />

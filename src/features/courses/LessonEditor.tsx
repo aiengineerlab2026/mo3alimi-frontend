@@ -11,12 +11,13 @@ import { LessonNotes } from './LessonNotes';
 import { clearLessonNotes, loadLessonNotes } from './lesson-notes';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/i18n/get-dictionary';
-import { setSectionPartsOffer, STUDENT_PREVIEW_EVENT, type StudentPreviewRequest } from '@/features/shell/section-parts-offer';
+import { setLessonPartsOffer, STUDENT_PREVIEW_EVENT, type StudentPreviewRequest } from '@/features/shell/lesson-parts-offer';
 import { bff } from './client-api';
 import { errText } from './CourseForms';
 import { PartVideoManager } from './PartVideoManager';
 import { partsFromDraft } from './preview-parts';
-import { visualSchema, assessmentSchema, jobSchema, partSchema, partVideoListSchema, type PartVideo, QUESTION_TYPES, sectionDetailSchema, sectionSchema, type Audience, type Part, type Section, type SectionDiagram, type SectionDraft } from './types';
+import { COURSE_SAVED_EVENT } from './course-saved';
+import { visualSchema, assessmentSchema, jobSchema, partSchema, partVideoListSchema, type PartVideo, QUESTION_TYPES, lessonDetailSchema, lessonSchema, type Audience, type Part, type Lesson, type LessonDiagram, type LessonDraft } from './types';
 
 type T = Dictionary['courses'];
 // Parts saved before the tutor redesign may hold {{pN}}/{{answer}} slots; the tutor rewrites them at play time.
@@ -28,24 +29,24 @@ const sortedJson = (o: object) => JSON.stringify(Object.entries(o).sort(([a], [b
 const PART_TITLE_MS = 2000;
 const partImageSchema = z.object({ visual: visualSchema });
 
-export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasVoice, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; courseTitle: string; hasVoice: boolean; initial: { section: Section; parts: Part[]; draft: SectionDraft | null; diagrams?: SectionDiagram[]; courseAudience: Audience } }) {
+export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVoice, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; courseTitle: string; hasVoice: boolean; initial: { lesson: Lesson; parts: Part[]; draft: LessonDraft | null; diagrams?: LessonDiagram[]; courseAudience: Audience } }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const { section, parts, draft } = data;
+  const { lesson, parts, draft } = data;
   const companion = useCompanion();
-  const review = section.status === 'review' && draft ? draft : null;
-  const previewParts = review ? partsFromDraft(section.id, review) : parts;
+  const review = lesson.status === 'review' && draft ? draft : null;
+  const previewParts = review ? partsFromDraft(lesson.id, review) : parts;
   const diagrams = useMemo(() => review?.diagrams ?? data.diagrams ?? [], [review?.diagrams, data.diagrams]);
   const diagramsJson = JSON.stringify(diagrams);
   const reload = useCallback(async () => {
-    setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
-  }, [section.id]);
+    setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
+  }, [lesson.id]);
 
   /**
-   * Shows a part in the material panel: its title for 2 s, then its image/page. A part without one gets an
-   * illustration generated from its text (stored with the part, so it is made once). The latest pick wins.
+   * Shows a part in the material panel: its title for 2 s, then its image/page. A non-question part without one
+   * gets an illustration generated from its text (stored with the part, so it is made once). The latest pick wins.
    */
   const showSeq = useRef(0);
   const showPart = useCallback(
@@ -57,10 +58,12 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
       await new Promise((r) => setTimeout(r, PART_TITLE_MS));
       if (showSeq.current !== my) return;
       let visual = p.visuals[0];
+      // Question-only parts get no AI illustration: the question stays on its title card.
+      if (!visual && QUESTION_TYPES.has(p.type)) return;
       if (!visual) {
         showCompanionCard({ title: p.title, status: 'generating' });
         try {
-          visual = (await bff(`/sections/${section.id}/part-image`, partImageSchema, { method: 'POST', body: { partKey: p.partKey, source: review ? 'draft' : 'saved' } })).visual;
+          visual = (await bff(`/lessons/${lesson.id}/part-image`, partImageSchema, { method: 'POST', body: { partKey: p.partKey, source: review ? 'draft' : 'saved' } })).visual;
           void reload().catch(() => {});
         } catch {
           if (showSeq.current === my) showCompanionCard({ title: p.title, status: 'failed' });
@@ -70,27 +73,27 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
       }
       playCompanion({ diagrams, focus: null, visuals: [visual], highlight: { nodes: [], edges: [] } });
     },
-    [previewParts, diagrams, section.id, review, reload],
+    [previewParts, diagrams, lesson.id, review, reload],
   );
-  // A section that just finished generating opens on its first part.
-  const wasGenerating = useRef(section.status === 'generating');
+  // A lesson that just finished generating opens on its first part.
+  const wasGenerating = useRef(lesson.status === 'generating');
   useEffect(() => {
-    if (section.status === 'generating') wasGenerating.current = true;
+    if (lesson.status === 'generating') wasGenerating.current = true;
     else if (wasGenerating.current) {
       wasGenerating.current = false;
       void showPart(0);
     }
-  }, [section.status, showPart]);
+  }, [lesson.status, showPart]);
   // Part videos, by part key (ready ones; the newest wins).
   const [videos, setVideos] = useState<ReadonlyMap<string, PartVideo>>(() => new Map());
   const fetchVideos = useCallback(async () => {
-    const list = await bff(`/sections/${section.id}/videos`, partVideoListSchema).catch(() => ({ items: [] as PartVideo[] }));
+    const list = await bff(`/lessons/${lesson.id}/videos`, partVideoListSchema).catch(() => ({ items: [] as PartVideo[] }));
     const byKey = new Map<string, PartVideo>();
     for (const x of list.items) if (x.status === 'ready' && !byKey.has(x.partKey)) byKey.set(x.partKey, x);
     return byKey;
-  }, [section.id]);
+  }, [lesson.id]);
   const loadVideos = useCallback(async () => setVideos(await fetchVideos()), [fetchVideos]);
-  // Again after every section change: deleting or regenerating parts removes their videos.
+  // Again after every lesson change: deleting or regenerating parts removes their videos.
   useEffect(() => {
     let alive = true;
     void fetchVideos().then((v) => {
@@ -105,15 +108,15 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
   useEffect(() => {
     primeCompanion(JSON.parse(diagramsJson) as typeof diagrams);
   }, [diagramsJson, companionEmpty]);
-  useEffect(() => () => setCompanion(null), [section.id]);
+  useEffect(() => () => setCompanion(null), [lesson.id]);
   useEffect(() => {
-    void loadLessonNotes(section.id);
+    void loadLessonNotes(lesson.id);
     return () => clearLessonNotes();
-  }, [section.id]);
+  }, [lesson.id]);
 
   useEffect(() => {
     window.dispatchEvent(new Event('m3:show-chat'));
-  }, [section.id]);
+  }, [lesson.id]);
 
   useEffect(() => {
     const labels = {
@@ -124,9 +127,9 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
       question: t.f.question,
       preview: t.previewPart,
       audience: t.audience,
-      description: t.sectionDesc,
-      askLimit: t.sectionAskLimit,
-      askLimitHint: t.sectionAskLimitHint,
+      description: t.lessonDesc,
+      askLimit: t.lessonAskLimit,
+      askLimitHint: t.lessonAskLimitHint,
       instructions: t.assess.instructions,
       instructionsPh: t.assess.instructionsPh,
       generate: t.assess.generate,
@@ -143,13 +146,13 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
       companionTitle: t.companionTitle,
       unitNames: t.refs.unit,
     };
-    setSectionPartsOffer({
-      busy: busy || section.status === 'generating',
+    setLessonPartsOffer({
+      busy: busy || lesson.status === 'generating',
       labels,
       lang: courseLang,
       hasVoice,
       courseTitle,
-      sectionTitle: review?.title || section.title || t.untitledSection,
+      lessonTitle: review?.title || lesson.title || t.untitledLesson,
       parts: previewParts.map((p) => ({
         key: p.id,
         typeLabel: t.partType[p.type],
@@ -166,32 +169,32 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
       })),
       unusedVisuals: review?.unusedVisuals ?? [],
       diagrams,
-      settings: { title: section.title, audience: section.targetAudience, description: section.description, override: section.audienceOverride, courseAudience: data.courseAudience, askLimit: section.askLimit, narrationVoice: section.narrationVoice },
+      settings: { title: lesson.title, audience: lesson.targetAudience, description: lesson.description, override: lesson.audienceOverride, courseAudience: data.courseAudience, askLimit: lesson.askLimit, narrationVoice: lesson.narrationVoice },
       coursesT: t,
-      suggestedAssessments: review?.suggestedAssessments ?? section.suggestedAssessments,
+      suggestedAssessments: review?.suggestedAssessments ?? lesson.suggestedAssessments,
       // Only once there is something to preview; the draft under review is what the teacher sees.
       showPart: (i) => void showPart(i),
       previewPart: previewParts.length
-        ? (part) => window.dispatchEvent(new CustomEvent<StudentPreviewRequest>(STUDENT_PREVIEW_EVENT, { detail: { sectionId: section.id, source: review ? 'draft' : 'saved', part } }))
+        ? (part) => window.dispatchEvent(new CustomEvent<StudentPreviewRequest>(STUDENT_PREVIEW_EVENT, { detail: { lessonId: lesson.id, source: review ? 'draft' : 'saved', part } }))
         : undefined,
       renderVideo: (i) => {
         const key = previewParts[i]?.partKey;
-        return key ? <PartVideoManager key={key} t={t} sectionId={section.id} partKey={key} video={videos.get(key)} onChanged={loadVideos} /> : null;
+        return key ? <PartVideoManager key={key} t={t} lessonId={lesson.id} partKey={key} video={videos.get(key)} onChanged={loadVideos} /> : null;
       },
       saveSettings: async (next) => {
         setError(null);
         try {
-          await bff(`/sections/${section.id}`, sectionSchema, {
+          await bff(`/lessons/${lesson.id}`, lessonSchema, {
             method: 'PATCH',
             body: { title: next.title, targetAudience: next.audience, description: next.description, audienceOverride: next.override, askLimit: next.askLimit, narrationVoice: next.narrationVoice },
           });
           // Content made with the old audience settings: offer to regenerate (a new draft; saved parts stay until accepted).
-          const audienceChanged = next.audience !== section.targetAudience || sortedJson(next.override) !== sortedJson(section.audienceOverride);
-          const generated = section.status === 'review' || data.parts.length > 0;
-          if (audienceChanged && generated && confirm(t.aud.confirmRegenerateSection)) {
-            await bff(`/sections/${section.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `aud-${section.id}-${Date.now()}` } });
+          const audienceChanged = next.audience !== lesson.targetAudience || sortedJson(next.override) !== sortedJson(lesson.audienceOverride);
+          const generated = lesson.status === 'review' || data.parts.length > 0;
+          if (audienceChanged && generated && confirm(t.aud.confirmRegenerateLesson)) {
+            await bff(`/lessons/${lesson.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `aud-${lesson.id}-${Date.now()}` } });
           }
-          setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
+          setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
         } catch (e) {
           setError(errText(t, e));
           throw e;
@@ -201,10 +204,10 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
         setBusy(true);
         setError(null);
         try {
-          const created = await bff(`/sections/${section.id}/assessments/generate`, assessmentSchema, {
+          const created = await bff(`/lessons/${lesson.id}/assessments/generate`, assessmentSchema, {
             method: 'POST',
             body: { instructions },
-            headers: { 'idempotency-key': `asm-${section.id}-${Date.now()}` },
+            headers: { 'idempotency-key': `asm-${lesson.id}-${Date.now()}` },
           });
           router.push(`/${lang}/teacher/courses/${courseId}/assessments/${created.id}`);
         } catch (e) {
@@ -220,13 +223,13 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
           const current = review ?? null;
           if (current) {
             const nextParts = current.parts.map((p, j) => (j === index ? { ...p, title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus, material: next.material } : p));
-            await bff(`/sections/${section.id}/draft`, sectionDetailSchema, { method: 'PUT', body: { ...current, parts: nextParts } });
+            await bff(`/lessons/${lesson.id}/draft`, lessonDetailSchema, { method: 'PUT', body: { ...current, parts: nextParts } });
           } else {
             const p = data.parts[index];
             if (!p) return;
             await bff(`/parts/${p.id}`, partSchema, { method: 'PATCH', body: { title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus, material: next.material } });
           }
-          setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
+          setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
         } catch (e) {
           setError(errText(t, e));
         }
@@ -237,25 +240,25 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
         try {
           if (review) {
             if (review.parts.length <= 1) return;
-            await bff(`/sections/${section.id}/draft`, sectionDetailSchema, { method: 'PUT', body: { ...review, parts: review.parts.filter((_, j) => j !== index) } });
+            await bff(`/lessons/${lesson.id}/draft`, lessonDetailSchema, { method: 'PUT', body: { ...review, parts: review.parts.filter((_, j) => j !== index) } });
           } else {
             const p = data.parts[index];
             if (!p) return;
             await bff(`/parts/${p.id}`, z.unknown(), { method: 'DELETE' });
           }
-          setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
+          setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
         } catch (e) {
           setError(errText(t, e));
         }
       },
       add:
-        section.status === 'generating' || review
+        lesson.status === 'generating' || review
           ? undefined
           : async () => {
               setError(null);
               try {
-                await bff(`/sections/${section.id}/parts`, partSchema, { method: 'POST', body: { type: 'concept', title: t.partType.concept } });
-                setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
+                await bff(`/lessons/${lesson.id}/parts`, partSchema, { method: 'POST', body: { type: 'concept', title: t.partType.concept } });
+                setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
               } catch (e) {
                 setError(errText(t, e));
               }
@@ -266,8 +269,8 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
             setBusy(true);
             setError(null);
             try {
-              await bff(`/sections/${section.id}/draft/accept`, sectionDetailSchema, { method: 'POST' });
-              setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
+              await bff(`/lessons/${lesson.id}/draft/accept`, lessonDetailSchema, { method: 'POST' });
+              setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
             } catch (e) {
               setError(errText(t, e));
             } finally {
@@ -277,14 +280,14 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
         : undefined,
       // Regenerating only produces a new draft; saved parts stay until it is accepted.
       regenerate:
-        section.status !== 'generating' && (review || data.parts.length)
+        lesson.status !== 'generating' && (review || data.parts.length)
         ? async () => {
-            if (busy || section.status === 'generating') return;
+            if (busy || lesson.status === 'generating') return;
             setBusy(true);
             setError(null);
             try {
-              await bff(`/sections/${section.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `gen-${section.id}-${Date.now()}` } });
-              setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
+              await bff(`/lessons/${lesson.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `gen-${lesson.id}-${Date.now()}` } });
+              setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
             } catch (e) {
               setError(errText(t, e));
             } finally {
@@ -298,8 +301,8 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
             setBusy(true);
             setError(null);
             try {
-              await bff(`/sections/${section.id}/draft/discard`, sectionDetailSchema, { method: 'POST' });
-              setData(await bff(`/sections/${section.id}`, sectionDetailSchema));
+              await bff(`/lessons/${lesson.id}/draft/discard`, lessonDetailSchema, { method: 'POST' });
+              setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
             } catch (e) {
               setError(errText(t, e));
             } finally {
@@ -308,18 +311,25 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
           }
         : undefined,
     });
-    return () => setSectionPartsOffer(null);
-  }, [busy, courseId, courseLang, courseTitle, hasVoice, section.narrationVoice, data.courseAudience, data.parts, diagrams, lang, loadVideos, previewParts, review, router, section.askLimit, section.description, section.audienceOverride, section.id, section.status, section.suggestedAssessments, section.targetAudience, section.title, showPart, t, videos]);
+    return () => setLessonPartsOffer(null);
+  }, [busy, courseId, courseLang, courseTitle, hasVoice, lesson.narrationVoice, data.courseAudience, data.parts, diagrams, lang, loadVideos, previewParts, review, router, lesson.askLimit, lesson.description, lesson.audienceOverride, lesson.id, lesson.status, lesson.suggestedAssessments, lesson.targetAudience, lesson.title, showPart, t, videos]);
 
+
+  // The course-level save bar saved this lesson's draft: show the saved parts.
+  useEffect(() => {
+    const on = () => void reload().catch(() => {});
+    window.addEventListener(COURSE_SAVED_EVENT, on);
+    return () => window.removeEventListener(COURSE_SAVED_EVENT, on);
+  }, [reload]);
 
   // Poll while the background job runs.
   useEffect(() => {
-    if (section.status !== 'generating') return;
+    if (lesson.status !== 'generating') return;
     const h = setInterval(() => void reload().catch(() => {}), 2500);
     return () => {
       clearInterval(h);
     };
-  }, [section.status, reload]);
+  }, [lesson.status, reload]);
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -336,14 +346,14 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
 
   const generate = () =>
     act(async () => {
-      await bff(`/sections/${section.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `gen-${section.id}-${Date.now()}` } });
+      await bff(`/lessons/${lesson.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `gen-${lesson.id}-${Date.now()}` } });
     });
 
 
   const phase =
-    section.phase === 'indexing' ? { title: t.indexing, body: t.indexingBody }
-    : section.phase === 'planning' ? { title: t.planning, body: t.planningBody }
-    : section.phase === 'reviewing' ? { title: t.reviewing, body: t.reviewingBody }
+    lesson.phase === 'indexing' ? { title: t.indexing, body: t.indexingBody }
+    : lesson.phase === 'planning' ? { title: t.planning, body: t.planningBody }
+    : lesson.phase === 'reviewing' ? { title: t.reviewing, body: t.reviewingBody }
     : { title: t.generating, body: t.generatingBody };
 
   return (
@@ -355,7 +365,7 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
         </p>
       ) : null}
 
-      {section.status === 'generating' ? (
+      {lesson.status === 'generating' ? (
         <div role="status" className="flex items-center gap-3 rounded-2xl bg-brand-soft p-4 text-brand-strong shadow-card">
           <Loader2 className="size-5 animate-spin" aria-hidden="true" />
           <div>
@@ -363,12 +373,12 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
             <p className="text-sm">{phase.body}</p>
           </div>
         </div>
-      ) : section.status === 'failed' ? (
+      ) : lesson.status === 'failed' ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-danger/25 bg-danger-soft p-4 text-danger">
           <AlertTriangle className="size-5" aria-hidden="true" />
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{t.failedTitle}</p>
-            <p className="text-sm">{(t.errors as Record<string, string>)[section.lastError ?? ''] ?? t.errors.UNKNOWN}</p>
+            <p className="text-sm">{(t.errors as Record<string, string>)[lesson.lastError ?? ''] ?? t.errors.UNKNOWN}</p>
           </div>
           <Button type="button" onClick={() => void generate()} disabled={busy} className="rounded-xl">
             <RefreshCw aria-hidden="true" />
@@ -382,14 +392,14 @@ export function SectionEditor({ t, lang, courseId, courseLang, courseTitle, hasV
         </Button>
       ) : diagrams.length || companion ? (
         // A playing preview always shows the material frame, with a placeholder for parts without a chart or image.
-        <CompanionView t={t} sectionId={section.id} onChanged={reload} />
+        <CompanionView t={t} lessonId={lesson.id} onChanged={reload} />
       ) : (
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <EmptyPanel />
           <LessonNotes t={t.notes} />
         </div>
       )}
-      {section.status === 'generating' || section.status === 'failed' || (!review && !parts.length) ? <LessonNotes t={t.notes} /> : null}
+      {lesson.status === 'generating' || lesson.status === 'failed' || (!review && !parts.length) ? <LessonNotes t={t.notes} /> : null}
     </div>
   );
 }

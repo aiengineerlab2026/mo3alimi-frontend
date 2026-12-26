@@ -1,6 +1,7 @@
 'use client';
 
 import { LogIn, PanelLeftClose, PanelLeftOpen, UserPlus } from 'lucide-react';
+import { NotesAllowedContext } from '@/lib/notes-allowed';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -161,7 +162,7 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
           <NavLink item={{ href: `${homeHref}?c=new`, label: t.nav.newChat, icon: 'chat' }} collapsed={collapsed} active={false} />
         </>
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-hidden">
+      <div className="-me-2 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pe-2 [scrollbar-color:rgb(255_255_255/.25)_transparent] [scrollbar-width:thin]">
         {nav.groups.map((group) => (
           <div key={group.label ?? group.items.map((it) => it.href).join()} role={group.label ? 'group' : undefined} aria-label={group.label} className="flex flex-col gap-0.5">
             {collapsed || !group.label ? null : (
@@ -233,6 +234,8 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
   const lgPanel = 'bg-[#FBF8F2] lg:rounded-[var(--radius-panel)] lg:border lg:border-[#EFE6D4] dark:border-panel-line dark:bg-panel';
 
   return (
+    // Guests and students may keep lesson notes; staff never see them.
+    <NotesAllowedContext.Provider value={!user || user.role === 'student'}>
     <div className="flex h-dvh flex-col overflow-hidden bg-page lg:p-3.5">
       {/* Mobile top bar */}
       <header className="relative z-50 flex items-center gap-2 border-b border-line bg-panel p-2 lg:hidden">
@@ -315,6 +318,7 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
         </main>
       </div>
     </div>
+    </NotesAllowedContext.Provider>
   );
 }
 

@@ -15,10 +15,12 @@ export function scrollChatToEnd(el: { scrollHeight: number; scrollTop: number } 
 }
 
 /**
- * Keep the chat transcript pinned to the latest message when a new one is added,
- * and while the last message grows (streaming), unless the user scrolled up.
+ * Jumps to the latest message whenever a new one is added (always, even if the user had scrolled up), and keeps it in
+ * view while it grows (streaming, charts, answer controls) unless the user scrolls up meanwhile.
+ * `lastKey` must change with every new item: pass the last visible item's id (plus any transient rows), not a count,
+ * since rows that appear and disappear together can leave a count unchanged.
  */
-export function useStickChatToEnd(itemCount: number) {
+export function useStickChatToEnd(lastKey: string | number) {
   const scroller = useRef<HTMLDivElement>(null);
   const pin = useRef(true);
 
@@ -26,7 +28,7 @@ export function useStickChatToEnd(itemCount: number) {
     pin.current = true;
     const id = requestAnimationFrame(() => scrollChatToEnd(scroller.current));
     return () => cancelAnimationFrame(id);
-  }, [itemCount]);
+  }, [lastKey]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -35,16 +37,20 @@ export function useStickChatToEnd(itemCount: number) {
       pin.current = isNearChatEnd(el);
     };
     el.addEventListener('scroll', onScroll, { passive: true });
-    const inner = el.firstElementChild;
+    return () => el.removeEventListener('scroll', onScroll);
+  }, []);
+
+  // Re-attached on every new item: the transcript's children change (an empty state gives way to the message list),
+  // and a growing reply, chart or answer control must keep the end in view while pinned.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
     const ro = new ResizeObserver(() => {
       if (pin.current) scrollChatToEnd(el);
     });
-    if (inner) ro.observe(inner);
-    return () => {
-      el.removeEventListener('scroll', onScroll);
-      ro.disconnect();
-    };
-  }, []);
+    for (const child of Array.from(el.children)) ro.observe(child);
+    return () => ro.disconnect();
+  }, [lastKey]);
 
   return scroller;
 }

@@ -51,7 +51,7 @@ test('dev admin signs in and sees AI models without credentials', async ({ page 
   await page.getByLabel('Username').fill('admin');
   await page.getByLabel('Password').fill('admin');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await page.waitForURL('**/en/admin');
+  await page.waitForURL('**/en/teacher/courses');
   await page.getByRole('link', { name: 'AI models' }).click();
   await expect(page.getByRole('heading', { name: 'Gemini Flash 3.8' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'GPT Sol' })).toBeVisible();

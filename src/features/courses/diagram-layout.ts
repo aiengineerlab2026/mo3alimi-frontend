@@ -1,5 +1,5 @@
 import dagre from '@dagrejs/dagre';
-import type { SectionDiagram } from './types';
+import type { LessonDiagram } from './types';
 
 export type Direction = 'LR' | 'TB';
 export interface Box {
@@ -25,7 +25,7 @@ export function cardHeight(label: string, description: string) {
   return PAD + 20 + lines(label, 22) * 17 + lines(description, 28) * 15;
 }
 
-function run(diagram: SectionDiagram, direction: Direction): DiagramLayout {
+function run(diagram: LessonDiagram, direction: Direction): DiagramLayout {
   const g = new dagre.graphlib.Graph({ multigraph: true, compound: true });
   const labelled = diagram.edges.some((e) => e.label);
   g.setGraph({ rankdir: direction, nodesep: direction === 'LR' ? 28 : 36, ranksep: labelled ? 84 : 56, marginx: 8, marginy: 8 });
@@ -63,7 +63,7 @@ function run(diagram: SectionDiagram, direction: Direction): DiagramLayout {
  * Graph-aware layout (Dagre: layered, few crossings, no overlaps). Timelines run left to right; anything else takes
  * whichever direction fills the panel best (largest zoom at which the whole diagram fits `aspect` = width / height).
  */
-export function layoutDiagram(diagram: SectionDiagram, aspect = 1.6): DiagramLayout {
+export function layoutDiagram(diagram: LessonDiagram, aspect = 1.6): DiagramLayout {
   if (diagram.kind === 'timeline') return run(diagram, 'LR');
   const fit = (l: DiagramLayout) => Math.min(aspect / Math.max(1, l.width), 1 / Math.max(1, l.height));
   const tb = run(diagram, 'TB');

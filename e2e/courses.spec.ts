@@ -17,7 +17,7 @@ async function register(page: Page, role: 'teacher' | 'student') {
   await page.waitForURL(`**/en/${role}`);
 }
 
-test('teacher uploads several references and picks ranges for a new section', async ({ page }) => {
+test('teacher uploads several references and picks ranges for a new lesson', async ({ page }) => {
   await register(page, 'teacher');
   await page.goto('/en/teacher/courses/new');
   await page.getByLabel('Course title').fill('E2E Physics');
@@ -25,9 +25,9 @@ test('teacher uploads several references and picks ranges for a new section', as
   await page.waitForURL(/\/en\/teacher\/courses\/[0-9a-f-]{36}$/);
   const courseUrl = page.url();
 
-  await page.getByRole('button', { name: 'Add section' }).click();
-  await expect(page.getByText('What is the section name?')).toBeVisible();
-  await page.locator('#m3-section-composer').fill('Motion');
+  await page.getByRole('button', { name: 'Add lesson' }).click();
+  await expect(page.getByText('What is the lesson name?')).toBeVisible();
+  await page.locator('#m3-lesson-composer').fill('Motion');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText(/Add the reference documents/)).toBeVisible();
   await page.locator('input[type=file]').setInputFiles([
@@ -42,7 +42,7 @@ test('teacher uploads several references and picks ranges for a new section', as
   // The course's References tab lists the file.
   await page.goto(`${courseUrl}?tab=references`);
   await expect(page.getByText('motion.txt')).toBeVisible();
-  await expect(page.getByText('3 sections')).toBeVisible();
+  await expect(page.getByText('3 lessons')).toBeVisible();
 });
 
 test('students cannot list or upload course documents through the BFF', async ({ page }) => {
@@ -57,7 +57,7 @@ test('students cannot list or upload course documents through the BFF', async ({
   expect(up.status()).toBe(403);
 });
 
-test('teacher creates a manual assessment for a section; publishing requires answer keys; no Preview tab at course level', async ({ page }) => {
+test('teacher creates a manual assessment for a lesson; publishing requires answer keys; no Preview tab at course level', async ({ page }) => {
   await register(page, 'teacher');
   await page.goto('/en/teacher/courses/new');
   await page.getByLabel('Course title').fill('E2E Assessments');
@@ -65,20 +65,20 @@ test('teacher creates a manual assessment for a section; publishing requires ans
   await page.waitForURL(/\/en\/teacher\/courses\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('link', { name: 'Preview' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Add section' }).click();
-  await page.locator('#m3-section-composer').fill('Inertia');
+  await page.getByRole('button', { name: 'Add lesson' }).click();
+  await page.locator('#m3-lesson-composer').fill('Inertia');
   await page.getByRole('button', { name: 'Send' }).click();
   await page.getByRole('button', { name: 'Send' }).click();
-  await page.locator('#m3-section-composer').fill('Explain inertia with everyday examples.');
+  await page.locator('#m3-lesson-composer').fill('Explain inertia with everyday examples.');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByRole('link', { name: /Inertia/ }).first()).toBeVisible({ timeout: 30_000 });
   await page.getByRole('link', { name: /Inertia/ }).first().click();
-  await page.waitForURL(/\/sections\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole('button', { name: 'Add section' })).toBeVisible();
+  await page.waitForURL(/\/lessons\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('button', { name: 'Add lesson' })).toBeVisible();
 
   // Nothing was created automatically.
   const card = page.getByRole('region', { name: 'Assessments' });
-  await expect(card.getByText('No assessments for this section yet.')).toBeVisible();
+  await expect(card.getByText('No assessments for this lesson yet.')).toBeVisible();
   await card.getByRole('button', { name: 'Create manually' }).click();
   await card.getByLabel('Title').fill('Inertia check');
   await card.getByRole('button', { name: 'Create', exact: true }).click();

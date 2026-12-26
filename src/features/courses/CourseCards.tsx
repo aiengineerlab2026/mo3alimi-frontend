@@ -71,7 +71,7 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
                   )}
                 >
                   <span className={cn('size-1.5 rounded-full', published ? 'bg-success' : 'bg-amber')} aria-hidden="true" />
-                  {published ? t.published : t.draft}
+                  {c.access !== 'owner' ? t.assignedAs[c.access] : published ? t.published : t.draft}
                 </span>
               </div>
               <div className="flex flex-1 flex-col gap-2 px-4 pt-[30px] pb-4">
@@ -80,7 +80,7 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
                 <div className="mt-auto flex flex-wrap gap-x-3.5 gap-y-1.5 pt-1.5 text-[13px] text-subtle">
                   <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                     <Layers className="size-3.5" aria-hidden="true" />
-                    {c.sectionCount} {t.sections}
+                    {c.lessonCount} {t.lessons}
                   </span>
                   <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                     <Globe className="size-3.5" aria-hidden="true" />
@@ -93,7 +93,8 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
                 <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" aria-hidden="true" />
               </div>
             </Link>
-            {/* A sibling of the card link (a button can't sit inside a link), placed over its footer. */}
+            {/* A sibling of the card link (a button can't sit inside a link), placed over its footer. Creators only. */}
+            {c.access === 'owner' ? (
             <DeleteCourseButton
               courseId={c.id}
               label={`${t.deleteCourse}: ${c.title}`}
@@ -101,6 +102,7 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
               failed={t.errors.UNKNOWN}
               className="absolute start-2.5 bottom-2 rounded-lg text-subtle hover:bg-danger-soft hover:text-danger"
             />
+            ) : null}
           </li>
         );
       })}

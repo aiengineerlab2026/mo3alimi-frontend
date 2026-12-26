@@ -8,7 +8,7 @@ import { PromptCard } from './PromptCard';
 const schema = z.object({
   items: z.array(
     z.object({
-      id: z.enum(['section-storyline', 'section-system', 'section-user', 'section-grounding-none', 'section-grounding-refs', 'section-review', 'tutor-system', 'section-diagram-regenerate', 'section-flow-assist', 'section-story-assist']),
+      id: z.enum(['lesson-storyline', 'lesson-system', 'lesson-user', 'lesson-grounding-none', 'lesson-grounding-refs', 'lesson-review', 'tutor-system', 'lesson-diagram-regenerate', 'lesson-flow-assist', 'lesson-story-assist']),
       kind: z.enum(['system', 'user']),
       body: z.string(),
     }),
@@ -18,16 +18,16 @@ const schema = z.object({
 export async function PromptsPage({ lang }: { lang: Locale }) {
   const [{ prompts: t }, { items }] = await Promise.all([getDictionary(lang), authedFetch('/api/v1/prompts', schema)]);
   const titles = {
-    'section-storyline': t.sectionStoryline,
-    'section-system': t.sectionSystem,
-    'section-user': t.sectionUser,
-    'section-grounding-none': t.sectionGroundingNone,
-    'section-grounding-refs': t.sectionGroundingRefs,
-    'section-review': t.sectionReview,
+    'lesson-storyline': t.lessonStoryline,
+    'lesson-system': t.lessonSystem,
+    'lesson-user': t.lessonUser,
+    'lesson-grounding-none': t.lessonGroundingNone,
+    'lesson-grounding-refs': t.lessonGroundingRefs,
+    'lesson-review': t.lessonReview,
     'tutor-system': t.tutorSystem,
-    'section-diagram-regenerate': t.sectionDiagramRegenerate,
-    'section-flow-assist': t.sectionFlowAssist,
-    'section-story-assist': t.sectionStoryAssist,
+    'lesson-diagram-regenerate': t.lessonDiagramRegenerate,
+    'lesson-flow-assist': t.lessonFlowAssist,
+    'lesson-story-assist': t.lessonStoryAssist,
   } as const;
   return (
     <Page>

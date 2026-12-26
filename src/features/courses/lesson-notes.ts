@@ -7,9 +7,9 @@ import { lessonNotesSchema, type LessonNotes, type NoteItem } from './types';
 
 export type NoteClip = Omit<NoteItem, 'id'>;
 
-type Snapshot = { sectionId: string | null; notes: LessonNotes; status: 'idle' | 'loading' | 'ready' | 'error'; notice: string | null; open: boolean };
+type Snapshot = { lessonId: string | null; notes: LessonNotes; status: 'idle' | 'loading' | 'ready' | 'error'; notice: string | null; open: boolean };
 const empty: LessonNotes = { text: '', items: [] };
-let snap: Snapshot = { sectionId: null, notes: empty, status: 'idle', notice: null, open: false };
+let snap: Snapshot = { lessonId: null, notes: empty, status: 'idle', notice: null, open: false };
 const listeners = new Set<() => void>();
 const emit = (next: Snapshot) => {
   snap = next;
@@ -18,7 +18,7 @@ const emit = (next: Snapshot) => {
 
 let saveToken = 0;
 async function persist(notes: LessonNotes, notice: string | null = snap.notice) {
-  const id = snap.sectionId;
+  const id = snap.lessonId;
   if (!id || snap.status === 'loading') {
     emit({ ...snap, notice });
     return;
@@ -26,19 +26,19 @@ async function persist(notes: LessonNotes, notice: string | null = snap.notice) 
   const my = ++saveToken;
   emit({ ...snap, notes, status: 'ready', notice });
   try {
-    const saved = await bff(`/sections/${id}/notes`, lessonNotesSchema, { method: 'PUT', body: notes });
+    const saved = await bff(`/lessons/${id}/notes`, lessonNotesSchema, { method: 'PUT', body: notes });
     if (my === saveToken) emit({ ...snap, notes: saved, status: 'ready' });
   } catch {
     if (my === saveToken) emit({ ...snap, status: 'error' });
   }
 }
 
-export async function loadLessonNotes(sectionId: string) {
+export async function loadLessonNotes(lessonId: string) {
   const my = ++saveToken;
-  emit({ sectionId, notes: empty, status: 'loading', notice: null, open: false });
+  emit({ lessonId, notes: empty, status: 'loading', notice: null, open: false });
   try {
-    const notes = await bff(`/sections/${sectionId}/notes`, lessonNotesSchema);
-    if (my === saveToken) emit({ sectionId, notes, status: 'ready', notice: null, open: false });
+    const notes = await bff(`/lessons/${lessonId}/notes`, lessonNotesSchema);
+    if (my === saveToken) emit({ lessonId, notes, status: 'ready', notice: null, open: false });
   } catch {
     if (my === saveToken) emit({ ...snap, status: 'error' });
   }
@@ -46,7 +46,7 @@ export async function loadLessonNotes(sectionId: string) {
 
 export function clearLessonNotes() {
   saveToken += 1;
-  emit({ sectionId: null, notes: empty, status: 'idle', notice: null, open: false });
+  emit({ lessonId: null, notes: empty, status: 'idle', notice: null, open: false });
 }
 
 export function openLessonNotes() {
@@ -85,7 +85,7 @@ export function partClip(part: PartClipSource): NoteClip {
 }
 
 function pushItem(clip: NoteClip, notes: LessonNotes, addedLabel?: string, text = notes.text) {
-  if (!snap.sectionId || snap.status === 'loading') return;
+  if (!snap.lessonId || snap.status === 'loading') return;
   const title = clip.title.trim().slice(0, 200) || clip.kind;
   const body = (clip.text.trim() || title).slice(0, 20_000);
   const svg = clip.svg && isSafeSvg(clip.svg, NOTE_SVG_MAX) ? clip.svg : undefined;

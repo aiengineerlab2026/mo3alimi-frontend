@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
-import { BookOpen, GraduationCap, KeyRound, LogIn, Send, UserPlus } from 'lucide-react';
+import { AtSign, BookOpen, Check, Eye, EyeOff, GraduationCap, KeyRound, Lock, LogIn, Mail, Building2, Send, User, UserPlus } from 'lucide-react';
 import { Field, FormAlert, SubmitButton } from '@/components/form-fields';
 import { Label } from '@/components/ui/label';
 import { AuthShell } from './AuthShell';
+import { passwordScore } from './password-score';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { changePasswordAction, forgotPasswordAction, loginAction, registerAction, resetPasswordAction, type FormState } from './actions';
 
@@ -15,12 +16,12 @@ const errorText = (t: T, code?: string) => (code ? ((t.errors as Record<string, 
 export function LoginForm({ t, lang }: { t: T; lang: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(loginAction, {});
   return (
-    <AuthShell t={t} lang={lang} title={t.signInTitle} subtitle={t.signInSub} centered>
+    <AuthShell t={t} lang={lang} title={t.signInTitle} subtitle={t.signInSub}>
       <form action={action} className="flex flex-col gap-3 [@media(max-height:760px)]:gap-2">
         <input type="hidden" name="lang" value={lang} />
         {state.error ? <FormAlert>{errorText(t, state.error)}</FormAlert> : null}
-        <Field label={t.username} name="username" autoComplete="username" required maxLength={254} />
-        <Field label={t.password} name="password" type="password" autoComplete="current-password" required maxLength={128} />
+        <Field label={t.username} icon={User} name="username" autoComplete="username" required maxLength={254} />
+        <PasswordField t={t} autoComplete="current-password" />
         <Link href={`/${lang}/forgot-password`} className="self-end text-sm text-brand hover:underline">
           {t.forgot}
         </Link>
@@ -39,41 +40,96 @@ export function LoginForm({ t, lang }: { t: T; lang: string }) {
   );
 }
 
+const BAR = ['bg-danger', 'bg-danger', 'bg-amber', 'bg-success', 'bg-success'] as const;
+
+function PasswordField({ t, autoComplete, strength }: { t: T; autoComplete: string; strength?: boolean }) {
+  const [show, setShow] = useState(false);
+  const [value, setValue] = useState('');
+  const score = passwordScore(value);
+  const fresh = autoComplete === 'new-password';
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Field
+        label={t.password}
+        icon={Lock}
+        name="password"
+        type={show ? 'text' : 'password'}
+        autoComplete={autoComplete}
+        required
+        minLength={fresh ? 12 : undefined}
+        maxLength={128}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        hint={fresh ? t.passwordHint : undefined}
+        end={
+          <button
+            type="button"
+            onClick={() => setShow((v) => !v)}
+            aria-label={show ? t.hidePassword : t.showPassword}
+            aria-pressed={show}
+            className="flex size-9 items-center justify-center rounded-lg text-subtle hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            {show ? <EyeOff className="size-[17px]" aria-hidden="true" /> : <Eye className="size-[17px]" aria-hidden="true" />}
+          </button>
+        }
+      />
+      {strength && value ? (
+        <div className="flex items-center gap-2" aria-live="polite">
+          <span className="flex flex-1 gap-1" aria-hidden="true">
+            {[1, 2, 3, 4].map((i) => (
+              <span key={i} className={`h-1 flex-1 rounded-sm ${i <= score ? BAR[score] : 'bg-line'}`} />
+            ))}
+          </span>
+          <span className="text-xs font-medium text-ink-muted">{t.strength[score - 1]}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 const ROLES = [
   { value: 'teacher', Icon: BookOpen },
   { value: 'student', Icon: GraduationCap },
+  { value: 'organization', Icon: Building2 },
 ] as const;
+const SUBMIT = { teacher: 'registerTeacher', student: 'registerStudent', organization: 'registerOrganization' } as const;
 
 export function RegisterForm({ t, lang }: { t: T; lang: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(registerAction, {});
   const [role, setRole] = useState<(typeof ROLES)[number]['value']>('teacher');
   return (
-    <AuthShell t={t} lang={lang} title={t.registerTitle}>
+    <AuthShell t={t} lang={lang} title={t.registerTitle} subtitle={t.registerSub}>
       <form action={action} className="flex flex-col gap-3 [@media(max-height:760px)]:gap-2">
         <input type="hidden" name="lang" value={lang} />
         {state.error ? <FormAlert>{errorText(t, state.error)}</FormAlert> : null}
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1.5 text-sm font-medium">{t.iAm}</legend>
+        <fieldset>
+          <legend className="sr-only">{t.iAm}</legend>
           {/* Native radios on purpose: Base UI's RadioGroup server-renders inline styles, which our nonce CSP blocks. */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="flex rounded-[14px] bg-surface p-1">
             {ROLES.map(({ value, Icon }) => (
               <Label
                 key={value}
-                className="relative grid cursor-pointer grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 rounded-2xl border-[1.5px] border-line px-3.5 py-3 font-normal has-checked:border-2 has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+                className="h-11 flex-1 cursor-pointer justify-center gap-2 rounded-[11px] text-sm font-normal text-ink-muted has-checked:bg-panel has-checked:font-semibold has-checked:text-brand has-checked:shadow-card has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
               >
                 <input type="radio" name="role" value={value} checked={role === value} onChange={() => setRole(value)} className="sr-only" />
-                <Icon className="size-[22px] text-brand" strokeWidth={1.6} aria-hidden="true" />
-                <span className="text-base font-semibold">{t[value]}</span>
-                <span className="col-span-2 text-[13px] leading-[1.4] text-ink-muted">{t[`${value}Hint`]}</span>
+                <Icon className="size-[17px]" aria-hidden="true" />
+                {t[`${value}Tab`]}
               </Label>
             ))}
           </div>
         </fieldset>
-        <Field label={t.displayName} name="displayName" autoComplete="name" required maxLength={80} />
-        <Field label={t.chooseUsername} name="username" autoComplete="username" required pattern="[A-Za-z0-9_.\-]{3,32}" />
-        <Field label={t.email} name="email" type="email" autoComplete="email" required maxLength={254} />
-        <Field label={t.password} hint={t.passwordHint} name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={128} />
-        <SubmitButton icon={UserPlus} pending={pending}>{pending ? t.registering : role === 'teacher' ? t.registerTeacher : t.registerStudent}</SubmitButton>
+        <p className="flex items-center gap-1.5 text-[13px] text-subtle" aria-live="polite">
+          <Check className="size-3.5 flex-none text-success" aria-hidden="true" />
+          {t[`${role}Hint`]}
+        </p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label={role === 'organization' ? t.organizationName : t.displayName} icon={UserPlus} name="displayName" autoComplete={role === 'organization' ? 'organization' : 'name'} required maxLength={80} />
+          <Field label={t.chooseUsername} icon={AtSign} name="username" autoComplete="username" required pattern="[A-Za-z0-9_.\-]{3,32}" />
+        </div>
+        <Field label={t.email} icon={Mail} name="email" type="email" autoComplete="email" required maxLength={254} />
+        {role === 'student' ? <Field label={t.grade} icon={GraduationCap} name="grade" autoComplete="off" required maxLength={40} placeholder={t.gradePh} /> : null}
+        <PasswordField t={t} autoComplete="new-password" strength />
+        <SubmitButton icon={UserPlus} pending={pending}>{pending ? t.registering : t[SUBMIT[role]]}</SubmitButton>
         <p className="text-center text-sm text-subtle">
           {t.haveAccount}{' '}
           <Link href={`/${lang}/login`} className="font-medium text-brand hover:underline">

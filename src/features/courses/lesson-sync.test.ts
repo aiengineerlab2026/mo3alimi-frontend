@@ -4,11 +4,11 @@ import { learningSessionSchema } from './types';
 
 const S = '00000000-0000-4000-8000-0000000000aa';
 const visual = { documentId: '00000000-0000-4000-8000-000000000001', unit: 1, kind: 'png', caption: 'fig' };
-const msg = (partIndex: number, highlights: unknown, id = '00000000-0000-4000-8000-0000000000b1') => ({ id, role: 'tutor', text: 'x', sectionId: S, partIndex, highlights, createdAt: '2026-01-01T00:00:00.000Z' });
+const msg = (partIndex: number, highlights: unknown, id = '00000000-0000-4000-8000-0000000000b1') => ({ id, role: 'tutor', text: 'x', lessonId: S, partIndex, highlights, createdAt: '2026-01-01T00:00:00.000Z' });
 const session = (messages: unknown[]) =>
   learningSessionSchema.parse({
-    id: '00000000-0000-4000-8000-0000000000cc', kind: 'preview', status: 'active', scope: 'section', version: 1, courseTitle: 'C', language: 'en',
-    section: { id: S, title: 'S', index: 0, count: 1 },
+    id: '00000000-0000-4000-8000-0000000000cc', kind: 'preview', status: 'active', scope: 'lesson', version: 1, courseTitle: 'C', language: 'en',
+    lesson: { id: S, title: 'S', index: 0, count: 1 },
     part: { index: 1, total: 3, title: 'P2', type: 'explanation', question: null, options: null, visuals: [visual], diagramFocus: { diagramId: 'qa', nodes: ['q'], edges: [] } },
     syllabus: [], attempts: 0, maxAttempts: 3, diagrams: [], messages,
   });

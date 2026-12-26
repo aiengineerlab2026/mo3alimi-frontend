@@ -11,6 +11,7 @@ import type { NoteItem } from './types';
 import { isSafeSvg } from './download-material';
 import { Markdown } from './Markdown';
 import { addTypedLessonNote, closeLessonNotes, clearLessonNoteNotice, openLessonNotes, removeLessonNoteItem, setLessonNoteText, useLessonNotes } from './lesson-notes';
+import { useNotesAllowed } from '@/lib/notes-allowed';
 
 type T = Dictionary['courses']['notes'];
 
@@ -25,8 +26,12 @@ const STICKY: Record<NoteItem['kind'], { paper: string; pill: string; icon: Luci
 };
 const TILT = ['-rotate-[1.2deg]', 'rotate-1', 'rotate-[0.8deg]', '-rotate-[0.8deg]'];
 
-/** Floating notes control for the lesson workspace: opens a private notebook for this section. */
+/** Floating notes control for the lesson workspace: opens a private notebook for this lesson. */
 export function LessonNotes({ t }: { t: T }) {
+  return useNotesAllowed() ? <Notes t={t} /> : null;
+}
+
+function Notes({ t }: { t: T }) {
   const { notes, notice, open } = useLessonNotes();
   const [draft, setDraft] = useState<string | null>(null);
   const titleId = useId();
@@ -196,6 +201,7 @@ export function LessonNotes({ t }: { t: T }) {
 }
 
 export function AddToNotesButton({ t, onClick, className }: { t: Pick<T, 'add'>; onClick: () => void; className?: string }) {
+  if (!useNotesAllowed()) return null;
   return (
     <Button type="button" variant="ghost" size="icon-sm" aria-label={t.add} title={t.add} onClick={onClick} className={className}>
       <BookmarkPlus aria-hidden="true" />

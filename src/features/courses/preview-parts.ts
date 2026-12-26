@@ -1,4 +1,4 @@
-import type { Part, SectionDraft } from './types';
+import type { Part, LessonDraft } from './types';
 
 /** First part to play in preview; out-of-range values snap to a real index. */
 export function previewStartIndex(total: number, from?: number): number {
@@ -8,12 +8,12 @@ export function previewStartIndex(total: number, from?: number): number {
 }
 
 /** Draft parts in the saved-part shape, so the lesson preview can play them before anything is saved. */
-export function partsFromDraft(sectionId: string, draft: SectionDraft): Part[] {
+export function partsFromDraft(lessonId: string, draft: LessonDraft): Part[] {
   return draft.parts.map((p, i) => ({
     ...p,
     id: `draft-${i}`,
     partKey: p.key ?? '',
-    sectionId,
+    lessonId,
     position: i,
     maxAttempts: 3,
     allowSkip: true,

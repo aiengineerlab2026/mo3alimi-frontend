@@ -1,15 +1,15 @@
 'use client';
 
 import { useSyncExternalStore, type ReactNode } from 'react';
-import type { Audience, AudienceOverride, DiagramFocus, PartVisual, SectionDiagram } from '@/features/courses/types';
+import type { Audience, AudienceOverride, DiagramFocus, PartVisual, LessonDiagram } from '@/features/courses/types';
 import type { Dictionary } from '@/i18n/get-dictionary';
 
-export interface SectionSettings {
+export interface LessonSettings {
   title: string;
   audience: string;
   description: string;
   override: AudienceOverride;
-  /** What the section inherits. */
+  /** What the lesson inherits. */
   courseAudience: Audience;
   /** Extra AI questions a student may ask (not answers to “Is that clear?”). */
   askLimit: number;
@@ -17,7 +17,7 @@ export interface SectionSettings {
   narrationVoice: string | null;
 }
 
-export interface SectionPartView {
+export interface LessonPartView {
   key: string;
   typeLabel: string;
   title: string;
@@ -34,7 +34,7 @@ export interface SectionPartView {
   material: 'diagram' | 'visual' | null;
 }
 
-export interface SectionPartsOffer {
+export interface LessonPartsOffer {
   busy: boolean;
   labels: {
     edit: string;
@@ -66,21 +66,21 @@ export interface SectionPartsOffer {
   lang: 'ar' | 'en';
   /** The teacher has a cloned voice (labels the "My voice" option). */
   hasVoice: boolean;
-  /** Shown in the chat header next to the section title. */
+  /** Shown in the chat header next to the lesson title. */
   courseTitle?: string;
   /** The draft's title while reviewing, else the saved one. */
-  sectionTitle?: string;
+  lessonTitle?: string;
   /** Draft review: references marked "show" that no part uses. */
   unusedVisuals: string[];
-  diagrams: SectionDiagram[];
-  parts: SectionPartView[];
-  settings: SectionSettings;
+  diagrams: LessonDiagram[];
+  parts: LessonPartView[];
+  settings: LessonSettings;
   /** Labels for the audience fields. */
   coursesT: Dictionary['courses'];
   suggestedAssessments: string[];
   save: (index: number, next: { title: string; content: string; question: string | null; attachmentRequired: boolean; diagramFocus: DiagramFocus | null; material: 'diagram' | 'visual' | null }) => Promise<void>;
   remove: (index: number) => Promise<void>;
-  saveSettings: (next: SectionSettings) => Promise<void>;
+  saveSettings: (next: LessonSettings) => Promise<void>;
   generateAssessment: (instructions: string) => Promise<void>;
   /** Opens the student preview at this part (clean session, real tutor). */
   previewPart?: (index: number) => void;
@@ -94,18 +94,18 @@ export interface SectionPartsOffer {
   discardDraft?: () => Promise<void>;
 }
 
-/** Window event asking the teacher chat to open the student preview (whole section, or one part when `part` is set). */
+/** Window event asking the teacher chat to open the student preview (whole lesson, or one part when `part` is set). */
 export const STUDENT_PREVIEW_EVENT = 'm3:student-preview';
 export interface StudentPreviewRequest {
-  sectionId: string;
+  lessonId: string;
   source: 'draft' | 'saved';
   part?: number;
 }
 
-let offer: SectionPartsOffer | null = null;
+let offer: LessonPartsOffer | null = null;
 const listeners = new Set<() => void>();
 
-export function setSectionPartsOffer(next: SectionPartsOffer | null) {
+export function setLessonPartsOffer(next: LessonPartsOffer | null) {
   offer = next;
   listeners.forEach((fn) => fn());
 }
@@ -118,6 +118,6 @@ const subscribe = (fn: () => void) => {
 };
 
 /** Server snapshot is null, so hydration matches the server HTML even when a page published its offer first. */
-export function useSectionPartsOffer() {
+export function useLessonPartsOffer() {
   return useSyncExternalStore(subscribe, () => offer, () => null);
 }

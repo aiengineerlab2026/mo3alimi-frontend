@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { isImageKind, type DiagramCue, type DiagramFocus, type MaterialView, type PartVisual, type SectionDiagram } from './types';
+import { isImageKind, type DiagramCue, type DiagramFocus, type MaterialView, type PartVisual, type LessonDiagram } from './types';
 
 export interface CompanionHighlight {
   nodes: string[];
@@ -9,7 +9,7 @@ export interface CompanionHighlight {
 }
 
 export interface CompanionState {
-  diagrams: SectionDiagram[];
+  diagrams: LessonDiagram[];
   diagramId: string | null;
   highlight: CompanionHighlight;
   visuals: PartVisual[];
@@ -59,7 +59,7 @@ const emit = () => {
   for (const l of listeners) l();
 };
 
-export function pickAutoView(diagram: SectionDiagram | undefined, visuals: readonly PartVisual[]): MaterialView {
+export function pickAutoView(diagram: LessonDiagram | undefined, visuals: readonly PartVisual[]): MaterialView {
   if (diagram) return 'diagram';
   const v = visuals[0];
   if (!v) return 'chat';
@@ -84,11 +84,11 @@ export function setCompanion(next: CompanionState | null) {
   emit();
 }
 
-/** Keep section diagrams in the panel when nothing is playing. */
-export function primeCompanion(diagrams: SectionDiagram[]) {
+/** Keep lesson diagrams in the panel when nothing is playing. */
+export function primeCompanion(diagrams: LessonDiagram[]) {
   if (!diagrams.length) {
     // A lesson's visuals or video stay, and so does a playing part without material (the panel shows its
-    // placeholder). Only a panel still showing diagrams the section no longer has is cleared.
+    // placeholder). Only a panel still showing diagrams the lesson no longer has is cleared.
     if (current?.visuals.length || current?.video) {
       current = { ...current, diagrams: [] };
       emit();
@@ -117,7 +117,7 @@ export function primeCompanion(diagrams: SectionDiagram[]) {
   emit();
 }
 
-export function playCompanion(opts: { diagrams: SectionDiagram[]; focus: DiagramFocus | null; visuals: readonly PartVisual[]; highlight: CompanionHighlight; progressive?: boolean }) {
+export function playCompanion(opts: { diagrams: LessonDiagram[]; focus: DiagramFocus | null; visuals: readonly PartVisual[]; highlight: CompanionHighlight; progressive?: boolean }) {
   const fromFocus = opts.focus ? opts.diagrams.find((d) => d.id === opts.focus?.diagramId) : undefined;
   const keepPrev = !opts.focus && !opts.visuals.length ? opts.diagrams.find((d) => d.id === current?.diagramId) : undefined;
   const diagram = fromFocus ?? keepPrev;

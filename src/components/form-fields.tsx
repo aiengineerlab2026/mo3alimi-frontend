@@ -7,18 +7,22 @@ import { Label } from '@/components/ui/label';
 
 /** Composites built only from shadcn/ui primitives (components/ui). */
 
-export function Field({ label, name, hint, ...props }: { label: string; name: string; hint?: string } & ComponentProps<typeof Input>) {
+export function Field({ label, name, hint, icon: IconC, end, ...props }: { label: string; name: string; hint?: string; icon?: LucideIcon; end?: ReactNode } & ComponentProps<typeof Input>) {
   const id = `f-${name}`;
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1">
       <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        name={name}
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        className="h-11 rounded-xl border-[1.5px] px-4 text-base [@media(max-height:760px)]:h-10"
-        {...props}
-      />
+      <div className="relative">
+        {IconC ? <IconC className="pointer-events-none absolute start-3.5 top-1/2 size-[17px] -translate-y-1/2 text-subtle" aria-hidden="true" /> : null}
+        <Input
+          id={id}
+          name={name}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          className={`h-11 rounded-xl border-[1.5px] px-4 text-base [@media(max-height:760px)]:h-10 ${IconC ? 'ps-11' : ''} ${end ? 'pe-11' : ''}`}
+          {...props}
+        />
+        {end ? <span className="absolute end-1.5 top-1/2 -translate-y-1/2">{end}</span> : null}
+      </div>
       {hint ? (
         <p id={`${id}-hint`} className="text-[13px] text-subtle">
           {hint}

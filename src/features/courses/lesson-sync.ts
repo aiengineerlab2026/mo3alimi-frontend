@@ -36,7 +36,7 @@ export function splitAtCues(text: string, cues: readonly Cue[] | undefined): Seg
  */
 export function materialFor(m: Msg, s: LearningSession, speaking: boolean): { focus: DiagramFocus | null; visuals: PartVisual[]; highlight: CompanionHighlight } | null {
   const part = s.part;
-  const current = !!part && m.sectionId === s.section.id && m.partIndex === part.index;
+  const current = !!part && m.lessonId === s.lesson.id && m.partIndex === part.index;
   const h = m.highlights ?? (current ? part.diagramFocus : null);
   if (!h) return current ? { focus: null, visuals: part.visuals, highlight: { nodes: [], edges: [] } } : null;
   // Narrated with cues: start empty and let each segment light up its elements as it is spoken.

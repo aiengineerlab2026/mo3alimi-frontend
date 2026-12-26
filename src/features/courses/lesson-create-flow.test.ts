@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import ar from '@/i18n/dictionaries/ar.json';
 import en from '@/i18n/dictionaries/en.json';
-import { applyCreateAnswer, parseAskLimit, type CreateDraft } from './section-create-flow';
+import { applyCreateAnswer, parseAskLimit, type CreateDraft } from './lesson-create-flow';
 
 const empty: CreateDraft = { title: '', description: '', sourceMode: 'general', hasRefs: false, story: '', askLimit: 20 };
 
@@ -49,7 +49,7 @@ describe('applyCreateAnswer', () => {
     expect(applyCreateAnswer('asks', 'nope', empty).ok).toBe(false);
   });
 
-  it('lets the AI name the section when the name is skipped', () => {
+  it('lets the AI name the lesson when the name is skipped', () => {
     const skipped = applyCreateAnswer('name', '  ', empty);
     expect(skipped.ok && skipped.step).toBe('refs');
     expect(skipped.ok && skipped.draft.title).toBe('');

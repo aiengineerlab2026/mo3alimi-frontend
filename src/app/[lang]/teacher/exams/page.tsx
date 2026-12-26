@@ -1,24 +1,54 @@
-import { ClipboardList } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Page, PageHeader } from '@/components/page-layout';
+import { EmptyState, Page, PageHeader } from '@/components/page-layout';
+import { buttonVariants } from '@/components/ui/button';
+import { listExercises } from '@/features/exercises/server';
+import { percent } from '@/features/exercises/schemas';
 import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 
-// ponytail: exam builder lands in the assessments increment; this page says so instead of faking it.
-export default async function ExamsPage({ params }: PageProps<'/[lang]/teacher/exams'>) {
+/** The teacher's exercises with each one's progress across learners. */
+export default async function ExercisesPage({ params }: PageProps<'/[lang]/teacher/exams'>) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const { courses: t } = await getDictionary(lang);
+  const [{ exercises: t }, list] = await Promise.all([getDictionary(lang), listExercises()]);
+  const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium' });
   return (
     <Page>
-      <PageHeader title={t.examsTitle} />
-      <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-line bg-field p-10 text-center">
-        <span className="flex size-14 items-center justify-center rounded-2xl bg-amber-soft text-[#7A4E06]">
-          <ClipboardList className="size-7" aria-hidden="true" />
-        </span>
-        <p className="text-lg font-semibold">{t.examsSoon}</p>
-        <p className="max-w-prose text-sm text-subtle">{t.examsSoonBody}</p>
-      </div>
+      <PageHeader title={t.title}>{t.intro}</PageHeader>
+      <Link href={`/${lang}/teacher/exams/new`} className={buttonVariants({ className: 'mb-5 rounded-xl' })}>
+        <Plus aria-hidden="true" />
+        {t.create}
+      </Link>
+      {list.items.length ? (
+        <ul className="flex flex-col divide-y divide-line-soft rounded-2xl border border-line bg-white shadow-card dark:bg-panel">
+          {list.items.map((e) => {
+            const avg = percent(e.avgScore);
+            return (
+              <li key={e.id}>
+                <Link href={`/${lang}/teacher/exams/${e.id}`} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-field focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate font-medium" dir="auto">
+                      {e.title || t.status.generating}
+                    </span>
+                    <span className="truncate text-sm text-subtle" dir="auto">
+                      {e.courseTitle} · {date.format(e.createdAt)}
+                    </span>
+                  </div>
+                  <span className="text-sm text-ink-muted tabular-nums">
+                    {e.status === 'assigned'
+                      ? [t.learnersCount.replace('{n}', String(e.learners)), t.completedCount.replace('{n}', String(e.completed)), avg === null ? null : t.avg.replace('{p}', String(avg))].filter(Boolean).join(' · ')
+                      : t.status[e.status]}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <EmptyState title={t.empty} body={t.emptyBody} />
+      )}
     </Page>
   );
 }

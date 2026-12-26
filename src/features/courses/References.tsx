@@ -10,7 +10,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff, bffUpload, ClientApiError } from './client-api';
 import { errText } from './CourseForms';
-import { documentListSchema, documentSchema, isImageKind, REF_ACCEPT, refFileProblem, type CourseDocument, type SectionRef, type SourceMode } from './types';
+import { documentListSchema, documentSchema, isImageKind, REF_ACCEPT, refFileProblem, type CourseDocument, type LessonRef, type SourceMode } from './types';
 
 type T = Dictionary['courses'];
 const fileSize = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
@@ -63,15 +63,15 @@ export function useCourseDocuments(courseId: string) {
 }
 
 interface Selection {
-  value: SectionRef[];
-  onChange: (refs: SectionRef[]) => void;
+  value: LessonRef[];
+  onChange: (refs: LessonRef[]) => void;
   mode: SourceMode;
   onModeChange: (mode: SourceMode) => void;
 }
 
 /**
  * Upload + list of course reference files. With `selection`, each ready file can be used in the
- * section with a page/slide/section range; without it, this manages the course's files.
+ * lesson with a page/slide/lesson range; without it, this manages the course's files.
  */
 export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Selection; files: ReturnType<typeof useCourseDocuments> }) {
   const { docs, uploads, upload, remove, dismiss } = files;
@@ -79,7 +79,7 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
   const inputId = useId();
   const selected = (id: string) => selection?.value.find((r) => r.documentId === id);
 
-  // Files uploaded here join the section once they are read (whole document by default).
+  // Files uploaded here join the lesson once they are read (whole document by default).
   const autoSelect = useRef(new Set<string>());
   async function add(list: FileList | null) {
     if (!list?.length) return;
@@ -96,7 +96,7 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when document statuses change
   }, [docs]);
 
-  const setRange = (id: string, patch: Partial<SectionRef>) => selection?.onChange(selection.value.map((r) => (r.documentId === id ? { ...r, ...patch } : r)));
+  const setRange = (id: string, patch: Partial<LessonRef>) => selection?.onChange(selection.value.map((r) => (r.documentId === id ? { ...r, ...patch } : r)));
 
   return (
     <div className="flex flex-col gap-3">
@@ -280,8 +280,8 @@ function StatusBadge({ t, doc }: { t: T; doc: CourseDocument }) {
   );
 }
 
-/** Pages/slides use numbers; DOCX/TXT sections are picked by their headings. */
-function RangePicker({ t, doc, value, onChange }: { t: T; doc: CourseDocument; value: SectionRef; onChange: (patch: Partial<SectionRef>) => void }) {
+/** Pages/slides use numbers; DOCX/TXT lessons are picked by their headings. */
+function RangePicker({ t, doc, value, onChange }: { t: T; doc: CourseDocument; value: LessonRef; onChange: (patch: Partial<LessonRef>) => void }) {
   const n = doc.unitCount;
   const clamp = (v: number) => Math.min(n, Math.max(1, Math.round(v) || 1));
   const labels = doc.unitLabels;
@@ -298,7 +298,7 @@ function RangePicker({ t, doc, value, onChange }: { t: T; doc: CourseDocument; v
       <Input type="number" inputMode="numeric" min={1} max={n} aria-label={`${label} (${t.refs.unit[doc.kind]})`} className="h-9 w-20" value={value[key]} onChange={(e) => onChange(order(key, clamp(Number(e.target.value))))} />
     );
   // Keep from ≤ to: moving one end past the other moves both.
-  const order = (key: 'fromUnit' | 'toUnit', v: number): Partial<SectionRef> =>
+  const order = (key: 'fromUnit' | 'toUnit', v: number): Partial<LessonRef> =>
     key === 'fromUnit' ? { fromUnit: v, ...(v > value.toUnit && { toUnit: v }) } : { toUnit: v, ...(v < value.fromUnit && { fromUnit: v }) };
 
   return (

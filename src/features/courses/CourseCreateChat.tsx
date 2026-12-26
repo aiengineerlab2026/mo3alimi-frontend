@@ -33,7 +33,7 @@ interface Line {
   controls?: 'levels' | 'language' | 'logo' | 'banner' | 'voice';
 }
 
-/** Course creation as a conversation in the chat panel; ends on the new course with the section builder open. */
+/** Course creation as a conversation in the chat panel; ends on the new course with the lesson builder open. */
 export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: 'ar' | 'en' }) {
   const router = useRouter();
   const c = t.cbuild;
@@ -60,7 +60,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
   const langName = (l: 'ar' | 'en') => (l === 'ar' ? t.arabic : t.english);
   const levelOpts = (k: (typeof LEVEL_KEYS)[number]) => t.aud.opts[k] as Record<string, string>;
 
-  const scroller = useStickChatToEnd(lines.length + (waiting ? 1 : 0));
+  const scroller = useStickChatToEnd(`${lines.length}|${waiting ? 1 : 0}`);
   useEffect(() => {
     if (!busy) composer.current?.focus();
   }, [busy, step]);

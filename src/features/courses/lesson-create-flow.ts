@@ -34,7 +34,7 @@ export function applyCreateAnswer(
 ): { ok: true; step: CreateStep; draft: CreateDraft } | { ok: false; reason: CreateFail } {
   const text = raw.trim();
   if (step === 'name') {
-    // Empty = let the AI name the section from its content.
+    // Empty = let the AI name the lesson from its content.
     if (text.length === 1) return { ok: false, reason: 'name' };
     return { ok: true, step: 'refs', draft: { ...draft, title: text } };
   }

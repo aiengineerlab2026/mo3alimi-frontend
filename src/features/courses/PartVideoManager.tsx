@@ -14,7 +14,7 @@ const DEFAULT_CHUNK = 6 * 1024 * 1024;
 const iconBtn = 'size-8 rounded-lg text-ink-muted';
 
 /** Teacher controls for one part's video: upload (chunked, resumable), preview, replace, delete, required, captions. */
-export function PartVideoManager({ t, sectionId, partKey, video, onChanged }: { t: T; sectionId: string; partKey: string; video: PartVideo | undefined; onChanged: () => Promise<void> }) {
+export function PartVideoManager({ t, lessonId, partKey, video, onChanged }: { t: T; lessonId: string; partKey: string; video: PartVideo | undefined; onChanged: () => Promise<void> }) {
   const v = t.video;
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export function PartVideoManager({ t, sectionId, partKey, video, onChanged }: { 
     setError(null);
     setBusy(true);
     try {
-      const created = await bff(`/sections/${sectionId}/videos`, partVideoSchema, { method: 'POST', body: { partKey, fileName: file.name.slice(0, 200) || 'video', sizeBytes: file.size } });
+      const created = await bff(`/lessons/${lessonId}/videos`, partVideoSchema, { method: 'POST', body: { partKey, fileName: file.name.slice(0, 200) || 'video', sizeBytes: file.size } });
       pending.current = { id: created.id, file, chunkBytes: created.chunkBytes ?? DEFAULT_CHUNK };
       await run(0);
     } catch (e) {

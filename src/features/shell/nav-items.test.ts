@@ -47,4 +47,12 @@ describe('navFor', () => {
       expect(hrefs).toContain(`/${'en'}/${role}/prompts`);
     }
   });
+
+  it('gives organizations their teachers and courses (the library is their Explore); teachers a My organizations link', () => {
+    const organization = navFor('organization', 'en', t).groups.flatMap((g) => g.items.map((i) => i.href));
+    expect(organization).toEqual(expect.arrayContaining(['/en/organization', '/en/teacher/courses', '/en/explore']));
+    expect(organization).not.toContain('/en/explore?library=1');
+    expect(navFor('teacher', 'en', t).groups.flatMap((g) => g.items.map((i) => i.href))).toContain('/en/organizations');
+    expect(navFor('student', 'en', t).groups.flatMap((g) => g.items.map((i) => i.href))).not.toContain('/en/organizations');
+  });
 });

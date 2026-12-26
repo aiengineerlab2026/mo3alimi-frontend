@@ -2,22 +2,24 @@
 
 import { useSyncExternalStore } from 'react';
 
-export interface CourseSectionChoice {
+export interface CourseLessonChoice {
   id: string;
   title: string;
 }
 
-export interface CourseSectionsOffer {
+export interface CourseLessonsOffer {
+  /** False for a teacher an organization assigned without editing rights: no Add/Edit lesson in the chat. */
+  canEdit: boolean;
   untitled: string;
   pickLabel: string;
-  items: CourseSectionChoice[];
+  items: CourseLessonChoice[];
   open: (id: string) => void;
 }
 
-let offer: CourseSectionsOffer | null = null;
+let offer: CourseLessonsOffer | null = null;
 const listeners = new Set<() => void>();
 
-export function setCourseSectionsOffer(next: CourseSectionsOffer | null) {
+export function setCourseLessonsOffer(next: CourseLessonsOffer | null) {
   offer = next;
   listeners.forEach((fn) => fn());
 }
@@ -30,6 +32,6 @@ const subscribe = (fn: () => void) => {
 };
 
 /** Server snapshot is null, so hydration matches the server HTML even when a page published its offer first. */
-export function useCourseSectionsOffer() {
+export function useCourseLessonsOffer() {
   return useSyncExternalStore(subscribe, () => offer, () => null);
 }

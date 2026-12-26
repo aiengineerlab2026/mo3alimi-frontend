@@ -1,11 +1,11 @@
 'use client';
 
-import { Ellipsis, Loader2, Plus, Save, X, type LucideIcon } from 'lucide-react';
+import { Ellipsis, Plus, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 
-/** Extra actions above the chat composer (Add section, and section tools while creating or editing). */
+/** Extra actions above the chat composer (Add lesson, and lesson tools while creating or editing). */
 /** Chips above the composer. `icon` defaults to a plus; `mirror` flips a directional icon in RTL. */
 export function PreviewPills({ extras }: { extras?: { label: string; onClick: () => void; icon?: LucideIcon; mirror?: boolean; disabled?: boolean }[] }) {
   if (!extras?.length) return null;
@@ -35,15 +35,15 @@ export interface CardAction {
   disabled?: boolean;
 }
 
-export type SectionDraftBar = { unsaved: string; discard: string; save: string; more: string; busy: boolean; onDiscard: () => void; onSave: () => void };
+export type LessonDraftBar = { unsaved: string; discard: string; more: string; busy: boolean; onDiscard: () => void };
 
-export type SectionActions = { actions: CardAction[] };
+export type LessonActions = { actions: CardAction[] };
 
 /**
- * Chat header while a section is open (Chat header button design): course and section title, then an
- * "N unsaved" tag and a compact Save while a draft is open. Discard sits in the ··· menu, since it is rarely used.
+ * Chat header while a lesson is open (Chat header button design): course and lesson title, then an
+ * "N unsaved" tag while a draft is open. Saving happens for the whole course (course save bar); Discard sits in the ··· menu.
  */
-export function SectionChatHeader({ course, title, draft }: { course?: string; title: string; draft?: SectionDraftBar }) {
+export function LessonChatHeader({ course, title, draft }: { course?: string; title: string; draft?: LessonDraftBar }) {
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -103,18 +103,14 @@ export function SectionChatHeader({ course, title, draft }: { course?: string; t
               </span>
             ) : null}
           </span>
-          <Button type="button" disabled={draft.busy} onClick={draft.onSave} className="h-9 gap-1.5 rounded-[10px] px-3.5 text-[13.5px] shadow-brand">
-            {draft.busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
-            {draft.save}
-          </Button>
         </span>
       ) : null}
     </div>
   );
 }
 
-/** Section actions (Slash commands design): /command chips above the composer, filtered when its text starts with "/". */
-export function SectionActionCard({ actions, empty }: SectionActions & { empty?: string }) {
+/** Lesson actions (Slash commands design): /command chips above the composer, filtered when its text starts with "/". */
+export function LessonActionCard({ actions, empty }: LessonActions & { empty?: string }) {
   return (
     <div className="mx-3 mt-4 mb-2 flex flex-wrap gap-1.5">
         {actions.map((a) => (

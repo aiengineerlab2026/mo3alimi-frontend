@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { Search, UserCheck, UserX } from 'lucide-react';
+import { Search, UserCheck, UserCog, UserX } from 'lucide-react';
 import { z } from 'zod';
 import { EmptyState, Page, PageHeader } from '@/components/page-layout';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -11,7 +11,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 import { authedFetch } from '@/lib/session';
-import { setUserDisabledAction } from '@/features/admin/actions';
+import { setUserDisabledAction, setUserRoleAction } from '@/features/admin/actions';
 
 const schema = z.object({
   items: z.array(
@@ -20,13 +20,13 @@ const schema = z.object({
       username: z.string(),
       email: z.string().nullable(),
       displayName: z.string(),
-      role: z.enum(['admin', 'teacher', 'student']),
+      role: z.enum(['admin', 'teacher', 'student', 'organization']),
       disabled: z.boolean(),
       lastLoginAt: z.string().nullable(),
     }),
   ),
 });
-const querySchema = z.object({ q: z.string().max(100).optional().catch(undefined), role: z.enum(['teacher', 'student', 'admin']).optional().catch(undefined) });
+const querySchema = z.object({ q: z.string().max(100).optional().catch(undefined), role: z.enum(['teacher', 'student', 'admin', 'organization']).optional().catch(undefined) });
 
 export default async function Users({ params, searchParams }: PageProps<'/[lang]/admin/users'>) {
   const { lang } = await params;
@@ -35,7 +35,7 @@ export default async function Users({ params, searchParams }: PageProps<'/[lang]
   const qs = new URLSearchParams({ limit: '100', ...(query.q ? { q: query.q } : {}), ...(query.role ? { role: query.role } : {}) });
   const [d, { items }] = await Promise.all([getDictionary(lang), authedFetch(`/api/v1/admin/users?${qs.toString()}`, schema)]);
   const t = d.admin;
-  const roleName = { admin: t.admins, teacher: t.teachers, student: t.students };
+  const roleName = { admin: t.admins, teacher: t.teachers, student: t.students, organization: t.organizations };
   const df = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' });
   return (
     <Page>
@@ -46,7 +46,7 @@ export default async function Users({ params, searchParams }: PageProps<'/[lang]
         <Label className="sr-only" htmlFor="role">{t.role}</Label>
         <NativeSelect id="role" name="role" defaultValue={query.role ?? ''} className="h-10 rounded-xl">
           <NativeSelectOption value="">{t.role}</NativeSelectOption>
-          {(['teacher', 'student', 'admin'] as const).map((r) => (
+          {(['teacher', 'student', 'organization', 'admin'] as const).map((r) => (
             <NativeSelectOption key={r} value={r}>
               {roleName[r]}
             </NativeSelectOption>
@@ -81,6 +81,22 @@ export default async function Users({ params, searchParams }: PageProps<'/[lang]
                   </TableCell>
                   <TableCell className="text-end">
                     {u.role === 'admin' ? null : (
+                      <div className="flex flex-wrap justify-end gap-2">
+                      <form action={setUserRoleAction} className="flex gap-1">
+                        <input type="hidden" name="id" value={u.id} />
+                        <Label className="sr-only" htmlFor={`role-${u.id}`}>{t.changeRole}</Label>
+                        <NativeSelect id={`role-${u.id}`} name="role" defaultValue={u.role} className="h-8 rounded-lg">
+                          {(['teacher', 'student', 'organization'] as const).map((r) => (
+                            <NativeSelectOption key={r} value={r}>
+                              {roleName[r]}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                        <Button type="submit" variant="outline" size="sm">
+                          <UserCog aria-hidden="true" />
+                          {t.changeRole}
+                        </Button>
+                      </form>
                       <form action={setUserDisabledAction}>
                         <input type="hidden" name="id" value={u.id} />
                         <input type="hidden" name="disabled" value={String(!u.disabled)} />
@@ -89,6 +105,7 @@ export default async function Users({ params, searchParams }: PageProps<'/[lang]
                           {u.disabled ? t.enable : t.disable}
                         </Button>
                       </form>
+                      </div>
                     )}
                   </TableCell>
                 </TableRow>

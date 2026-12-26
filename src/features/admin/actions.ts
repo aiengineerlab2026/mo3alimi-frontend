@@ -52,6 +52,18 @@ export async function setUserDisabledAction(fd: FormData) {
   revalidatePath('/[lang]/admin/users', 'page');
 }
 
+/** Grants a role (e.g. organization); the backend refuses admin accounts, audits it and ends the user's sessions. */
+export async function setUserRoleAction(fd: FormData) {
+  const input = z.object({ id: z.uuid(), role: z.enum(['teacher', 'student', 'organization']) }).safeParse({ id: fd.get('id'), role: fd.get('role') });
+  if (!input.success) return;
+  await authedFetch(`/api/v1/admin/users/${input.data.id}`, z.unknown(), {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ role: input.data.role }),
+  }).catch(() => undefined); // ponytail: silent failure; the list reflects the real state after revalidate
+  revalidatePath('/[lang]/admin/users', 'page');
+}
+
 const voiceEngine = z.enum(['gemini', 'browser']);
 
 /** Narration voice for lessons; the backend checks admin role, validates and audit-logs the change. */

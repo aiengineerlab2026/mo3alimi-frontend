@@ -1,22 +1,12 @@
 import 'server-only';
 import Link from 'next/link';
 import { cn } from 'cn';
-import { ArrowRight, Atom, Code, FlaskConical, Languages, Leaf, Presentation, Sigma } from 'lucide-react';
+import { ArrowRight, Presentation } from 'lucide-react';
 import { GrowingBook } from '@/components/brand/Logo';
 import { buttonVariants } from '@/components/ui/button';
 import { AppShell } from '@/features/shell/AppShell';
 import type { Locale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
-
-// Literal class strings so Tailwind can see them.
-const SUBJECTS = [
-  { key: 'physics', Icon: Atom, tone: 'bg-brand-soft text-brand' },
-  { key: 'math', Icon: Sigma, tone: 'bg-amber-soft text-[#7A4E06]' },
-  { key: 'biology', Icon: Leaf, tone: 'bg-[#E4F4E9] text-[#1C6B3A]' },
-  { key: 'chemistry', Icon: FlaskConical, tone: 'bg-violet-soft text-[#5B3FB0]' },
-  { key: 'languages', Icon: Languages, tone: 'bg-[#FEF0E3] text-[#9A3F07]' },
-  { key: 'programming', Icon: Code, tone: 'bg-[#E6F4F5] text-[#14646B]' },
-] as const;
 
 /** Home for visitors who are not signed in: explore workspace only (the AI guide is for signed-in users). */
 export async function PublicHome({ lang }: { lang: Locale }) {
@@ -36,7 +26,6 @@ export async function PublicHome({ lang }: { lang: Locale }) {
           {
             items: [
               { href: home, label: p.explore, icon: 'compass' },
-              { href: `${home}#subjects`, label: p.categories, icon: 'grid' },
               { href: signUp, label: p.forTeachers, icon: 'book' },
             ],
           },
@@ -58,25 +47,6 @@ export async function PublicHome({ lang }: { lang: Locale }) {
           <span className="relative self-start rounded-full bg-amber/20 px-3 py-1 text-[13px] text-[#F6C878]">{p.soon}</span>
           <h2 className="relative max-w-[460px] text-[22px] font-semibold">{p.catalogTitle}</h2>
           <p className="relative max-w-[470px] text-sm leading-normal text-[#C9D6F5]">{p.catalogBody}</p>
-        </section>
-
-        <section id="subjects" className="flex min-h-0 flex-1 scroll-mt-6 flex-col gap-2.5">
-          <div>
-            <h2 className="mb-0.5 text-lg font-semibold">{p.browse}</h2>
-            <p className="text-sm text-subtle">{p.browseHint}</p>
-          </div>
-          <div className="grid flex-1 auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-3">
-            {SUBJECTS.map(({ key, Icon, tone }) => (
-              <Link
-                key={key}
-                href={signIn}
-                className={cn('flex min-h-0 flex-col justify-between rounded-[18px] border border-white/60 px-4 py-3 shadow-card transition-[box-shadow,translate] duration-200 hover:shadow-lift motion-safe:hover:-translate-y-0.5 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none', tone)}
-              >
-                <Icon className="size-[22px]" aria-hidden="true" />
-                <strong className="text-base font-semibold">{p.subjects[key]}</strong>
-              </Link>
-            ))}
-          </div>
         </section>
 
         <section className="flex flex-none flex-wrap items-center gap-4 rounded-[22px] bg-amber-soft px-5 py-4 shadow-card [@media(max-height:760px)]:py-3">

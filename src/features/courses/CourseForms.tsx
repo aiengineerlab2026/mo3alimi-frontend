@@ -94,7 +94,7 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
   const dirty = JSON.stringify(v) !== JSON.stringify(saved);
   const busy = phase === 'saving' || phase === 'regenerating';
 
-  /** Saves, then regenerates the sections the change affects. Each comes back as a draft the teacher reviews. */
+  /** Saves, then regenerates the lessons the change affects. Each comes back as a draft the teacher reviews. */
   async function save() {
     if (v.title.trim().length < 2) {
       setError(t.errors.VALIDATION_ERROR);
@@ -107,7 +107,7 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
     const body = audience.targetAudience.trim().length >= 3 ? v : rest;
     let affected: { id: string; title: string }[];
     try {
-      affected = (await bff(`/courses/${course.id}`, courseUpdateSchema, { method: 'PATCH', body })).affectedSections;
+      affected = (await bff(`/courses/${course.id}`, courseUpdateSchema, { method: 'PATCH', body })).affectedLessons;
     } catch (e) {
       setError(errText(t, e));
       setPhase('error');
@@ -119,11 +119,11 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
     const failed: string[] = [];
     for (const a of affected) {
       try {
-        await bff(`/sections/${a.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `cs-${a.id}-${Date.now()}` } });
+        await bff(`/lessons/${a.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `cs-${a.id}-${Date.now()}` } });
         started++;
       } catch {
-        // ponytail: a section that can't regenerate (e.g. no topic) is listed for the teacher to open.
-        failed.push(a.title || t.untitledSection);
+        // ponytail: a lesson that can't regenerate (e.g. no topic) is listed for the teacher to open.
+        failed.push(a.title || t.untitledLesson);
       }
       setRegen({ total: affected.length, started, failed: [...failed] });
     }
@@ -137,6 +137,9 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
     const x = v.audience[k];
     return x ? (t.aud.opts[k] as Record<string, string>)[x] : null;
   };
+  // Recorded-voice choices narrate in one person's voice for every listener (the owner, else an editor).
+  const recorded = v.narrationVoice === 'auto' || v.narrationVoice === 'mine';
+  const narratorText = !recorded ? null : course.narrator ? t.voice.narratedBy.replace('{name}', course.narrator) : t.voice.narratedByNone;
   const voiceName = v.narrationVoice === 'auto' ? t.voice.auto : v.narrationVoice === 'mine' ? t.voice.mine : (t.voice.prebuilt as Record<string, string>)[v.narrationVoice];
   const audienceProps = {
     t,
@@ -148,7 +151,7 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
     onLanguage: () => undefined,
   };
   return (
-    // Folding sections: one group open at a time (native exclusive <details>), each closed one shows a one-line summary.
+    // Folding lessons: one group open at a time (native exclusive <details>), each closed one shows a one-line summary.
     <div className="flex max-w-3xl flex-col gap-3">
       <h2 className="sr-only">{t.settings}</h2>
       <div className="flex flex-col gap-1.5">
@@ -198,8 +201,9 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
             ))}
           </div>
         </Fold>
-        <Fold name="voice" icon={Volume2} tint="bg-[#FCF1DE] text-[#7A4E06]" title={f.voice} summary={[voiceName, voiceNow?.available ? (voiceNow.voice ? t.voice.voiceReady : t.voice.voiceNone) : null]}>
+        <Fold name="voice" icon={Volume2} tint="bg-[#FCF1DE] text-[#7A4E06]" title={f.voice} summary={[voiceName, narratorText]}>
           <VoiceSelect t={t} id="s-voice" value={v.narrationVoice} hasVoice={!!voiceNow?.voice} hint={t.voice.narrationVoiceHint} onChange={(narrationVoice) => setV({ ...v, narrationVoice: narrationVoice ?? 'auto' })} />
+          {narratorText ? <p className="text-sm text-ink-muted">{narratorText}</p> : null}
           {voiceNow?.available ? (
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-sm text-ink-muted">{voiceNow.voice ? t.voice.voiceReady : t.voice.voiceNone}</span>
@@ -373,7 +377,7 @@ function Fold({ name, open, icon: Icon, image, tint, title, summary, children }:
   );
 }
 
-/** Narration voice picker. `inherit` adds "Same as the course" (null) for section overrides. */
+/** Narration voice picker. `inherit` adds "Same as the course" (null) for lesson overrides. */
 export function VoiceSelect({ t, id, value, hasVoice, hint, inherit, onChange }: { t: T; id: string; value: string | null; hasVoice: boolean; hint: string; inherit?: boolean; onChange: (v: string | null) => void }) {
   const v = t.voice;
   return (

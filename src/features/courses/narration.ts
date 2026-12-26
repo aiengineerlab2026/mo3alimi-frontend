@@ -60,7 +60,7 @@ export function pickBestVoice(voices: VoiceChoice[], lang: 'ar' | 'en', preferre
     .sort((a, b) => b.score - a.score)[0]?.v;
 }
 
-/** First matching voice for this language wins, so a section does not switch speakers mid-lesson. */
+/** First matching voice for this language wins, so a lesson does not switch speakers mid-lesson. */
 export function rememberVoice(locked: Map<string, string>, lang: 'ar' | 'en', voices: VoiceChoice[], preferredURI?: string): VoiceChoice | undefined {
   const chosen = pickBestVoice(voices, lang, preferredURI ?? locked.get(lang));
   if (chosen) locked.set(lang, chosen.uri);
@@ -167,7 +167,8 @@ export function charAtFraction(spoken: string, fraction: number): number {
  * Server neural voice (Gemini TTS through our backend, cached per course). Plays WAV chunks of whole sentences,
  * fetching the next chunk while the current one plays. The highlight follows the audio clock.
  */
-export function serverNarrator(url: string): Narrator & { lastError: () => number | null } {
+/** `url` may be a getter, read per clip: a course lesson moves between lessons without recreating the voice. */
+export function serverNarrator(url: string | (() => string)): Narrator & { lastError: () => number | null } {
   const audio = typeof Audio !== 'undefined' ? new Audio() : null;
   const clips = new Map<string, Promise<string>>(); // spoken text → object URL (replays are instant)
   let settle: ((r: SpeakResult) => void) | null = null;
@@ -179,12 +180,12 @@ export function serverNarrator(url: string): Narrator & { lastError: () => numbe
   const fetchClip = (spoken: string, signal = controller?.signal) => {
     let clip = clips.get(spoken);
     if (!clip) {
-      clip = fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: spoken }), signal }).then(async (res) => {
+      clip = fetch(typeof url === 'function' ? url() : url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: spoken }), signal }).then(async (res) => {
         if (!res.ok || !res.headers.get('content-type')?.startsWith('audio/')) throw new Error(String(res.status));
         return URL.createObjectURL(await res.blob());
       });
       clip.catch(() => clips.delete(spoken));
-      // ponytail: unbounded per narrator (a section is a few MB); evict oldest if long sessions need it.
+      // ponytail: unbounded per narrator (a lesson is a few MB); evict oldest if long sessions need it.
       clips.set(spoken, clip);
     }
     return clip;
@@ -476,9 +477,9 @@ export function useBasicArabicVoice(): boolean {
 /**
  * One narrator per player; speech stops when the player unmounts or the page is hidden.
  * Server Gemini TTS is used when the session asks for it. If it fails, this lesson sticks to the device
- * voice so the speaker does not change mid-section. `chooseDeviceVoice` also locks that choice.
+ * voice so the speaker does not change mid-lesson. `chooseDeviceVoice` also locks that choice.
  */
-export function useNarrator(speechUrl?: string) {
+export function useNarrator(speechUrl?: string | (() => string)) {
   const device = useRef<Narrator | null>(null);
   const server = useRef<ReturnType<typeof serverNarrator> | null>(null);
   const composite = useRef<Narrator | null>(null);
@@ -503,7 +504,7 @@ export function useNarrator(speechUrl?: string) {
         const r = await n.speak(text, opts);
         if (r === 'failed' && n === sv) {
           setServerFailed(true);
-          // One speaker for the rest of this section: do not bounce back to Gemini after a fallback.
+          // One speaker for the rest of this lesson: do not bounce back to Gemini after a fallback.
           deviceChosen.current = true;
           setDeviceVoice(true);
           return d.speak(text, opts);

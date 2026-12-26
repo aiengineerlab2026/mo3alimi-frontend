@@ -1,10 +1,11 @@
 'use client';
 
-import { ArrowRight, Check, ChevronDown, CircleCheck, Gauge, GraduationCap, ListOrdered, LogOut, Pause, Play, RefreshCw, RotateCcw, SkipForward, Square, Volume2 } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Gauge, GraduationCap, ListOrdered, LogOut, Pause, Play, RefreshCw, RotateCcw, Send, SkipForward, Square, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from 'lucide-react';
 import { cn } from 'cn';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChatMessage } from '@/components/chat-message';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
@@ -38,18 +39,25 @@ const PART_GAP_MS = 2000;
 
 export function LearningSession({
   t,
-  sectionId,
-  source,
+  lessonId,
+  source = 'saved',
   part,
+  courseId,
+  onLesson,
   onExit,
-  onWholeSection,
+  onWholeLesson,
 }: {
   t: Dictionary['learning'];
-  sectionId: string;
-  source: 'draft' | 'saved';
+  /** Preview: the lesson to preview. */
+  lessonId?: string;
+  source?: 'draft' | 'saved';
   part?: number;
+  /** A joined course: the learner's own session, resumed where they stopped (no restart). */
+  courseId?: string;
+  /** Called with the lesson being learned, whenever it changes. */
+  onLesson?: (lessonId: string) => void;
   onExit: () => void;
-  onWholeSection?: () => void;
+  onWholeLesson?: () => void;
 }) {
   const [view, setView] = useState<Session | null>(null);
   const [busy, setBusy] = useState(true);
@@ -65,11 +73,14 @@ export function LearningSession({
   const [rate, setRate] = useState<number>(1);
   const rateRef = useRef(1);
   // Gemini TTS clips come from the backend (course-scoped, cached); used only when the session says so.
-  const { get, supported: canSpeak } = useNarrator(`/api/v1/sections/${sectionId}/speech`);
+  // Read per clip, so the voice follows the lesson into the next lesson without being recreated.
+  const lessonRef = useRef(lessonId);
+  const speechUrl = useCallback(() => `/api/v1/lessons/${lessonRef.current ?? ''}/speech`, []);
+  const { get, supported: canSpeak, serverFailed } = useNarrator(speechUrl);
   // Latest request wins: an older response arriving late is ignored.
   const seq = useRef(0);
   const voice = useRef(0);
-  /** The part narrated last (`sectionId:partIndex`), to pause when the lesson moves on to another one. */
+  /** The part narrated last (`lessonId:partIndex`), to pause when the lesson moves on to another one. */
   const lastPart = useRef<string | null>(null);
   // Pictures the tutor drew for its replies this visit (message id → picture), freed on leave.
   const pictures = useRef(new Map<string, CompanionPicture>());
@@ -97,7 +108,8 @@ export function LearningSession({
   /** Tutor messages waiting for their server voice: hidden (a loader shows instead) until their audio starts. */
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(() => new Set());
   // Counts what is visible, so the chat follows each message as its voice reveals it.
-  const scroller = useStickChatToEnd((view?.messages.length ?? 0) - waiting.size + (pending ? 1 : 0) + (busy ? 1 : 0) + (waiting.size ? 1 : 0));
+  const lastShown = view?.messages.filter((m) => !waiting.has(m.id)).at(-1)?.id ?? '';
+  const scroller = useStickChatToEnd(`${lastShown}|${pending ? 'p' : ''}|${busy || waiting.size ? 'b' : ''}`);
 
   const stopVoice = () => {
     voice.current += 1;
@@ -122,7 +134,7 @@ export function LearningSession({
     if (picture) return showCompanionPicture(picture);
     // A check after the part ("Is that clear?": a later tutor line with no material of its own) keeps the part's
     // image/page on screen, or shows it, instead of jumping back to the chart.
-    const opening = s.messages.find((x) => x.role === 'tutor' && x.sectionId === m.sectionId && x.partIndex === m.partIndex)?.id === m.id;
+    const opening = s.messages.find((x) => x.role === 'tutor' && x.lessonId === m.lessonId && x.partIndex === m.partIndex)?.id === m.id;
     if (m.role === 'tutor' && !m.highlights && !opening) {
       if (companionShowsVisual()) return;
       const visuals = materialFor(m, s, speaking)?.visuals ?? [];
@@ -168,7 +180,7 @@ export function LearningSession({
     for (const x of steps.slice(0, 2)) n.prefetch?.(x.spoken, opts);
     for (const [i, { m, seg, first, spoken, visual, hold }] of steps.entries()) {
       // Moving to another part: a 2 s pause before it is shown and spoken.
-      const partKey = `${m.sectionId}:${m.partIndex}`;
+      const partKey = `${m.lessonId}:${m.partIndex}`;
       if (lastPart.current && lastPart.current !== partKey) await new Promise((r) => setTimeout(r, PART_GAP_MS));
       if (voice.current !== my) return;
       lastPart.current = partKey;
@@ -267,6 +279,8 @@ export function LearningSession({
   const apply = (next: Session, before: Session | null) => {
     const known = new Set(before?.messages.map((m) => m.id));
     const fresh = next.messages.filter((m) => m.role === 'tutor' && !known.has(m.id));
+    lessonRef.current = next.lesson.id;
+    if (next.lesson.id !== before?.lesson.id) onLesson?.(next.lesson.id);
     // Drawn in parallel with the voice; only for new replies (history is not redrawn).
     if (before) for (const m of fresh) if (m.illustration) draw(next.id, m.id);
     setView(next);
@@ -281,8 +295,11 @@ export function LearningSession({
   useEffect(() => {
     let alive = true;
     const my = ++seq.current;
-    // Every Preview press starts from the beginning instead of resuming an older run.
-    bff('/learning-sessions', learningSessionSchema, { method: 'POST', body: { sectionId, source, restart: true, ...(part === undefined ? {} : { part }) } }).then(
+    // Every Preview press starts from the beginning instead of resuming an older run; a learner resumes theirs.
+    const opening = courseId
+      ? bff(`/courses/${courseId}/learn`, learningSessionSchema, { method: 'POST' })
+      : bff('/learning-sessions', learningSessionSchema, { method: 'POST', body: { lessonId, source, restart: true, ...(part === undefined ? {} : { part }) } });
+    opening.then(
       (v) => {
         if (alive && seq.current === my) apply(v, null);
       },
@@ -298,9 +315,9 @@ export function LearningSession({
       get()?.stop();
       setCompanion(null);
     };
-    // apply/narrate read refs and setters only; the session restarts when the section or source changes.
+    // apply/narrate read refs and setters only; the session restarts when the lesson or source changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sectionId, source, part]);
+  }, [lessonId, source, part, courseId]);
 
   const restart = async () => {
     if (!confirm(t.restartConfirm)) return;
@@ -309,7 +326,7 @@ export function LearningSession({
     setBusy(true);
     setError(null);
     try {
-      const v = await bff('/learning-sessions', learningSessionSchema, { method: 'POST', body: { sectionId, source, restart: true, ...(part === undefined ? {} : { part }) } });
+      const v = await bff('/learning-sessions', learningSessionSchema, { method: 'POST', body: { lessonId, source, restart: true, ...(part === undefined ? {} : { part }) } });
       if (seq.current === my) apply(v, null);
     } catch {
       if (seq.current === my) setError(t.failed);
@@ -369,8 +386,8 @@ export function LearningSession({
   const progress =
     view && p
       ? t.progress
-          .replace('{s}', String(view.section.index + 1))
-          .replace('{sc}', String(view.section.count))
+          .replace('{s}', String(view.lesson.index + 1))
+          .replace('{sc}', String(view.lesson.count))
           .replace('{p}', String(p.index + 1))
           .replace('{pc}', String(p.total))
       : '';
@@ -381,12 +398,16 @@ export function LearningSession({
       if (m.role === 'tutor' && !firstTutorId.has(m.partIndex)) firstTutorId.set(m.partIndex, m.id);
     }
   }
+  // The tutor's latest question pauses the lesson: its answer controls show under it until the learner replies.
+  const lastMsg = view?.messages.at(-1);
+  const ask = active && !view?.videoStage && !busy && !pending && lastMsg?.role === 'tutor' && !waiting.has(lastMsg.id) ? lastMsg.check : null;
+  const answer = (text: string) => void send('message', text.slice(0, 2000));
   const asksLeft = view ? Math.max(0, view.askLimit - view.asksUsed) : 0;
   const canType = !!active && (asksLeft > 0 || !!p?.question);
-  const here = view ? view.syllabus.findIndex((s) => s.id === view.section.id) : -1;
-  /** Done = before the current part (whole-section sessions only; a single-part preview covers just its part). */
+  const here = view ? view.syllabus.findIndex((s) => s.id === view.lesson.id) : -1;
+  /** Done = before the current part (whole-lesson sessions only; a single-part preview covers just its part). */
   const doneAt = (si: number, pi: number) =>
-    view?.scope === 'section' && (si < here || (si === here && (!active || (p ? pi < p.index : false))));
+    view?.scope === 'lesson' && (si < here || (si === here && (!active || (p ? pi < p.index : false))));
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -394,10 +415,16 @@ export function LearningSession({
         {/* Preview banner: says plainly this is a student's view and nothing is saved. */}
         <div role="note" className="flex items-center gap-2.5 border-b border-[#F3DDB5] bg-[#FCF1DE] px-[18px] py-3 lg:rounded-t-[var(--radius-panel)] dark:border-amber/30 dark:bg-amber/10">
           <GraduationCap className="size-[18px] flex-none text-[#7A4E06] dark:text-amber" aria-hidden="true" />
-          <p className="min-w-0 flex-1 text-[13px] font-medium text-[#7A4E06] dark:text-amber" title={t.previewNote}>
-            {t.bannerNote}
-            <span className="sr-only"> {t.previewNote}</span>
-          </p>
+          {courseId ? (
+            <p className="min-w-0 flex-1 truncate text-[13px] font-medium text-[#7A4E06] dark:text-amber" dir="auto">
+              {view?.courseTitle}
+            </p>
+          ) : (
+            <p className="min-w-0 flex-1 text-[13px] font-medium text-[#7A4E06] dark:text-amber" title={t.previewNote}>
+              {t.bannerNote}
+              <span className="sr-only"> {t.previewNote}</span>
+            </p>
+          )}
           <Button type="button" onClick={exit} className="h-[34px] flex-none rounded-[10px] bg-[#141A26] px-3 text-white hover:bg-[#141A26]/90 dark:bg-white dark:text-[#141A26]">
             <LogOut className="rtl:-scale-x-100" aria-hidden="true" />
             {t.exit}
@@ -406,7 +433,7 @@ export function LearningSession({
         <div className="flex items-center gap-2 px-4 pt-3 pb-2">
           <div className="flex min-w-0 flex-1 flex-col">
             <p className="flex min-w-0 gap-1 text-xs text-[#5E6779] dark:text-ink-muted">
-              <bdi className="min-w-0 truncate">{view?.section.title || t.untitled}</bdi>
+              <bdi className="min-w-0 truncate">{view?.lesson.title || t.untitled}</bdi>
               {p ? <span className="flex-none">· {t.partOf.replace('{p}', String(p.index + 1)).replace('{pc}', String(p.total))}</span> : null}
             </p>
             <p className="truncate text-[15px] font-semibold" dir="auto">
@@ -423,9 +450,18 @@ export function LearningSession({
               </Button>
             </>
           ) : null}
-          <Button type="button" variant="ghost" disabled={busy} aria-label={t.restart} title={t.restart} onClick={() => void restart()} className={TOOL}>
-            <RotateCcw aria-hidden="true" />
-          </Button>
+          {courseId ? null : (
+            <Button type="button" variant="ghost" disabled={busy} aria-label={t.restart} title={t.restart} onClick={() => void restart()} className={TOOL}>
+              <RotateCcw aria-hidden="true" />
+            </Button>
+          )}
+          {serverFailed ? (
+            <span role="status" title={t.voiceFallback} className="flex h-[30px] flex-none items-center gap-1 rounded-full bg-[#FCF1DE] px-2.5 text-xs font-semibold text-[#7A4E06] [&_svg]:size-3.5">
+              <VolumeX aria-hidden="true" />
+              <span className="sr-only">{t.voiceFallback}</span>
+              <span aria-hidden="true">{t.voiceFallbackShort}</span>
+            </span>
+          ) : null}
           {canSpeak ? (
             <Button
               type="button"
@@ -468,37 +504,52 @@ export function LearningSession({
         // Own scroll area, capped, so the panel itself never scrolls.
         <nav id="learning-syllabus" aria-label={t.syllabus} className="mx-4 mb-2 max-h-[40%] flex-none overflow-y-auto rounded-xl border border-line bg-surface p-2">
           <ol className="flex flex-col gap-2">
-            {view.syllabus.map((s, si) => (
-              <li key={s.id}>
-                <p className={cn('px-1 text-[13px] font-semibold', si === here ? 'text-ink' : 'text-ink-muted')} dir="auto">
-                  {si + 1}. {s.title || t.untitled}
-                </p>
-                <ol className="mt-1 flex flex-col gap-0.5">
-                  {s.parts.map((title, pi) => {
-                    const current = si === here && active && p?.index === pi;
-                    const done = doneAt(si, pi);
-                    return (
-                      <li
-                        key={`${s.id}:${pi}`}
-                        aria-current={current ? 'step' : undefined}
-                        className={cn('flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px]', current ? 'bg-brand-soft font-semibold text-brand-strong' : done ? 'text-ink-muted' : 'text-subtle')}
-                      >
-                        {done ? (
-                          <CircleCheck className="size-3.5 flex-none text-success" aria-label={t.done} />
-                        ) : current ? (
-                          <ChevronDown className="size-3.5 flex-none -rotate-90 rtl:rotate-90" aria-label={t.current} />
-                        ) : (
-                          <span className="w-3.5 flex-none" aria-hidden="true" />
-                        )}
-                        <span className="min-w-0 flex-1 truncate" dir="auto">
-                          {title}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ol>
-              </li>
-            ))}
+            {view.syllabus.map((s, si) => {
+              const sectionDone = view.status === 'finished' || (view.scope === 'lesson' && si < here);
+              return (
+                <li key={s.id}>
+                  <p className={cn('flex items-center gap-1.5 px-1 text-[13px] font-semibold', si === here ? 'text-ink' : 'text-ink-muted')}>
+                    <span className="min-w-0 flex-1 truncate" dir="auto">
+                      {si + 1}. {s.title || t.untitled}
+                    </span>
+                    {sectionDone ? (
+                      <span className="flex size-5 flex-none items-center justify-center rounded-full bg-success text-white">
+                        <Check className="size-3" strokeWidth={3} aria-hidden="true" />
+                        <span className="sr-only">{t.done}</span>
+                      </span>
+                    ) : null}
+                  </p>
+                  <ol className="mt-1 flex flex-col gap-0.5">
+                    {s.parts.map((title, pi) => {
+                      const current = si === here && active && p?.index === pi;
+                      const done = doneAt(si, pi);
+                      return (
+                        <li
+                          key={`${s.id}:${pi}`}
+                          aria-current={current ? 'step' : undefined}
+                          className={cn('flex items-center gap-1.5 rounded-lg px-2 py-1 text-[13px]', current ? 'bg-brand-soft font-semibold text-brand-strong' : done ? 'text-ink-muted' : 'text-subtle')}
+                        >
+                          {current ? (
+                            <ChevronDown className="size-3.5 flex-none -rotate-90 rtl:rotate-90" aria-label={t.current} />
+                          ) : (
+                            <span className="w-3.5 flex-none" aria-hidden="true" />
+                          )}
+                          <span className="min-w-0 flex-1 truncate" dir="auto">
+                            {title}
+                          </span>
+                          {done ? (
+                            <span className="flex size-5 flex-none items-center justify-center rounded-full bg-success text-white">
+                              <Check className="size-3" strokeWidth={3} aria-hidden="true" />
+                              <span className="sr-only">{t.done}</span>
+                            </span>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </li>
+              );
+            })}
           </ol>
         </nav>
       ) : null}
@@ -519,11 +570,20 @@ export function LearningSession({
                       <AddToNotesButton
                         t={t.notes}
                         onClick={() => {
-                          const title = view?.syllabus.find((s) => s.id === m.sectionId)?.parts[m.partIndex] ?? '';
+                          const title = view?.syllabus.find((s) => s.id === m.lessonId)?.parts[m.partIndex] ?? '';
                           const here = view?.part?.index === m.partIndex ? view.part : null;
                           clipLessonNote(partClip({ title, content: m.text, question: here?.question, options: here?.options }), t.notes.added);
                         }}
                         className="rounded-full text-ink-muted"
+                      />
+                    ) : null}
+                    {ask && m.id === lastMsg?.id ? (
+                      <AnswerControls
+                        key={m.id}
+                        check={ask}
+                        t={t}
+                        onAnswer={answer}
+                        onClear={(yes) => void send(yes ? 'understood' : 'again', yes ? t.clearYes : t.clearNo)}
                       />
                     ) : null}
                     {!canSpeak || speaking?.id === m.id ? null : (
@@ -570,7 +630,8 @@ export function LearningSession({
             </div>
           ) : active ? (
             <div className="flex flex-wrap gap-2">
-              {p?.options?.map((o, j) => (
+              {ask ? <span className="self-center text-xs font-medium text-brand">{t.answerToContinue}</span> : null}
+              {ask ? null : p?.options?.map((o, j) => (
                 <Button key={o.id} type="button" variant="outline" size="sm" disabled={busy} onClick={() => void send('message', `${String.fromCharCode(65 + j)}) ${o.text}`)} className="h-auto max-w-full rounded-full py-1.5 whitespace-normal">
                   <Check aria-hidden="true" />
                   <span className="min-w-0 text-start" dir="auto">
@@ -578,10 +639,12 @@ export function LearningSession({
                   </span>
                 </Button>
               ))}
-              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void send('understood', t.understood)} className="rounded-full border border-brand-line bg-brand-soft text-brand-strong">
-                <Check aria-hidden="true" />
-                {t.understood}
-              </Button>
+              {ask ? null : (
+                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void send('understood', t.understood)} className="rounded-full border border-brand-line bg-brand-soft text-brand-strong">
+                  <Check aria-hidden="true" />
+                  {t.understood}
+                </Button>
+              )}
               <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void send('again', t.again)} className="rounded-full border border-brand-line bg-brand-soft text-brand-strong">
                 <RefreshCw aria-hidden="true" />
                 {t.again}
@@ -594,16 +657,16 @@ export function LearningSession({
                 {asksLeft > 0 ? t.asksLeft.replace('{n}', String(asksLeft)) : t.asksNone}
               </span>
             </div>
-          ) : (
+          ) : courseId ? null : (
             <div className="flex flex-wrap gap-2">
               <Button type="button" onClick={() => void restart()} disabled={busy} className="rounded-xl">
                 <RotateCcw aria-hidden="true" />
                 {view.scope === 'part' ? t.partAgain : t.again2}
               </Button>
-              {view.scope === 'part' && onWholeSection ? (
-                <Button type="button" variant="outline" onClick={onWholeSection} disabled={busy} className="rounded-xl">
+              {view.scope === 'part' && onWholeLesson ? (
+                <Button type="button" variant="outline" onClick={onWholeLesson} disabled={busy} className="rounded-xl">
                   <GraduationCap aria-hidden="true" />
-                  {t.wholeSection}
+                  {t.wholeLesson}
                 </Button>
               ) : null}
             </div>
@@ -626,6 +689,56 @@ export function LearningSession({
           </form>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Answers the tutor's question in place: options, Yes/No, or a short text box, so the learner never hunts for the chat input. */
+function AnswerControls({ check, t, onAnswer, onClear }: { check: NonNullable<Session['messages'][number]['check']>; t: Dictionary['learning']; onAnswer: (text: string) => void; onClear: (yes: boolean) => void }) {
+  const [text, setText] = useState('');
+  const pill = 'h-auto max-w-full rounded-full py-1.5 whitespace-normal';
+  return (
+    <div role="group" aria-label={t.answerGroup} className="mt-1.5 flex w-full flex-col gap-2 border-t border-line-soft pt-2.5">
+      {check.kind === 'choice' ? (
+        <div className="flex flex-col items-start gap-1.5">
+          {check.options.map((o, j) => {
+            const letter = String.fromCharCode(65 + j);
+            return (
+              <Button key={o.id} type="button" variant="outline" size="sm" onClick={() => onAnswer(`${letter}) ${o.text}`)} className={`${pill} justify-start text-start`}>
+                <span className="flex size-5 flex-none items-center justify-center rounded-full bg-brand-soft text-[11px] font-semibold text-brand">{letter}</span>
+                <span className="min-w-0" dir="auto">
+                  {o.text}
+                </span>
+              </Button>
+            );
+          })}
+        </div>
+      ) : check.kind === 'yes_no' || check.kind === 'clear' ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" onClick={() => (check.kind === 'clear' ? onClear(true) : onAnswer(t.yes))} className="rounded-full">
+            <ThumbsUp aria-hidden="true" />
+            {check.kind === 'clear' ? t.clearYes : t.yes}
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => (check.kind === 'clear' ? onClear(false) : onAnswer(t.no))} className="rounded-full">
+            {check.kind === 'clear' ? <ThumbsDown aria-hidden="true" /> : <X aria-hidden="true" />}
+            {check.kind === 'clear' ? t.clearNo : t.no}
+          </Button>
+        </div>
+      ) : (
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim()) onAnswer(text.trim());
+          }}
+        >
+          <Input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} placeholder={t.answerPh} aria-label={t.answerPh} dir="auto" autoFocus className="h-9 flex-1 rounded-full" />
+          <Button type="submit" size="sm" disabled={!text.trim()} className="rounded-full">
+            <Send className="rtl:-scale-x-100" aria-hidden="true" />
+            {t.answerSend}
+          </Button>
+        </form>
+      )}
     </div>
   );
 }

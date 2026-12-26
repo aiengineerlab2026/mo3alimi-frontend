@@ -6,6 +6,8 @@ import { Page } from '@/components/page-layout';
 import { buttonVariants } from '@/components/ui/button';
 import { CourseCards } from '@/features/courses/CourseCards';
 import { listCourses } from '@/features/courses/server';
+import { OrganizationInviteBanner } from '@/features/organizations/OrganizationActions';
+import { getMyOrganizations } from '@/features/organizations/server';
 import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 import { getUser } from '@/lib/session';
@@ -15,9 +17,12 @@ export default async function TeacherHome({ params }: PageProps<'/[lang]/teacher
   if (!isLocale(lang)) notFound();
   const [d, user, list] = await Promise.all([getDictionary(lang), getUser(), listCourses(6)]);
   const t = d.courses;
+  // Organization invitations are teacher-only (organization and admin accounts also use this area).
+  const organizations = user?.role === 'teacher' ? await getMyOrganizations() : null;
   const newHref = `/${lang}/teacher/courses/new`;
   return (
     <Page>
+      {organizations ? <OrganizationInviteBanner t={d.organizations} initial={organizations} /> : null}
       {/* Welcome hero: deep blue card with the two primary create actions. */}
       <section className="relative mb-6 flex flex-col gap-3.5 overflow-hidden rounded-[22px] bg-hero px-7 py-6 text-white shadow-hero">
         <span aria-hidden="true" className="absolute -end-12 -top-16 size-64 rounded-full bg-brand opacity-60" />

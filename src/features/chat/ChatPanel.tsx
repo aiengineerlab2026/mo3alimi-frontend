@@ -15,21 +15,22 @@ import { Textarea } from '@/components/ui/textarea';
 import { Logo } from '@/components/brand/Logo';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { Icon } from '@/features/shell/icons';
-import { PreviewPills, SectionActionCard, type SectionActions } from '@/features/shell/PreviewPills';
-import { useCourseSectionsOffer } from '@/features/shell/course-sections-offer';
-import { useSectionPartsOffer } from '@/features/shell/section-parts-offer';
+import { PreviewPills, LessonActionCard, type LessonActions } from '@/features/shell/PreviewPills';
+import { useCourseLessonsOffer } from '@/features/shell/course-lessons-offer';
+import { useLessonPartsOffer } from '@/features/shell/lesson-parts-offer';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
+import { splitProgress, type ProgressBlock } from '@/features/chat/progress-blocks';
 import { Markdown } from '@/features/courses/Markdown';
 import { AddToNotesButton } from '@/features/courses/LessonNotes';
 import { clipLessonNote, partClip } from '@/features/courses/lesson-notes';
-import { SectionAudienceFields } from '@/features/courses/AudienceFields';
+import { LessonAudienceFields } from '@/features/courses/AudienceFields';
 import { VoiceSelect } from '@/features/courses/CourseForms';
 import { isImageKind, type DiagramFocus } from '@/features/courses/types';
 
-type Role = 'admin' | 'teacher' | 'student';
-export type SectionChatTool = 'settings' | 'assessment' | 'pickSection' | null;
+type Role = 'admin' | 'teacher' | 'student' | 'organization';
+export type LessonChatTool = 'settings' | 'assessment' | 'pickLesson' | null;
 interface Msg {
   id: string;
   role: 'user' | 'assistant';
@@ -100,23 +101,23 @@ export function ChatPanel({
   header,
   intro,
   welcome,
-  sectionTool = null,
-  onSectionTool,
+  lessonTool = null,
+  onLessonTool,
 }: {
   t: Dictionary['chat'];
   role: Role | 'guest';
   guest?: Guest;
   extraPills?: { label: string; onClick: () => void }[];
-  /** Replaces the pills above the composer while editing a section: shown as /commands the composer can run. */
-  actions?: SectionActions;
-  /** Extra header content next to the logo (the section title and Save while editing a section). */
+  /** Replaces the pills above the composer while editing a lesson: shown as /commands the composer can run. */
+  actions?: LessonActions;
+  /** Extra header content next to the logo (the lesson title and Save while editing a lesson). */
   header?: React.ReactNode;
   /** An assistant message shown first (e.g. the create-course form); hides the empty state. */
   intro?: React.ReactNode;
   /** Teacher empty state: greeting plus task cards. */
   welcome?: { name: string; suggestions: ChatSuggestion[] };
-  sectionTool?: SectionChatTool;
-  onSectionTool?: (tool: SectionChatTool) => void;
+  lessonTool?: LessonChatTool;
+  onLessonTool?: (tool: LessonChatTool) => void;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -131,7 +132,7 @@ export function ChatPanel({
   const [fileNote, setFileNote] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(guest?.remaining ?? Infinity);
   const outOfQuestions = remaining <= 0;
-  // Slash commands: "/" in an empty composer filters the section actions; Enter runs the first one that matches.
+  // Slash commands: "/" in an empty composer filters the lesson actions; Enter runs the first one that matches.
   const slash = actions && input.startsWith('/') ? input.slice(1).trim().toLocaleLowerCase() : null;
   const commands = actions && slash ? actions.actions.filter((a) => a.label.toLocaleLowerCase().includes(slash)) : actions?.actions;
   const runCommand = (run: () => void) => {
@@ -166,7 +167,7 @@ export function ChatPanel({
   useEffect(() => {
     if (q) setInput(q);
   }, [q]);
-  const scroller = useStickChatToEnd(messages.length);
+  const scroller = useStickChatToEnd(`${messages.at(-1)?.id ?? ''}|${messages.length}`);
 
   const send = useCallback(
     async (text: string) => {
@@ -236,9 +237,9 @@ export function ChatPanel({
   const placeholder = guest ? guest.t.placeholder : role === 'teacher' ? t.placeholderTeacher : role === 'student' ? t.placeholderStudent : t.placeholderAdmin;
   const empty = role === 'student' ? t.emptyStudent : t.emptyAdmin;
   const label = guest ? guest.t.guide : role === 'student' ? t.tutor : t.assistant;
-  const sectionParts = useSectionPartsOffer();
-  const courseSections = useCourseSectionsOffer();
-  const quiet = messages.length === 0 && !sectionParts?.parts.length && !sectionTool && !intro;
+  const lessonParts = useLessonPartsOffer();
+  const courseLessons = useCourseLessonsOffer();
+  const quiet = messages.length === 0 && !lessonParts?.parts.length && !lessonTool && !intro;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -246,8 +247,9 @@ export function ChatPanel({
         <Logo size="sm" iconOnly />
         {header}
       </header>
-      <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-3 pb-8" aria-live="polite">
-        <div className="flex min-h-full flex-1 flex-col">
+      <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-3" aria-live="polite">
+        {/* The gap above the composer: padding on a non-shrinking inner box, so it always follows the last message. */}
+        <div className="flex min-h-full flex-[1_0_auto] flex-col pb-6">
           {quiet && role === 'teacher' && !guest ? (
           welcome ? (
             <TeacherWelcome
@@ -289,18 +291,18 @@ export function ChatPanel({
             <Assistant label={label}>{intro}</Assistant>
           </div>
         ) : null}
-        {sectionParts?.parts.length ? <SectionPartMessages offer={sectionParts} cancelLabel={t.cancel} /> : null}
-        {sectionTool === 'pickSection' && courseSections ? (
-          <SectionPickForm offer={courseSections} cancelLabel={t.cancel} onClose={() => onSectionTool?.(null)} />
+        {lessonParts?.parts.length ? <LessonPartMessages offer={lessonParts} cancelLabel={t.cancel} /> : null}
+        {lessonTool === 'pickLesson' && courseLessons ? (
+          <LessonPickForm offer={courseLessons} cancelLabel={t.cancel} onClose={() => onLessonTool?.(null)} />
         ) : null}
-        {sectionParts && sectionTool && sectionTool !== 'pickSection' ? (
-          <SectionToolForm
-            key={sectionTool}
-            offer={sectionParts}
-            tool={sectionTool}
+        {lessonParts && lessonTool && lessonTool !== 'pickLesson' ? (
+          <LessonToolForm
+            key={lessonTool}
+            offer={lessonParts}
+            tool={lessonTool}
             saveLabel={t.save}
             cancelLabel={t.cancel}
-            onClose={() => onSectionTool?.(null)}
+            onClose={() => onLessonTool?.(null)}
           />
         ) : null}
         <div className="flex flex-col gap-4">
@@ -313,8 +315,8 @@ export function ChatPanel({
               <ThinkingStatus key={m.id} label={t.thinking} />
             ) : (
               <Assistant key={m.id} label={label} at={m.at}>
-                {/* Model output is rendered as plain text: never as HTML. */}
-                {m.content ? <p className="whitespace-pre-wrap">{m.content}</p> : null}
+                {/* Model output as sanitized Markdown: never raw HTML. */}
+                {m.content ? <AssistantBody content={m.content} t={t} /> : null}
                 {m.error ? (
                   <Alert className="border-amber/30 bg-amber-soft">
                     <AlertDescription className="text-alert">{errorText(m.error)}</AlertDescription>
@@ -358,7 +360,7 @@ export function ChatPanel({
       ) : null}
 
       {actions && commands ? (
-        <SectionActionCard actions={commands.map((a) => ({ ...a, onClick: () => runCommand(a.onClick) }))} empty={slash !== null && !commands.length ? t.noCommand : undefined} />
+        <LessonActionCard actions={commands.map((a) => ({ ...a, onClick: () => runCommand(a.onClick) }))} empty={slash !== null && !commands.length ? t.noCommand : undefined} />
       ) : (
         <PreviewPills extras={extraPills} />
       )}
@@ -495,7 +497,7 @@ const FORMATS = [
   { key: 'numbered', icon: ListOrdered, wrap: '1. ' },
 ] as const;
 
-function SectionPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnType<typeof useSectionPartsOffer>>; cancelLabel: string }) {
+function LessonPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnType<typeof useLessonPartsOffer>>; cancelLabel: string }) {
   const [editing, setEditing] = useState<number | null>(null);
   // Parts start collapsed; this holds the ones the teacher opened.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -902,12 +904,12 @@ const TONES = {
   content: { icon: BookOpen, block: 'bg-brand-soft', pill: 'bg-brand', text: 'text-brand-strong', correct: 'border-brand bg-brand-soft/60' },
 } as const;
 
-function SectionPickForm({
+function LessonPickForm({
   offer,
   cancelLabel,
   onClose,
 }: {
-  offer: NonNullable<ReturnType<typeof useCourseSectionsOffer>>;
+  offer: NonNullable<ReturnType<typeof useCourseLessonsOffer>>;
   cancelLabel: string;
   onClose: () => void;
 }) {
@@ -938,15 +940,15 @@ function SectionPickForm({
   );
 }
 
-function SectionToolForm({
+function LessonToolForm({
   offer,
   tool,
   saveLabel,
   cancelLabel,
   onClose,
 }: {
-  offer: NonNullable<ReturnType<typeof useSectionPartsOffer>>;
-  tool: Exclude<SectionChatTool, 'pickSection' | null>;
+  offer: NonNullable<ReturnType<typeof useLessonPartsOffer>>;
+  tool: Exclude<LessonChatTool, 'pickLesson' | null>;
   saveLabel: string;
   cancelLabel: string;
   onClose: () => void;
@@ -992,17 +994,17 @@ function SectionToolForm({
             }}
           >
             <div className="flex flex-col gap-1">
-              <Label htmlFor="section-settings-title">{offer.labels.title}</Label>
-              <Input id="section-settings-title" value={settings.title} maxLength={200} disabled={offer.busy} onChange={(e) => setSettings((s) => ({ ...s, title: e.target.value }))} className="rounded-xl" />
+              <Label htmlFor="lesson-settings-title">{offer.labels.title}</Label>
+              <Input id="lesson-settings-title" value={settings.title} maxLength={200} disabled={offer.busy} onChange={(e) => setSettings((s) => ({ ...s, title: e.target.value }))} className="rounded-xl" />
             </div>
             <div className="flex flex-col gap-1">
-              <Label htmlFor="section-settings-description">{offer.labels.description}</Label>
-              <Textarea id="section-settings-description" rows={5} value={settings.description} maxLength={6000} disabled={offer.busy} onChange={(e) => setSettings((s) => ({ ...s, description: e.target.value }))} className="min-h-28 rounded-xl" />
+              <Label htmlFor="lesson-settings-description">{offer.labels.description}</Label>
+              <Textarea id="lesson-settings-description" rows={5} value={settings.description} maxLength={6000} disabled={offer.busy} onChange={(e) => setSettings((s) => ({ ...s, description: e.target.value }))} className="min-h-28 rounded-xl" />
             </div>
             <div className="flex flex-col gap-1">
-              <Label htmlFor="section-settings-ask-limit">{offer.labels.askLimit}</Label>
+              <Label htmlFor="lesson-settings-ask-limit">{offer.labels.askLimit}</Label>
               <Input
-                id="section-settings-ask-limit"
+                id="lesson-settings-ask-limit"
                 type="number"
                 min={0}
                 max={100}
@@ -1018,14 +1020,14 @@ function SectionToolForm({
             </div>
             <VoiceSelect
               t={offer.coursesT}
-              id="section-settings-voice"
+              id="lesson-settings-voice"
               inherit
               value={settings.narrationVoice}
               hasVoice={offer.hasVoice}
-              hint={offer.coursesT.voice.sectionVoiceHint}
+              hint={offer.coursesT.voice.lessonVoiceHint}
               onChange={(narrationVoice) => setSettings((s) => ({ ...s, narrationVoice }))}
             />
-            <SectionAudienceFields
+            <LessonAudienceFields
               t={offer.coursesT}
               course={settings.courseAudience}
               audience={settings.audience}
@@ -1056,8 +1058,8 @@ function SectionToolForm({
             }}
           >
             <div className="flex flex-col gap-1">
-              <Label htmlFor="section-assess-instructions">{offer.labels.instructions}</Label>
-              <Textarea id="section-assess-instructions" rows={4} value={instructions} maxLength={4000} disabled={offer.busy} onChange={(e) => setInstructions(e.target.value)} placeholder={offer.labels.instructionsPh} className="min-h-24 rounded-xl" />
+              <Label htmlFor="lesson-assess-instructions">{offer.labels.instructions}</Label>
+              <Textarea id="lesson-assess-instructions" rows={4} value={instructions} maxLength={4000} disabled={offer.busy} onChange={(e) => setInstructions(e.target.value)} placeholder={offer.labels.instructionsPh} className="min-h-24 rounded-xl" />
             </div>
             {offer.suggestedAssessments.length ? (
               <div className="flex flex-col gap-1.5">
@@ -1103,6 +1105,54 @@ function Assistant({ label, at, children }: { label: string; at?: number; childr
   );
 }
 
+
+/** The reply text, with any validated ```progress blocks drawn as donut charts beside it. */
+function AssistantBody({ content, t }: { content: string; t: Dictionary['chat'] }) {
+  const { text, charts } = splitProgress(content);
+  return (
+    <div className="flex flex-wrap items-start gap-3">
+      {text ? (
+        <div className="m3-prose min-w-0 flex-[1_1_16rem]" dir="auto">
+          <Markdown>{text}</Markdown>
+        </div>
+      ) : null}
+      {charts.length ? (
+        <ul className="flex flex-none flex-wrap gap-2">
+          {charts.map((c, i) => (
+            <ProgressDonut key={i} c={c} t={t} />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function ProgressDonut({ c, t }: { c: ProgressBlock; t: Dictionary['chat'] }) {
+  const pct = Math.round(c.percent);
+  return (
+    <li className="flex w-36 flex-col items-center gap-1 rounded-2xl border border-line bg-white p-3 text-center shadow-card dark:bg-panel">
+      <span className="relative flex size-20 items-center justify-center">
+        <svg viewBox="0 0 36 36" className="absolute inset-0 size-full -rotate-90" role="img" aria-label={`${c.learner ? `${c.learner}: ` : ''}${t.progressLabel.replace('{course}', c.course).replace('{p}', String(pct))}`}>
+          <circle cx="18" cy="18" r="15.9" fill="none" strokeWidth="3.5" className="stroke-line-soft" />
+          {pct > 0 ? <circle cx="18" cy="18" r="15.9" fill="none" strokeWidth="3.5" strokeLinecap="round" pathLength={100} strokeDasharray={`${pct} 100`} className={pct >= 100 ? 'stroke-success' : 'stroke-brand'} /> : null}
+        </svg>
+        <span className="text-base font-semibold tabular-nums" aria-hidden="true">
+          {pct}%
+        </span>
+      </span>
+      {c.learner ? (
+        <span className="line-clamp-1 text-sm font-semibold" dir="auto">
+          {c.learner}
+        </span>
+      ) : null}
+      <span className="text-[11px] tracking-wide text-subtle uppercase">{t.progressCourse}</span>
+      <span className="line-clamp-2 text-xs font-medium" dir="auto">
+        {c.course}
+      </span>
+      {c.total ? <span className="text-[11px] text-subtle tabular-nums">{t.progressParts.replace('{done}', String(c.done)).replace('{total}', String(c.total))}</span> : null}
+    </li>
+  );
+}
 
 function TeacherWelcome({ t, welcome, onPrompt }: { t: Dictionary['chat']; welcome: NonNullable<Parameters<typeof ChatPanel>[0]['welcome']>; onPrompt: (text: string) => void }) {
   const hour = useHour();

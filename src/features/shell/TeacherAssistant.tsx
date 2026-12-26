@@ -3,25 +3,26 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BookOpen, ClipboardCheck, ClipboardList, GraduationCap, Plus, RefreshCw, Settings2, Users } from 'lucide-react';
-import { ChatPanel, type SectionChatTool } from '@/features/chat/ChatPanel';
+import { ChatPanel, type LessonChatTool } from '@/features/chat/ChatPanel';
 import { CourseCreateChat } from '@/features/courses/CourseCreateChat';
 import { LearningSession } from '@/features/courses/LearningSession';
-import { SectionCreateChat } from '@/features/courses/SectionCreateChat';
+import { LessonCreateChat } from '@/features/courses/LessonCreateChat';
+import { ExerciseCreateChat } from '@/features/exercises/ExerciseCreateChat';
 import type { Dictionary } from '@/i18n/get-dictionary';
-import { useCourseSectionsOffer } from './course-sections-offer';
-import { SectionChatHeader, type SectionActions } from './PreviewPills';
-import { STUDENT_PREVIEW_EVENT, useSectionPartsOffer, type StudentPreviewRequest } from './section-parts-offer';
-import { teacherCourseHome, teacherCourseHref, teacherCourseId, teacherSectionId } from './teacher-course-path';
+import { useCourseLessonsOffer } from './course-lessons-offer';
+import { LessonChatHeader, type LessonActions } from './PreviewPills';
+import { STUDENT_PREVIEW_EVENT, useLessonPartsOffer, type StudentPreviewRequest } from './lesson-parts-offer';
+import { teacherCourseHome, teacherCourseHref, teacherCourseId, teacherLessonId } from './teacher-course-path';
 
-/** Teacher chat: Add/Edit section on the course. Assessment and settings pills only while creating or editing a section. */
-export function TeacherAssistant({ chat, courses, learning, name }: { chat: Dictionary['chat']; courses: Dictionary['courses']; learning: Dictionary['learning']; name: string }) {
+/** Teacher chat: Add/Edit lesson on the course. Assessment and settings pills only while creating or editing a lesson. */
+export function TeacherAssistant({ chat, courses, learning, exercises, name }: { chat: Dictionary['chat']; courses: Dictionary['courses']; learning: Dictionary['learning']; exercises: Dictionary['exercises']; name: string }) {
   const path = usePathname();
   const params = useSearchParams();
   const router = useRouter();
   const courseId = teacherCourseId(path);
-  const sectionId = teacherSectionId(path);
-  const editing = Boolean(sectionId);
-  // Student preview of the open section: replaces the builder chat (kept, not deleted) until exited.
+  const lessonId = teacherLessonId(path);
+  const editing = Boolean(lessonId);
+  // Student preview of the open lesson: replaces the builder chat (kept, not deleted) until exited.
   const [preview, setPreview] = useState<StudentPreviewRequest | null>(null);
   useEffect(() => {
     const open = (e: Event) => {
@@ -32,16 +33,18 @@ export function TeacherAssistant({ chat, courses, learning, name }: { chat: Dict
     return () => window.removeEventListener(STUDENT_PREVIEW_EVENT, open);
   }, []);
   const [startedFor, setStartedFor] = useState<string | null>(null);
-  const [tool, setTool] = useState<SectionChatTool>(null);
+  const [tool, setTool] = useState<LessonChatTool>(null);
   const building = Boolean(courseId && !editing && (startedFor === courseId || params.get('build') === '1'));
-  const sectionParts = useSectionPartsOffer();
-  const courseSections = useCourseSectionsOffer();
+  const lessonParts = useLessonPartsOffer();
+  const courseLessons = useCourseLessonsOffer();
   const lang = path.split('/')[1] === 'ar' ? 'ar' : 'en';
   // Course creation happens in the chat: the workspace stays empty until the course exists.
   const creatingCourse = /\/teacher\/courses\/new\/?$/.test(path);
+  // Exercises are described in the chat too: the AI drafts them, the teacher revises and sends.
+  const creatingExercise = /\/teacher\/exams\/new\/?$/.test(path);
   useEffect(() => {
-    if (creatingCourse) window.dispatchEvent(new Event('m3:show-chat'));
-  }, [creatingCourse]);
+    if (creatingCourse || creatingExercise) window.dispatchEvent(new Event('m3:show-chat'));
+  }, [creatingCourse, creatingExercise]);
 
   const start = () => {
     if (!courseId) return;
@@ -51,85 +54,87 @@ export function TeacherAssistant({ chat, courses, learning, name }: { chat: Dict
   };
 
   const startEdit = () => {
-    if (!courseSections?.items.length) return;
+    if (!courseLessons?.items.length) return;
     window.dispatchEvent(new Event('m3:show-chat'));
-    if (courseSections.items.length === 1) {
-      const only = courseSections.items[0];
-      if (only) courseSections.open(only.id);
+    if (courseLessons.items.length === 1) {
+      const only = courseLessons.items[0];
+      if (only) courseLessons.open(only.id);
       return;
     }
-    setTool((x) => (x === 'pickSection' ? null : 'pickSection'));
+    setTool((x) => (x === 'pickLesson' ? null : 'pickLesson'));
   };
 
-  if (preview && preview.sectionId === sectionId) {
+  if (preview && preview.lessonId === lessonId) {
     return (
       <LearningSession
-        key={`${preview.sectionId}:${preview.source}:${preview.part ?? 'all'}`}
+        key={`${preview.lessonId}:${preview.source}:${preview.part ?? 'all'}`}
         t={learning}
-        sectionId={preview.sectionId}
+        lessonId={preview.lessonId}
         source={preview.source}
         part={preview.part}
         onExit={() => setPreview(null)}
-        onWholeSection={() => setPreview({ sectionId: preview.sectionId, source: preview.source })}
+        onWholeLesson={() => setPreview({ lessonId: preview.lessonId, source: preview.source })}
       />
     );
   }
   if (creatingCourse) return <CourseCreateChat key={path} t={courses} chat={chat} lang={lang} />;
+  if (creatingExercise) return <ExerciseCreateChat key={path} t={exercises} chat={chat} lang={lang} />;
   if (building && courseId) {
-    return <SectionCreateChat t={courses} chat={chat} courseId={courseId} onLeave={() => setStartedFor(null)} />;
+    return <LessonCreateChat t={courses} chat={chat} courseId={courseId} onLeave={() => setStartedFor(null)} />;
   }
-  const pills = [
-    ...(courseId ? [{ label: courses.addSection, onClick: start }] : []),
-    ...(courseId && !editing && courseSections?.items.length ? [{ label: courses.editSection, onClick: startEdit }] : []),
-  ];
-  const toggle = (x: SectionChatTool) => setTool((cur) => (cur === x ? null : x));
-  // Timeline design: one action card while a section is open; Add part sits at the end of the timeline.
+  const canEditCourse = courseLessons?.canEdit !== false;
+  const pills = canEditCourse
+    ? [
+        ...(courseId ? [{ label: courses.addLesson, onClick: start }] : []),
+        ...(courseId && !editing && courseLessons?.items.length ? [{ label: courses.editLesson, onClick: startEdit }] : []),
+      ]
+    : [];
+  const toggle = (x: LessonChatTool) => setTool((cur) => (cur === x ? null : x));
+  // Timeline design: one action card while a lesson is open; Add part sits at the end of the timeline.
   const header =
-    editing && sectionParts ? (
-      <SectionChatHeader
-        course={sectionParts.courseTitle}
-        title={sectionParts.sectionTitle ?? sectionParts.settings.title}
+    editing && lessonParts ? (
+      <LessonChatHeader
+        course={lessonParts.courseTitle}
+        title={lessonParts.lessonTitle ?? lessonParts.settings.title}
         draft={
-          sectionParts.acceptDraft && sectionParts.discardDraft
+          lessonParts.acceptDraft && lessonParts.discardDraft
             ? {
-                unsaved: courses.draftUnsavedShort.replace('{n}', String(sectionParts.parts.length)),
+                unsaved: courses.draftUnsavedShort.replace('{n}', String(lessonParts.parts.length)),
                 discard: courses.discardDraft,
-                save: courses.saveShort,
                 more: courses.moreActions,
-                busy: sectionParts.busy,
-                onDiscard: () => void sectionParts.discardDraft?.(),
-                onSave: () => void sectionParts.acceptDraft?.(),
+                busy: lessonParts.busy,
+                onDiscard: () => void lessonParts.discardDraft?.(),
               }
             : undefined
         }
       />
     ) : undefined;
-  const card: SectionActions | undefined =
-    editing && sectionParts
+  const card: LessonActions | undefined =
+    editing && lessonParts
       ? {
         actions: [
-          ...(courseId ? [{ label: courses.addSection, icon: Plus, onClick: start }] : []),
+          ...(courseId ? [{ label: courses.addLesson, icon: Plus, onClick: start }] : []),
           {
             label: courses.actPreview,
             icon: GraduationCap,
-            disabled: !sectionParts.parts.length || sectionParts.busy || !sectionId,
-            onClick: () => sectionId && setPreview({ sectionId, source: sectionParts.acceptDraft ? 'draft' : 'saved' }),
+            disabled: !lessonParts.parts.length || lessonParts.busy || !lessonId,
+            onClick: () => lessonId && setPreview({ lessonId, source: lessonParts.acceptDraft ? 'draft' : 'saved' }),
           },
-          { label: courses.actRegenerate, icon: RefreshCw, disabled: !sectionParts.regenerate || sectionParts.busy, onClick: () => void sectionParts.regenerate?.() },
+          { label: courses.actRegenerate, icon: RefreshCw, disabled: !lessonParts.regenerate || lessonParts.busy, onClick: () => void lessonParts.regenerate?.() },
           { label: courses.actAssessment, icon: ClipboardList, pressed: tool === 'assessment', onClick: () => toggle('assessment') },
           { label: courses.actSettings, icon: Settings2, pressed: tool === 'settings', onClick: () => toggle('settings') },
         ],
       }
       : undefined;
-  const shownTool = editing ? (tool === 'pickSection' ? null : tool) : tool === 'pickSection' ? tool : null;
+  const shownTool = editing ? (tool === 'pickLesson' ? null : tool) : tool === 'pickLesson' ? tool : null;
   const welcome = {
     name: name.split(/\s+/)[0] ?? name,
     suggestions: [
       { title: chat.sugCourse, sub: chat.sugCourseSub, icon: BookOpen, tone: 'bg-brand-soft text-brand', href: `/${lang}/teacher/courses/new` },
-      { title: chat.sugExam, sub: chat.sugExamSub, icon: ClipboardList, tone: 'bg-amber-soft text-[#7A4E06]', href: `/${lang}/teacher/exams` },
+      { title: chat.sugExam, sub: chat.sugExamSub, icon: ClipboardList, tone: 'bg-amber-soft text-[#7A4E06]', href: `/${lang}/teacher/exams/new` },
       { title: chat.sugGrade, sub: chat.sugGradeSub, icon: ClipboardCheck, tone: 'bg-success-soft text-success', prompt: chat.sugGradePrompt },
       { title: chat.sugClasses, sub: chat.sugClassesSub, icon: Users, tone: 'bg-violet-soft text-violet', prompt: chat.sugClassesPrompt },
     ],
   };
-  return <ChatPanel t={chat} role="teacher" extraPills={pills} actions={card} header={header} welcome={welcome} sectionTool={shownTool} onSectionTool={setTool} />;
+  return <ChatPanel t={chat} role="teacher" extraPills={pills} actions={card} header={header} welcome={welcome} lessonTool={shownTool} onLessonTool={setTool} />;
 }

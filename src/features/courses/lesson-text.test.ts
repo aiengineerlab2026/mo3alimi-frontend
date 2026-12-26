@@ -11,7 +11,7 @@ describe('lesson text', () => {
     expect(speakable('Hello ▼ world')).toBe('Hello world');
   });
 
-  it('reads the shown section text so highlight offsets stay on those words', () => {
+  it('reads the shown lesson text so highlight offsets stay on those words', () => {
     const content = 'تخيل أنك ترغب في إعادة ترتيب **غرفتك**.\n\nتتقدم نحو الصندوق وتبدأ بالدفع.';
     const question = 'لماذا قاوم الصندوق؟';
     const spoken = spokenFromShown(content, question);

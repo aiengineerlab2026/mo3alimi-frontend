@@ -14,7 +14,7 @@ import { profileSchema } from './schemas';
 export async function SettingsPage({ lang, tab }: { lang: Locale; tab?: string }) {
   const [dict, user] = await Promise.all([getDictionary(lang), getUser()]);
   // Only teachers narrate courses (and the provider requires an adult speaker).
-  const voice = user?.role === 'teacher' ? await getVoice() : null;
+  const voice = user?.role === 'teacher' || user?.role === 'organization' ? await getVoice() : null;
   const onVoice = tab === 'voice' && !!voice?.available;
   const base = `/${lang}/${user?.role ?? 'teacher'}/settings`;
   const tabs = [

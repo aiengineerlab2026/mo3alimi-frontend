@@ -14,10 +14,11 @@ import { bff } from './client-api';
 import { setCompanionFollow, useCompanion } from './companion-view';
 import { downloadFromPanel, NOTE_SVG_MAX, panelToSvg } from './download-material';
 import { LessonNotes } from './LessonNotes';
+import { useNotesAllowed } from '@/lib/notes-allowed';
 import { clipLessonNote, type NoteClip } from './lesson-notes';
 import { PartVideoPlayer } from './PartVideoPlayer';
 import { DockDivider, dockButton } from './ToolDock';
-import { DOC_KINDS, diagramSchema, isImageKind, type PartVisual, type SectionDiagram } from './types';
+import { DOC_KINDS, diagramSchema, isImageKind, type PartVisual, type LessonDiagram } from './types';
 
 const DiagramCanvas = dynamic(() => import('./DiagramCanvas').then((m) => m.DiagramCanvas), {
   ssr: false,
@@ -32,17 +33,22 @@ type T = Dictionary['courses'];
 
 const tile = 'size-9 rounded-[10px] bg-[#F3ECDF] text-ink-muted hover:bg-[#EADFCB] hover:text-ink dark:bg-field dark:hover:bg-line-soft';
 
-/** Lesson material: shared diagrams, reference pages/images, or chat-only. Playback highlight lives in the companion store. */
+/**
+ * Lesson material: shared diagrams, reference pages/images, or chat-only. Playback highlight lives in the companion store.
+ * Without `onChanged` (a learner) the material is read-only: no diagram editing tools.
+ */
 export function CompanionView({
   t,
-  sectionId,
+  lessonId,
   onChanged,
 }: {
   t: T;
-  sectionId: string;
-  onChanged: () => Promise<void>;
+  lessonId?: string;
+  onChanged?: () => Promise<void>;
 }) {
+  const canEdit = !!lessonId && !!onChanged;
   const state = useCompanion();
+  const notesAllowed = useNotesAllowed();
   const [full, setFull] = useState(false);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -135,6 +141,8 @@ export function CompanionView({
       <Button type="button" size="icon-sm" variant="ghost" aria-label={full ? m.exitFullscreen : m.fullscreen} title={full ? m.exitFullscreen : m.fullscreen} onClick={() => setFull((v) => !v)} className={dockButton}>
         {full ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
       </Button>
+      {canEdit ? (
+      <>
       <Button type="button" size="icon-sm" variant="ghost" aria-label={m.edit} title={m.edit} onClick={() => setEditing((v) => !v)} className={dockButton}>
         <Pencil aria-hidden="true" />
       </Button>
@@ -147,8 +155,8 @@ export function CompanionView({
         title={m.regenerate}
         onClick={() => {
           setBusy(true);
-          void bff(`/sections/${sectionId}/diagrams/${diagram.id}/regenerate`, detailSchema, { method: 'POST' })
-            .then(() => onChanged())
+          void bff(`/lessons/${lessonId ?? ''}/diagrams/${diagram.id}/regenerate`, detailSchema, { method: 'POST' })
+            .then(() => onChanged?.())
             .finally(() => setBusy(false));
         }}
         className={dockButton}
@@ -166,14 +174,16 @@ export function CompanionView({
         onClick={() => {
           if (!confirm(m.removeConfirm)) return;
           setBusy(true);
-          void bff(`/sections/${sectionId}/diagrams/${diagram.id}`, detailSchema, { method: 'DELETE' })
-            .then(() => onChanged())
+          void bff(`/lessons/${lessonId ?? ''}/diagrams/${diagram.id}`, detailSchema, { method: 'DELETE' })
+            .then(() => onChanged?.())
             .finally(() => setBusy(false));
         }}
         className={cn(dockButton, 'text-[#F4A29A] hover:text-[#FFC4BD]')}
       >
         <Trash2 aria-hidden="true" />
       </Button>
+      </>
+      ) : null}
     </>
   ) : null;
   return (
@@ -187,6 +197,7 @@ export function CompanionView({
       <div className="flex flex-wrap items-center gap-2.5 empty:hidden">
         {view !== 'chat' && (diagram || visual) ? (
           <div className="ms-auto flex items-center gap-1.5">
+            {notesAllowed ? (
             <Button
               type="button"
               size="icon"
@@ -235,6 +246,7 @@ export function CompanionView({
             >
               <BookmarkPlus aria-hidden="true" />
             </Button>
+            ) : null}
             <Button
               type="button"
               size="icon"
@@ -284,9 +296,9 @@ export function CompanionView({
               onSave={async (next) => {
                 setBusy(true);
                 try {
-                  await bff(`/sections/${sectionId}/diagrams/${next.id}`, detailSchema, { method: 'PATCH', body: next });
+                  await bff(`/lessons/${lessonId ?? ''}/diagrams/${next.id}`, detailSchema, { method: 'PATCH', body: next });
                   setEditing(false);
-                  await onChanged();
+                  await onChanged?.();
                 } finally {
                   setBusy(false);
                 }
@@ -316,9 +328,9 @@ function DiagramEditor({
   onCancel,
 }: {
   t: T;
-  diagram: SectionDiagram;
+  diagram: LessonDiagram;
   busy: boolean;
-  onSave: (d: SectionDiagram) => Promise<void>;
+  onSave: (d: LessonDiagram) => Promise<void>;
   onCancel: () => void;
 }) {
   const [title, setTitle] = useState(diagram.title);
@@ -363,7 +375,8 @@ function DiagramEditor({
   );
 }
 
-function Visual({ t, visual }: { t: T; visual: PartVisual }) {
+/** A part's image or document page (fetched through the session; read-only). */
+export function Visual({ t, visual }: { t: T; visual: PartVisual }) {
   const [unit, setUnit] = useState<Unit | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {

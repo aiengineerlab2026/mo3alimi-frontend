@@ -1,19 +1,25 @@
-import { ClipboardList, FileText, Layers, Settings } from 'lucide-react';
+import { ChevronLeft, ClipboardList, FileText, Layers, Settings, Users } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cn } from 'cn';
 import { EmptyState, Page } from '@/components/page-layout';
+import { CourseSharing } from '@/features/courses/CommunityActions';
+import { CourseSaveBar } from '@/features/courses/CourseSaveBar';
 import { CourseSettingsForm } from '@/features/courses/CourseForms';
 import { CourseReferences } from '@/features/courses/References';
-import { CourseSectionsBridge, SectionList } from '@/features/courses/SectionForms';
-import { getCourse, getVoice, listCourseAssessments } from '@/features/courses/server';
+import { CourseLessonsBridge, LessonList } from '@/features/courses/LessonForms';
+import { getCourse, getMembers, getVoice, listCourseAssessments } from '@/features/courses/server';
+import { CourseStaff } from '@/features/organizations/OrganizationActions';
+import { getCourseStaff } from '@/features/organizations/server';
+import { getUser } from '@/lib/session';
 import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 
 const TABS = [
-  { key: 'sections', icon: Layers },
+  { key: 'lessons', icon: Layers },
   { key: 'references', icon: FileText },
   { key: 'assessments', icon: ClipboardList },
+  { key: 'people', icon: Users },
   { key: 'settings', icon: Settings },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
@@ -22,31 +28,42 @@ export default async function CourseBuilder({ params, searchParams }: PageProps<
   const { lang, courseId } = await params;
   if (!isLocale(lang)) notFound();
   const sp = await searchParams;
-  const tab: Tab = TABS.some((x) => x.key === sp.tab) ? (sp.tab as Tab) : 'sections';
-  const [{ courses: t }, { course, sections }] = await Promise.all([getDictionary(lang), getCourse(courseId)]);
+  const [{ courses: t, community, inbox, organizations }, { course, lessons }] = await Promise.all([getDictionary(lang), getCourse(courseId)]);
+  // A teacher an organization assigned (without editing rights) teaches: lessons to read, and people. An organization previewing a
+  // library course only reads its lessons.
+  const canEdit = course.access === 'owner' || course.access === 'editor';
+  const tabs = canEdit ? TABS : TABS.filter((x) => x.key === 'lessons' || (x.key === 'people' && course.access === 'teacher'));
+  const tab: Tab = tabs.some((x) => x.key === sp.tab) ? (sp.tab as Tab) : 'lessons';
   const base = `/${lang}/teacher/courses/${course.id}`;
   const assessments = tab === 'assessments' ? (await listCourseAssessments(course.id)).items : [];
   const voice = tab === 'settings' ? await getVoice() : null;
+  const [members, user] = tab === 'people' ? await Promise.all([getMembers(course.id), getUser()]) : [null, null];
+  // The owning organization assigns its teachers here.
+  const staff = tab === 'people' && course.access === 'owner' && user?.role === 'organization' ? await getCourseStaff(course.id) : null;
 
   return (
     <Page>
-      <CourseSectionsBridge
+      <CourseLessonsBridge
         lang={lang}
         courseId={course.id}
-        untitled={t.untitledSection}
-        pickLabel={t.pickSection}
-        sections={sections.map((s) => ({ id: s.id, title: s.title }))}
+        untitled={t.untitledLesson}
+        pickLabel={t.pickLesson}
+        lessons={lessons.map((s) => ({ id: s.id, title: s.title }))}
+        canEdit={canEdit}
       />
       <header className="mb-5 flex flex-col gap-1">
-        <Link href={`/${lang}/teacher/courses`} className="text-sm text-subtle hover:underline">
-          {t.myCourses}
+        <Link href={course.access === 'viewer' ? `/${lang}/explore` : `/${lang}/teacher/courses`} className="flex items-center gap-1 self-start text-sm text-subtle hover:underline">
+          <ChevronLeft className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+          {course.access === 'viewer' ? t.allCourses : t.myCourses}
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight break-words">{course.title}</h1>
         {course.description ? <p className="text-[15px] break-words text-subtle">{course.description}</p> : null}
+        {course.access !== 'owner' ? <p className="text-sm text-ink-muted">{organizations.assignedBadge[course.access]}{canEdit ? '' : ` · ${course.access === 'viewer' ? organizations.libraryReadOnly : organizations.readOnly}`}</p> : null}
       </header>
+      {canEdit ? <CourseSaveBar t={t} courseId={course.id} status={course.status} unsaved={lessons.filter((s) => s.status === 'review').length} /> : null}
 
       <nav aria-label={course.title} className="mb-5 flex flex-wrap gap-1 rounded-2xl bg-field p-1">
-        {TABS.map(({ key, icon: Icon }) => (
+        {tabs.map(({ key, icon: Icon }) => (
           <Link
             key={key}
             href={`${base}?tab=${key}`}
@@ -59,9 +76,9 @@ export default async function CourseBuilder({ params, searchParams }: PageProps<
         ))}
       </nav>
 
-      {tab === 'sections' ? (
+      {tab === 'lessons' ? (
         <div className="flex flex-col gap-4">
-          {sections.length ? <SectionList t={t} lang={lang} courseId={course.id} sections={sections} /> : <EmptyState title={t.noSections} body={t.noSectionsBody} />}
+          {lessons.length ? <LessonList t={t} lang={lang} courseId={course.id} lessons={lessons} canEdit={canEdit} /> : <EmptyState title={t.noLessons} body={t.noLessonsBody} />}
         </div>
       ) : tab === 'references' ? (
         <CourseReferences t={t} courseId={course.id} />
@@ -75,7 +92,7 @@ export default async function CourseBuilder({ params, searchParams }: PageProps<
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{a.title}</p>
                     <p className="truncate text-sm text-subtle">
-                      {t.assess.section}: {sections.find((s) => s.id === a.sectionId)?.title || t.untitledSection} · {a.questionCount} {t.assess.questions}
+                      {t.assess.lesson}: {lessons.find((s) => s.id === a.lessonId)?.title || t.untitledLesson} · {a.questionCount} {t.assess.questions}
                     </p>
                   </div>
                   <span className="rounded-full bg-field px-2.5 py-0.5 text-xs text-ink-muted">{t.assess.source[a.source]}</span>
@@ -87,6 +104,15 @@ export default async function CourseBuilder({ params, searchParams }: PageProps<
         ) : (
           <EmptyState title={t.assess.title} body={t.assess.courseNone} />
         )
+      ) : tab === 'people' && members ? (
+        <div className="flex flex-col gap-4">
+          {staff ? (
+            <div className="max-w-3xl">
+              <CourseStaff t={organizations} lang={lang} courseId={course.id} initial={staff} />
+            </div>
+          ) : null}
+          <CourseSharing t={community} inbox={inbox} lang={lang} course={course} initial={members} isAdmin={user?.role === 'admin'} canEdit={canEdit} />
+        </div>
       ) : (
         <CourseSettingsForm t={t} lang={lang} course={course} voice={voice} />
       )}

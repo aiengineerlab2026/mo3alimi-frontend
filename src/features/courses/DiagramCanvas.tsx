@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import type { CompanionHighlight } from './companion-view';
 import { DockDivider, dockButton, ToolDock } from './ToolDock';
 import { groupBox, layoutDiagram, type Box, type Direction } from './diagram-layout';
-import type { NodeIcon, NodeType, SectionDiagram } from './types';
+import type { NodeIcon, NodeType, LessonDiagram } from './types';
 
 /**
  * Reading order that follows the arrows: depth-first from each start node, entering a node only once every arrow
@@ -47,7 +47,7 @@ const shortLabel = (s: string) => (s.length > 20 ? `${s.slice(0, 19)}…` : s);
 /** Kinds whose order matters: only these number their cards. */
 const SEQUENTIAL = new Set(['flowchart', 'timeline']);
 
-function layout(diagram: SectionDiagram, aspect: number): { nodes: Node<LessonData>[]; edges: Edge[]; boxes: Map<string, Box>; direction: Direction } {
+function layout(diagram: LessonDiagram, aspect: number): { nodes: Node<LessonData>[]; edges: Edge[]; boxes: Map<string, Box>; direction: Direction } {
   const laid = layoutDiagram(diagram, aspect);
   const order = readingOrder(diagram.nodes, diagram.edges);
   const rank = new Map(order.map((id, i) => [id, i]));
@@ -159,7 +159,7 @@ const aspectBucket = (size: string) => {
   return a > 1.3 ? 1.8 : a < 0.8 ? 0.6 : 1;
 };
 
-function Flow({ diagram, highlight, revealed, follow, size, onOpen }: { diagram: SectionDiagram; highlight: CompanionHighlight; revealed: CompanionHighlight | null; follow: boolean; size: string; onOpen: (id: string) => void }) {
+function Flow({ diagram, highlight, revealed, follow, size, onOpen }: { diagram: LessonDiagram; highlight: CompanionHighlight; revealed: CompanionHighlight | null; follow: boolean; size: string; onOpen: (id: string) => void }) {
   const aspect = aspectBucket(size);
   const laid = useMemo(() => layout(diagram, aspect), [diagram, aspect]);
   // Cards can be dragged; a new or edited diagram lays out again.
@@ -260,7 +260,7 @@ export interface NodeDetailLabels {
 const DETAIL_KEYS = ['purpose', 'input', 'output', 'example'] as const;
 
 /** What a node is for, opened by clicking it (or Enter on a focused node). */
-function NodeDetails({ node, labels, onClose }: { node: SectionDiagram['nodes'][number]; labels: NodeDetailLabels; onClose: () => void }) {
+function NodeDetails({ node, labels, onClose }: { node: LessonDiagram['nodes'][number]; labels: NodeDetailLabels; onClose: () => void }) {
   const tone = TYPE_TONES[node.type] ?? TYPE_TONES.process;
   return (
     <div role="dialog" aria-label={node.label} className="absolute inset-x-3 bottom-3 z-10 max-h-[60%] overflow-y-auto rounded-2xl border border-line bg-white p-3.5 shadow-card dark:bg-panel" dir="auto">
@@ -291,7 +291,7 @@ const AXIS = { fontSize: 11, fill: '#5E6779' };
 const TIP = { borderRadius: 12, border: '1px solid #E2E6EC', fontSize: 12 };
 
 /** The chart type the generator picked: bars compare, lines/areas show change over an ordered axis, a pie shows parts of a whole. */
-function Chart({ diagram }: { diagram: SectionDiagram }) {
+function Chart({ diagram }: { diagram: LessonDiagram }) {
   const series = diagram.series.filter((s) => s.points.length);
   if (!series.length) return null;
   const labels = [...new Set(series.flatMap((s) => s.points.map((p) => p.label)))];
@@ -367,7 +367,7 @@ export function DiagramCanvas({
   zoom,
   tools,
 }: {
-  diagram: SectionDiagram;
+  diagram: LessonDiagram;
   highlight: CompanionHighlight;
   revealed?: CompanionHighlight | null;
   follow: boolean;

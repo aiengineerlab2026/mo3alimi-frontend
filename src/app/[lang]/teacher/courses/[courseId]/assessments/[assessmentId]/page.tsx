@@ -12,7 +12,7 @@ export default async function AssessmentPage({ params }: PageProps<'/[lang]/teac
   if (detail.assessment.courseId !== courseId) notFound();
   return (
     <Page>
-      <AssessmentEditor key={detail.assessment.id} t={t} backHref={`/${lang}/teacher/courses/${courseId}/sections/${detail.assessment.sectionId}`} initial={detail} />
+      <AssessmentEditor key={detail.assessment.id} t={t} backHref={`/${lang}/teacher/courses/${courseId}/lessons/${detail.assessment.lessonId}`} initial={detail} />
     </Page>
   );
 }
