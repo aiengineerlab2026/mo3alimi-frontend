@@ -32,6 +32,7 @@ export default async function ExercisePage({ params }: PageProps<'/[lang]/teache
         ) : null}
         {' · '}
         {t.status[e.status]}
+        {e.ownerName ? ` · ${t.byOwner.replace('{name}', e.ownerName)}` : null}
       </PageHeader>
       <div className="flex flex-col gap-5">
         <section className={card}>
@@ -43,7 +44,8 @@ export default async function ExercisePage({ params }: PageProps<'/[lang]/teache
               {t.focus}: {e.focus}
             </p>
           ) : null}
-          <ExerciseActions t={t} lang={lang} id={e.id} canAssign={e.status === 'draft'} />
+          {/* Course staff and the owning organization see progress; only the author edits, sends or deletes. */}
+          {e.mine ? <ExerciseActions t={t} lang={lang} id={e.id} canAssign={e.status === 'draft'} /> : null}
         </section>
 
         {e.assignments.length ? (

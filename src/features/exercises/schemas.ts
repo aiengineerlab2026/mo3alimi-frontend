@@ -25,6 +25,8 @@ export const exerciseSchema = z.object({
   focus: z.string(),
   status: exerciseStatus,
   lastError: z.string().nullable(),
+  mine: z.boolean().catch(true),
+  ownerName: z.string().nullable().catch(null),
   recipients: z.array(z.object({ id: z.uuid(), displayName: z.string() })),
   questions: z.array(
     z.object({
@@ -61,7 +63,7 @@ export const exerciseSchema = z.object({
 });
 export type Exercise = z.output<typeof exerciseSchema>;
 export const exerciseListSchema = z.object({
-  items: z.array(z.object({ id: z.uuid(), title: z.string(), courseTitle: z.string(), kind, status: exerciseStatus, learners: z.number(), people: z.array(z.object({ id: z.uuid(), displayName: z.string() })).catch([]), started: z.number(), completed: z.number(), avgScore: z.number().nullable(), createdAt: date })),
+  items: z.array(z.object({ id: z.uuid(), title: z.string(), courseTitle: z.string(), kind, status: exerciseStatus, learners: z.number(), people: z.array(z.object({ id: z.uuid(), displayName: z.string() })).catch([]), mine: z.boolean().catch(true), ownerName: z.string().nullable().catch(null), started: z.number(), completed: z.number(), questions: z.number().catch(0), answered: z.number().catch(0), avgScore: z.number().nullable(), createdAt: date })),
 });
 
 /* learner */

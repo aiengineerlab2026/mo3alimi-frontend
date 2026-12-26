@@ -61,7 +61,8 @@ export default async function ExercisesPage({ params, searchParams }: PageProps<
             {shown.map((e) => {
               const state = stateOf(e);
               const avg = percent(e.avgScore);
-              const done = e.learners ? Math.round((e.completed / e.learners) * 100) : 0;
+              // Questions answered across all learners (a finished learner counts every question).
+              const done = e.learners && e.questions ? Math.round((e.answered / (e.learners * e.questions)) * 100) : 0;
               return (
                 <li key={e.id}>
                   <Link
@@ -79,6 +80,7 @@ export default async function ExercisesPage({ params, searchParams }: PageProps<
                         </strong>
                         <span className="truncate text-xs text-subtle" dir="auto">
                           {e.courseTitle}
+                          {e.ownerName ? ` · ${t.byOwner.replace('{name}', e.ownerName)}` : ''}
                         </span>
                       </span>
                       <Ring percent={done} finished={state === 'finished'} />
@@ -103,7 +105,7 @@ export default async function ExercisesPage({ params, searchParams }: PageProps<
                       <span className="flex-1">
                         {e.status === 'assigned' ? [t.completedOf.replace('{n}', String(e.completed)).replace('{total}', String(e.learners)), avg === null ? null : t.avg.replace('{p}', String(avg))].filter(Boolean).join(' · ') : t.notAssigned}
                       </span>
-                      {e.status === 'draft' ? <span className="font-medium text-brand">{t.assign}</span> : <span>{date.format(e.createdAt)}</span>}
+                      {e.status === 'draft' && e.mine ? <span className="font-medium text-brand">{t.assign}</span> : <span>{date.format(e.createdAt)}</span>}
                     </span>
                   </Link>
                 </li>

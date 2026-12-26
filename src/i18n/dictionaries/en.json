@@ -1249,7 +1249,7 @@
   },
   "exercises": {
     "title": "Exercises",
-    "intro": "Practice exercises you created in the assistant chat, and how each learner is doing.",
+    "intro": "Practice exercises on the courses you teach or own, and how each learner is doing.",
     "create": "Create exercise",
     "empty": "No exercises yet",
     "emptyBody": "Describe one in the assistant chat: Mo3alimi writes the questions, you review them and send them to your learners.",
@@ -1391,7 +1391,8 @@
     "notAssigned": "Not assigned yet",
     "nextUp": "Next up",
     "startPractice": "Start practice",
-    "doneOn": "Sent {d}"
+    "doneOn": "Sent {d}",
+    "byOwner": "by {name}"
   },
   "inbox": {
     "notificationsTitle": "Notifications",
