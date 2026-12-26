@@ -1,9 +1,9 @@
 'use client';
 
-import { Mic, Square, X } from 'lucide-react';
+import { Mic, Square } from 'lucide-react';
+import { cn } from 'cn';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import type { Dictionary } from '@/i18n/get-dictionary';
 
 // Minimal typing for the Web Speech API (not in lib.dom for all browsers).
 interface Recognition {
@@ -26,17 +26,15 @@ const getCtor = (): RecognitionCtor | null => {
 };
 
 /**
- * Dictation into a text field. The browser asks for microphone permission on start;
- * audio is handled by the browser's recognizer and never uploaded by us. Transcripts are
- * appended for the teacher to review: nothing is submitted automatically.
+ * Mic toggle for a text field: dictates in the page language and appends each finished phrase. The browser asks for
+ * microphone permission and runs the recognizer; we never upload audio. Nothing is sent until the user presses send.
+ * Hidden where the browser has no speech recognition.
  */
-export function DictationButton({ t, lang, onText }: { t: Dictionary['courses']; lang: 'ar' | 'en'; onText: (text: string) => void }) {
+export function MicButton({ labels, onText, disabled, className }: { labels: { dictate: string; stop: string; denied: string; error: string }; onText: (text: string) => void; disabled?: boolean; className?: string }) {
   const rec = useRef<Recognition | null>(null);
-  const cancelled = useRef(false);
-  const [state, setState] = useState<'idle' | 'listening'>('idle');
-  const [interim, setInterim] = useState('');
+  const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [supported, setSupported] = useState(true);
+  const [supported, setSupported] = useState(false);
 
   useEffect(() => {
     // Feature detection must run in the browser after hydration.
@@ -45,78 +43,53 @@ export function DictationButton({ t, lang, onText }: { t: Dictionary['courses'];
     return () => rec.current?.abort();
   }, []);
 
-  if (!supported) return <p className="text-xs text-subtle">{t.micUnsupported}</p>;
+  if (!supported) return null;
 
-  const start = () => {
+  const toggle = () => {
+    if (rec.current) return rec.current.stop();
     const Ctor = getCtor();
     if (!Ctor) return;
     setError(null);
-    cancelled.current = false;
     const r = new Ctor();
-    r.lang = lang === 'ar' ? 'ar-EG' : 'en-US';
-    r.interimResults = true;
+    r.lang = document.documentElement.lang === 'ar' ? 'ar-EG' : 'en-US';
+    r.interimResults = false;
     r.continuous = true;
-    let finalText = '';
     r.onresult = (e) => {
-      let live = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const res = e.results[i];
-        if (!res) continue;
-        if (res.isFinal) finalText += res[0].transcript;
-        else live += res[0].transcript;
+        if (res?.isFinal && res[0].transcript.trim()) onText(res[0].transcript.trim());
       }
-      setInterim(finalText + live);
     };
-    r.onerror = (e) => {
-      setError(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? t.micDenied : e.error === 'no-speech' || e.error === 'aborted' ? null : t.micError);
-    };
+    r.onerror = (e) => setError(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? labels.denied : e.error === 'no-speech' || e.error === 'aborted' ? null : labels.error);
     r.onend = () => {
-      if (!cancelled.current && finalText.trim()) onText(finalText.trim());
-      setInterim('');
-      setState('idle');
+      setListening(false);
       rec.current = null;
     };
     rec.current = r;
     r.start();
-    setState('listening');
+    setListening(true);
   };
 
+  const label = listening ? labels.stop : labels.dictate;
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-2">
-        {state === 'idle' ? (
-          <Button type="button" variant="outline" size="sm" onClick={start} className="rounded-full">
-            <Mic aria-hidden="true" />
-            {t.dictate}
-          </Button>
-        ) : (
-          <>
-            <span className="flex items-center gap-2 rounded-full bg-danger-soft px-3 py-1 text-xs font-medium text-danger" role="status">
-              <span className="size-2 animate-pulse rounded-full bg-danger" aria-hidden="true" />
-              {t.listening}
-            </span>
-            <Button type="button" size="sm" onClick={() => rec.current?.stop()} className="rounded-full">
-              <Square aria-hidden="true" />
-              {t.stopDictation}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                cancelled.current = true;
-                rec.current?.abort();
-              }}
-              className="rounded-full"
-            >
-              <X aria-hidden="true" />
-              {t.cancelDictation}
-            </Button>
-          </>
-        )}
-      </div>
-      {interim ? <p className="rounded-lg bg-field px-3 py-2 text-sm text-ink-muted italic">{interim}</p> : null}
-      {error ? <p className="text-xs text-danger" role="alert">{error}</p> : null}
-    </div>
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        disabled={disabled && !listening}
+        onClick={toggle}
+        aria-pressed={listening}
+        aria-label={label}
+        title={error ?? label}
+        className={cn(className, listening && 'bg-danger-soft text-danger hover:bg-danger-soft hover:text-danger')}
+      >
+        {listening ? <Square className="size-4 animate-pulse" aria-hidden="true" /> : <Mic className="size-[18px]" aria-hidden="true" />}
+      </Button>
+      {error ? (
+        <span role="alert" className="truncate text-xs text-danger">
+          {error}
+        </span>
+      ) : null}
+    </>
   );
 }

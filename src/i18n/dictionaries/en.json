@@ -230,7 +230,11 @@
     "noCommand": "No action matches.",
     "progressLabel": "Progress in {course}: {p}%",
     "progressParts": "{done} of {total} parts",
-    "progressCourse": "Course progress"
+    "progressCourse": "Course progress",
+    "dictate": "Speak instead of typing",
+    "stopDictation": "Stop dictation",
+    "micDenied": "Microphone access was blocked. Allow it in your browser settings.",
+    "micError": "Dictation stopped. Try again."
   },
   "workspace": {
     "comingTitle": "Coming in the next phase",

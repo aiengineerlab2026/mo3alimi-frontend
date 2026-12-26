@@ -230,7 +230,11 @@
     "noCommand": "لا يوجد إجراء مطابق.",
     "progressLabel": "التقدم في {course}: {p}%",
     "progressParts": "{done} من {total} أجزاء",
-    "progressCourse": "تقدم الدورة"
+    "progressCourse": "تقدم الدورة",
+    "dictate": "تحدّث بدلًا من الكتابة",
+    "stopDictation": "إيقاف الإملاء",
+    "micDenied": "تم حظر الوصول إلى الميكروفون. اسمح به من إعدادات المتصفح.",
+    "micError": "توقف الإملاء. حاول مرة أخرى."
   },
   "workspace": {
     "comingTitle": "قادم في المرحلة التالية",

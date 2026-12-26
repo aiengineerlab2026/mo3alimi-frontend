@@ -23,6 +23,7 @@ import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { splitProgress, type ProgressBlock } from '@/features/chat/progress-blocks';
 import { Markdown } from '@/features/courses/Markdown';
+import { MicButton } from '@/features/courses/Dictation';
 import { AddToNotesButton } from '@/features/courses/LessonNotes';
 import { clipLessonNote, partClip } from '@/features/courses/lesson-notes';
 import { LessonAudienceFields } from '@/features/courses/AudienceFields';
@@ -470,6 +471,12 @@ export function ChatPanel({
                 </Button>
               </>
             )}
+            <MicButton
+              labels={{ dictate: t.dictate, stop: t.stopDictation, denied: t.micDenied, error: t.micError }}
+              disabled={outOfQuestions || busy}
+              onText={(said) => setInput((v) => (v.trim() ? `${v.trimEnd()} ${said}` : said))}
+              className="flex size-8 flex-none items-center justify-center rounded-[10px] bg-field text-ink-muted hover:bg-line-soft hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+            />
             <span data-composer-pad className="min-w-0 flex-1 truncate text-xs text-ink-muted">
               {t.enterHint}
             </span>
