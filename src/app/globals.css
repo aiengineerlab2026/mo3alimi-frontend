@@ -304,3 +304,15 @@ html.dark[data-accent='green'] {
 }
 .m3-md table { border-collapse: collapse; max-width: 100%; }
 .m3-md th, .m3-md td { border: 1px solid var(--color-line); padding: 0.3em 0.6em; overflow-wrap: anywhere; }
+
+/* Messages: WhatsApp-like dotted wallpaper behind the conversation ("Learners on top" design). */
+.m3-chat-wallpaper {
+  background-color: #efeae2;
+  background-image: radial-gradient(rgb(84 101 111 / 0.08) 1.5px, transparent 1.6px), radial-gradient(rgb(84 101 111 / 0.08) 1px, transparent 1.2px);
+  background-size: 26px 26px, 13px 13px;
+  background-position: 0 0, 6px 9px;
+}
+.dark .m3-chat-wallpaper {
+  background-color: #0b141a;
+  background-image: radial-gradient(rgb(255 255 255 / 0.04) 1.5px, transparent 1.6px), radial-gradient(rgb(255 255 255 / 0.04) 1px, transparent 1.2px);
+}

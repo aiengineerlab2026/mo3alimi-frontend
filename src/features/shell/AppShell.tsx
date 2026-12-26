@@ -16,6 +16,9 @@ import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { logoutAction } from '@/features/auth/actions';
+import { ChatHistory } from '@/features/chat/ChatHistory';
+import { NavDotLink, NavSection } from './NavSection';
+import { resetChat } from '@/features/chat/live-chat';
 import { Icon } from './icons';
 import type { NavGroup, NavItem } from './nav-items';
 
@@ -34,6 +37,7 @@ interface Props {
 
 // ponytail: panel width resets on reload; persist per user if teachers ask.
 const clamp = (n: number) => Math.min(48, Math.max(24, n));
+const CHATS = 'recent-chats';
 
 /** Three-panel workspace: nav (16%) · assistant (32%, resizable) · workspace (flex). Guests see nav + workspace only. Tabs + drawer below lg. */
 export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat, children }: Props) {
@@ -42,6 +46,17 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
   const [chatWidth, setChatWidth] = useState(32);
   const [drawer, setDrawer] = useState(false);
   const [tab, setTab] = useState<'chat' | 'workspace'>('workspace');
+  const isActive = (href: string) => path === href || (href !== homeHref && path.startsWith(href + '/'));
+  // Sidebar sections all start expanded; each folds on its own.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const isOpen = (s: string) => !closed.has(s);
+  const toggleSection = (s: string) => {
+    setClosed((c) => {
+      const next = new Set(c);
+      if (!next.delete(s)) next.add(s);
+      return next;
+    });
+  };
   useEffect(() => {
     const showChat = () => {
       setTab('chat');
@@ -159,22 +174,29 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
               {collapsed ? <span className="sr-only">{nav.primary.label}</span> : nav.primary.label}
             </Link>
           ) : null}
-          <NavLink item={{ href: `${homeHref}?c=new`, label: t.nav.newChat, icon: 'chat' }} collapsed={collapsed} active={false} />
+          {/* New chat keeps the page you're on: only the chat panel starts over. */}
+          <NavLink item={{ href: `${path}?c=new`, label: t.nav.newChat, icon: 'chat' }} collapsed={collapsed} active={false} />
         </>
       )}
-      <div className="-me-2 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pe-2 [scrollbar-color:rgb(255_255_255/.25)_transparent] [scrollbar-width:thin]">
-        {nav.groups.map((group) => (
-          <div key={group.label ?? group.items.map((it) => it.href).join()} role={group.label ? 'group' : undefined} aria-label={group.label} className="flex flex-col gap-0.5">
-            {collapsed || !group.label ? null : (
-              <p aria-hidden="true" className="mb-1 px-3 text-[11px] font-medium tracking-[.1em] text-white/65 uppercase">
-                {group.label}
-              </p>
-            )}
-            {group.items.map((it) => (
-              <NavLink key={it.href} item={it} collapsed={collapsed} active={path === it.href || (it.href !== homeHref && path.startsWith(it.href + '/'))} />
-            ))}
-          </div>
-        ))}
+      <div className="-me-2 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pe-2 [scrollbar-color:rgb(255_255_255/.25)_transparent] [scrollbar-width:thin]">
+        {guest || collapsed ? null : <ChatHistory t={t.nav} lang={lang} open={isOpen(CHATS)} onToggle={() => toggleSection(CHATS)} />}
+        {nav.groups.map((group) => {
+          const key = group.label ?? group.items.map((it) => it.href).join();
+          // Expanded nav: foldable sections, their pages as dotted rows. The icon rail shows every page.
+          return collapsed || !group.label ? (
+            <div key={key} role={group.label ? 'group' : undefined} aria-label={group.label} className="flex flex-col gap-0.5">
+              {group.items.map((it) => (
+                <NavLink key={it.href} item={it} collapsed={collapsed} active={isActive(it.href)} />
+              ))}
+            </div>
+          ) : (
+            <NavSection key={key} label={group.label} icon={<Icon name={group.icon ?? group.items[0]?.icon ?? 'grid'} size={20} />} open={isOpen(group.label)} onToggle={() => toggleSection(group.label ?? '')}>
+              {group.items.map((it) => (
+                <NavDotLink key={it.href} href={it.href} label={it.label} active={isActive(it.href)} />
+              ))}
+            </NavSection>
+          );
+        })}
       </div>
       <div className="mt-auto flex flex-none flex-col gap-2.5 border-t border-white/15 pt-3">
         <ThemeSwitcher compact={collapsed} inverse />
@@ -217,7 +239,7 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
               <Icon name={nav.settings.icon} size={18} />
             </Link>
           ) : null}
-          <form action={logoutAction} className="min-w-0 flex-1 -order-1">
+          <form action={logoutAction} onSubmit={resetChat} className="min-w-0 flex-1 -order-1">
             <input type="hidden" name="lang" value={lang} />
             <Button type="submit" variant="ghost" className={cn('h-9 w-full gap-2.5 rounded-xl px-3 text-sm font-normal text-white/65 hover:bg-white/10 hover:text-white', onNav, collapsed ? 'justify-center' : 'justify-start')}>
               <Icon name="logout" size={18} className="rtl:-scale-x-100" />

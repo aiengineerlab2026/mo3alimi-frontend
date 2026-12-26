@@ -18,7 +18,9 @@ import { Icon } from '@/features/shell/icons';
 import { PreviewPills, LessonActionCard, type LessonActions } from '@/features/shell/PreviewPills';
 import { useCourseLessonsOffer } from '@/features/shell/course-lessons-offer';
 import { useLessonPartsOffer } from '@/features/shell/lesson-parts-offer';
+import { ImprovementPills, suggestionSchema, type Suggestion } from '@/features/chat/ImprovementPills';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
+import { chatsChanged, resetChat, useLive } from '@/features/chat/live-chat';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { splitProgress, type ProgressBlock } from '@/features/chat/progress-blocks';
@@ -37,12 +39,14 @@ interface Msg {
   role: 'user' | 'assistant';
   content: string;
   error?: string;
+  /** Server-computed actions under a reply (improvement exercises for weak finished lessons). */
+  suggestions?: Suggestion[];
   /** When it was sent (ms), for the time beside the name. */
   at?: number;
 }
 
 const messagesSchema = z.object({
-  items: z.array(z.object({ id: z.string(), role: z.enum(['user', 'assistant']), content: z.string(), model: z.string().nullable(), createdAt: z.coerce.date().optional() })),
+  items: z.array(z.object({ id: z.string(), role: z.enum(['user', 'assistant']), content: z.string(), model: z.string().nullable(), createdAt: z.coerce.date().optional(), suggestions: z.array(suggestionSchema).catch([]).optional() })),
 });
 const createdSchema = z.object({ id: z.string() });
 const errorSchema = z.object({ error: z.object({ code: z.string() }) });
@@ -122,11 +126,12 @@ export function ChatPanel({
 }) {
   const params = useSearchParams();
   const router = useRouter();
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<Msg[]>([]);
+  // Kept outside the panel (live-chat), so changing the page never changes the conversation shown here.
+  const [conversationId, setConversationId] = useLive<'conversationId'>('conversationId');
+  const [messages, setMessages] = useLive<'messages', Msg[]>('messages');
   const [input, setInput] = useState('');
-  const [busy, setBusy] = useState(false);
-  const abort = useRef<AbortController | null>(null);
+  const [busy, setBusy] = useLive<'busy'>('busy');
+  const [stream, setAbort] = useLive<'abort'>('abort');
   const composer = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -153,12 +158,15 @@ export function ChatPanel({
   const q = params.get('q');
   useEffect(() => {
     if (!c || c === conversationId) return; // our own ?c=<new id> must not abort the live stream
-    abort.current?.abort();
     if (c === 'new' || guest) {
-      setConversationId(null);
-      setMessages([]);
+      resetChat();
+      // Drop ?c=new so a later remount doesn't start over again; other parameters stay.
+      const rest = new URLSearchParams(params.toString());
+      rest.delete('c');
+      router.replace(`?${rest.toString()}`, { scroll: false });
       return;
     }
+    resetChat();
     setConversationId(c);
     void fetch(`/api/v1/conversations/${encodeURIComponent(c)}/messages`)
       .then(async (r) => (r.ok ? messagesSchema.parse(await r.json()).items.map((m) => ({ ...m, at: m.createdAt?.getTime() })) : []))
@@ -180,7 +188,7 @@ export function ChatPanel({
       setFiles([]);
       setFileNote(null);
       const ctrl = new AbortController();
-      abort.current = ctrl;
+      setAbort(ctrl);
       const userMsg: Msg = { id: crypto.randomUUID(), role: 'user', content, at: Date.now() };
       const replyId = crypto.randomUUID();
       setMessages((m) => [...m, userMsg, { id: replyId, role: 'assistant', content: '', at: Date.now() }]);
@@ -204,7 +212,7 @@ export function ChatPanel({
             if (!r.ok) throw new Error('UNKNOWN');
             id = createdSchema.parse(await r.json()).id;
             setConversationId(id);
-            router.replace(`?c=${id}`, { scroll: false });
+            chatsChanged();
           }
           res = await fetch(`/api/v1/conversations/${id}/messages`, {
             method: 'POST',
@@ -224,6 +232,11 @@ export function ChatPanel({
           if (typeof d.remaining === 'number') setRemaining(d.remaining);
           if (event === 'delta' && d.text) patch((m) => ({ ...m, content: m.content + d.text }));
           else if (event === 'error') patch((m) => ({ ...m, error: d.code ?? 'UNKNOWN' }));
+          else if (event === 'title') chatsChanged();
+          else if (event === 'suggestions') {
+            const items = z.object({ items: z.array(suggestionSchema) }).safeParse(data);
+            if (items.success) patch((m) => ({ ...m, suggestions: items.data.items }));
+          }
         }
         if (!guest) router.refresh();
       } catch (e) {
@@ -232,7 +245,7 @@ export function ChatPanel({
         setBusy(false);
       }
     },
-    [busy, conversationId, router, guest, messages, outOfQuestions, files, t.attached],
+    [busy, conversationId, router, guest, messages, outOfQuestions, files, t.attached, setBusy, setMessages, setConversationId, setAbort],
   );
 
   const placeholder = guest ? guest.t.placeholder : role === 'teacher' ? t.placeholderTeacher : role === 'student' ? t.placeholderStudent : t.placeholderAdmin;
@@ -326,6 +339,8 @@ export function ChatPanel({
               </Assistant>
             ),
           )}
+          {/* Next-step chips under the latest reply only, outside its bubble (e.g. "Assign Addition practice to Younus"). */}
+          {role !== 'student' && !busy && messages.at(-1)?.suggestions?.length ? <ImprovementPills key={messages.at(-1)?.id} t={t} items={messages.at(-1)?.suggestions ?? []} /> : null}
         </div>
         </div>
       </div>
@@ -479,7 +494,7 @@ export function ChatPanel({
             />
           </div>
           {busy ? (
-            <Button type="button" variant="secondary" onClick={() => abort.current?.abort()} aria-label={t.stop} title={t.stop} className="size-[52px] flex-none rounded-full bg-amber-soft text-alert hover:bg-amber-soft/80">
+            <Button type="button" variant="secondary" onClick={() => stream?.abort()} aria-label={t.stop} title={t.stop} className="size-[52px] flex-none rounded-full bg-amber-soft text-alert hover:bg-amber-soft/80">
               <Icon name="stop" size={16} />
             </Button>
           ) : (

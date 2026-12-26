@@ -39,6 +39,20 @@ export function QuestionList({ t, questions }: { t: T; questions: Exercise['ques
           <p className="m3-prose whitespace-pre-wrap" dir="auto">
             {q.prompt}
           </p>
+          {q.objective ? (
+            <span className="text-xs text-violet" dir="auto">
+              {t.objective}: {q.objective}
+            </span>
+          ) : null}
+          {q.pairs ? (
+            <ul className="flex flex-col gap-0.5 ps-3 text-ink-muted">
+              {q.pairs.map((p, i) => (
+                <li key={i} dir="auto">
+                  {p.left} ↔ {p.right}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {q.options ? (
             <ul className="flex flex-col gap-0.5 ps-3">
               {q.options.map((o) => (
@@ -51,6 +65,11 @@ export function QuestionList({ t, questions }: { t: T; questions: Exercise['ques
           ) : q.expectedAnswer ? (
             <p className="text-xs text-ink-muted" dir="auto">
               {t.expected}: {q.expectedAnswer}
+            </p>
+          ) : null}
+          {q.hint ? (
+            <p className="text-xs text-ink-muted" dir="auto">
+              {t.hint}: {q.hint}
             </p>
           ) : null}
         </li>
@@ -260,7 +279,7 @@ export function ExerciseCreateChat({ t, chat, lang }: { t: T; chat: Dictionary['
                     </Button>
                   ) : null}
                   {m.id === lastId && step === 'assigned' && exercise ? (
-                    <Button type="button" size="sm" className="self-start rounded-full" onClick={() => router.push(`/${lang}/teacher/exams/${exercise.id}`)}>
+                    <Button type="button" size="sm" className="self-start rounded-full" onClick={() => router.push(`/${lang}/teacher/exercises/${exercise.id}`)}>
                       <ExternalLink className="rtl:-scale-x-100" aria-hidden="true" />
                       {t.openPage}
                     </Button>

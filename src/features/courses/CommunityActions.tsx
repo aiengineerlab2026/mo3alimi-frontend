@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff, ClientApiError } from './client-api';
+import { RatingChip } from './CommunityViews';
 import { membersSchema, overviewSchema, parseEmails, profileSchema, progressText, type Members, type Overview, type Profile } from './community';
 import { CompanionView } from './CompanionView';
 import { LearningSession } from './LearningSession';
@@ -350,6 +351,13 @@ export function CourseSharing({ t, inbox, lang, course, initial, isAdmin, canEdi
                     {progressText(m.progress, t)}
                     {m.progress.lastActiveAt ? ` · ${t.lastActive.replace('{d}', date.format(m.progress.lastActiveAt))}` : ''}
                   </span>
+                  {m.progress.evaluations.some((e) => e.rating) ? (
+                    <span className="mt-1 flex flex-wrap gap-1">
+                      {m.progress.evaluations.map((e) => (
+                        <RatingChip key={e.lessonId} t={t} evaluation={e} lesson={e.lessonIndex + 1} />
+                      ))}
+                    </span>
+                  ) : null}
                 </div>
                 <span className="text-sm text-ink-muted tabular-nums">{t.progress.replace('{p}', String(m.progress.percent))}</span>
                 <MessageButton t={inbox} lang={lang} userId={m.userId} name={m.displayName} />

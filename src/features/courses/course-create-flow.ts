@@ -1,9 +1,9 @@
 import { EMPTY_AUDIENCE, type Audience } from './types';
 
 /** Course creation as a conversation: one question per step; levels and language are confirmed, not typed. */
-export type CourseStep = 'title' | 'description' | 'audience' | 'levels' | 'language' | 'prerequisites' | 'priorKnowledge' | 'logo' | 'banner' | 'voice' | 'done';
-export type CourseDraft = { title: string; description: string; language: 'ar' | 'en' | null; audience: Audience };
-export const EMPTY_COURSE: CourseDraft = { title: '', description: '', language: null, audience: EMPTY_AUDIENCE };
+export type CourseStep = 'title' | 'description' | 'grade' | 'audience' | 'levels' | 'language' | 'prerequisites' | 'priorKnowledge' | 'logo' | 'banner' | 'voice' | 'done';
+export type CourseDraft = { title: string; description: string; grade: string; language: 'ar' | 'en' | null; audience: Audience };
+export const EMPTY_COURSE: CourseDraft = { title: '', description: '', grade: '', language: null, audience: EMPTY_AUDIENCE };
 
 /** "Arabic", "عربي", "ar"… → the language code, or null when the answer names neither. */
 export function parseLanguage(raw: string): 'ar' | 'en' | null {
@@ -22,7 +22,9 @@ export function applyCourseAnswer(step: CourseStep, raw: string, draft: CourseDr
     case 'title':
       return text.length < 2 ? { ok: false, reason: 'title' } : { ok: true, step: 'description', draft: { ...draft, title: text.slice(0, 160) } };
     case 'description':
-      return { ok: true, step: 'audience', draft: { ...draft, description: text.slice(0, 2000) } };
+      return { ok: true, step: 'grade', draft: { ...draft, description: text.slice(0, 2000) } };
+    case 'grade':
+      return { ok: true, step: 'audience', draft: { ...draft, grade: text.slice(0, 40) } };
     case 'audience':
       return text.length < 3 ? { ok: false, reason: 'audience' } : { ok: true, step: 'levels', draft: { ...draft, audience: { ...draft.audience, targetAudience: text.slice(0, 500) } } };
     case 'levels':

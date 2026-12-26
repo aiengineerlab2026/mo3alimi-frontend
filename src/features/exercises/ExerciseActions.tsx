@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCheck, Loader2, MessageSquare, Send, Trash2 } from 'lucide-react';
+import { CheckCheck, Dumbbell, Loader2, MessageSquare, Send, Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
@@ -26,6 +26,37 @@ function useRun(failed: string, errors: Record<string, string>) {
   return { busy, error, run };
 }
 
+/** An improvement exercise that did not fix the weakness: write and assign the next one for this learner. */
+export function MorePracticeButton({ t, lang, studentId, lessonId }: { t: Dictionary['exercises']; lang: string; studentId: string; lessonId: string }) {
+  const router = useRouter();
+  const { busy, error, run } = useRun(t.failed, t.errors);
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={busy}
+        className="rounded-xl"
+        onClick={() =>
+          void run(async () => {
+            const e = await bff('/exercises/improvement', z.object({ id: z.uuid() }), { method: 'POST', body: { studentId, lessonId } });
+            router.push(`/${lang}/teacher/exercises/${e.id}`);
+          })
+        }
+      >
+        {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Dumbbell aria-hidden="true" />}
+        {t.morePractice}
+      </Button>
+      {error ? (
+        <span role="alert" className="text-xs text-danger">
+          {error}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 /** Send a draft, or delete the exercise (with every learner answer). */
 export function ExerciseActions({ t, lang, id, canAssign }: { t: Dictionary['exercises']; lang: string; id: string; canAssign: boolean }) {
   const router = useRouter();
@@ -47,7 +78,7 @@ export function ExerciseActions({ t, lang, id, canAssign }: { t: Dictionary['exe
           if (confirm(t.deleteConfirm))
             void run(async () => {
               await bff(`/exercises/${id}`, z.unknown(), { method: 'DELETE' });
-              router.push(`/${lang}/teacher/exams`);
+              router.push(`/${lang}/teacher/exercises`);
             });
         }}
       >

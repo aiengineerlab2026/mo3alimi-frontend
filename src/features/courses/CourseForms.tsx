@@ -62,7 +62,7 @@ export function SaveState({ t, state }: { t: T; state: 'idle' | 'saving' | 'save
 
 export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar' | 'en'; course: Course; voice: VoiceStatus | null }) {
   const router = useRouter();
-  const saved = { title: course.title, language: course.language, description: course.description, audience: course.audience, narrationVoice: course.narrationVoice, narrationAccent: course.narrationAccent };
+  const saved = { title: course.title, language: course.language, description: course.description, grade: course.grade, audience: course.audience, narrationVoice: course.narrationVoice, narrationAccent: course.narrationAccent };
   const [v, setV] = useState(saved);
   const [voiceNow, setVoiceNow] = useState(voice);
   const [phase, setPhase] = useState<'idle' | 'saving' | 'regenerating' | 'done' | 'error'>('idle');
@@ -155,7 +155,7 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
     <div className="flex max-w-3xl flex-col gap-3">
       <h2 className="sr-only">{t.settings}</h2>
       <div className="flex flex-col gap-1.5">
-        <Fold name="info" open icon={BookOpen} image={imageSrc('logo')} tint="bg-[#E7EEFC] text-[#2456D6]" title={f.info} summary={[v.title, v.language === 'ar' ? t.arabic : t.english, t.voice.accents[v.narrationAccent as keyof typeof t.voice.accents]]}>
+        <Fold name="info" open icon={BookOpen} image={imageSrc('logo')} tint="bg-[#E7EEFC] text-[#2456D6]" title={f.info} summary={[v.title, v.grade.trim() || null, v.language === 'ar' ? t.arabic : t.english, t.voice.accents[v.narrationAccent as keyof typeof t.voice.accents]]}>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr]">
             <div className="flex flex-col gap-1.5 sm:col-span-2 xl:col-span-1">
               <Label htmlFor="s-title">{t.title}</Label>
@@ -189,6 +189,10 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
           <p id="s-accent-hint" className="sr-only">
             {t.saveRegenHint}
           </p>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="s-grade">{t.grade}</Label>
+            <Input id="s-grade" value={v.grade} maxLength={40} placeholder={t.gradePh} onChange={(e) => setV({ ...v, grade: e.target.value })} className="h-11 rounded-xl" dir="auto" />
+          </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="s-desc">{t.description}</Label>
             <Textarea id="s-desc" value={v.description} maxLength={2000} rows={2} onChange={(e) => setV({ ...v, description: e.target.value })} className="rounded-xl" dir="auto" />

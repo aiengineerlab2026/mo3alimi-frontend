@@ -3,11 +3,11 @@ import { Page, PageHeader } from '@/components/page-layout';
 import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 
-/** The exercise is created in the chat panel (TeacherAssistant); this panel only explains it. */
-export default async function NewExercise({ params }: PageProps<'/[lang]/teacher/exams/new'>) {
+/** The exam is built in the chat panel (TeacherAssistant → ExamBuilderChat); this panel only explains it. */
+export default async function NewExam({ params }: PageProps<'/[lang]/teacher/exams/exam/new'>) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const { exercises: t } = await getDictionary(lang);
+  const { exams: t } = await getDictionary(lang);
   return (
     <Page>
       <PageHeader title={t.create}>{t.newIntro}</PageHeader>

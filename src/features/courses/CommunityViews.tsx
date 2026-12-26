@@ -1,4 +1,4 @@
-import { BookOpen, Library, Lock, UserCheck } from 'lucide-react';
+import { Award, BookOpen, GraduationCap, Library, Lock, Sparkles, UserCheck } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { EmptyState } from '@/components/page-layout';
@@ -19,6 +19,38 @@ export function ProgressBar({ t, progress }: { t: T; progress: Progress }) {
         {progress.percent}%
       </progress>
     </div>
+  );
+}
+
+type Evaluation = Progress['evaluations'][number];
+const RATING_TONE = { excellent: 'bg-success-soft text-success', very_good: 'bg-brand-soft text-brand', good: 'bg-amber-soft text-[#7A4E06]', fair: 'bg-danger-soft text-danger' } as const;
+
+/**
+ * A lesson's evaluation with its score, plus a spark for good advanced questions. An unfinished lesson shows a
+ * provisional rating of its completed questions only ("Good so far").
+ */
+export function RatingChip({ t, evaluation: e, lesson }: { t: T; evaluation: Evaluation; lesson?: number }) {
+  const rating = e.rating;
+  if (!rating) return null;
+  // Before any question is done (or in a lesson without questions) the rating counts the parts understood.
+  const byParts = e.completed ? !e.questions : !e.completedQuestions;
+  const score = byParts
+    ? t.evalParts.replace('{c}', String(e.understoodParts)).replace('{q}', String(e.completedParts))
+    : t.evalScore.replace('{c}', String(e.correct)).replace('{q}', String(e.completed ? e.questions : e.completedQuestions));
+  const label = `${lesson ? `${t.evalLesson.replace('{n}', String(lesson))} · ` : ''}${e.completed ? t.ratings[rating] : t.ratingSoFar.replace('{r}', t.ratings[rating])}`;
+  return (
+    <span className={`inline-flex h-6 flex-none items-center gap-1 rounded-full px-2 text-xs font-medium whitespace-nowrap ${RATING_TONE[rating]} ${e.completed ? '' : 'ring-1 ring-current/25 ring-inset'}`} title={`${t.evaluation}: ${label} (${score})`}>
+      <Award className="size-3.5" aria-hidden="true" />
+      <span className="sr-only">{t.evaluation}: </span>
+      {label}
+      <span className="sr-only"> ({score})</span>
+      {e.advancedQuestions ? (
+        <>
+          <Sparkles className="size-3.5" aria-hidden="true" />
+          <span className="sr-only">{t.evalAdvanced}</span>
+        </>
+      ) : null}
+    </span>
   );
 }
 
@@ -63,6 +95,13 @@ export function CourseCardGrid({
                 <p className="truncate text-sm text-subtle">
                   {t.by.replace('{name}', c.owner.displayName)} · {t.lessons.replace('{n}', String(c.lessonCount))}
                 </p>
+                {c.grade ? (
+                  <p className="flex min-w-0 items-center gap-1.5 text-sm text-subtle">
+                    <GraduationCap className="size-3.5 flex-none" aria-hidden="true" />
+                    <span className="sr-only">{t.grade}: </span>
+                    <span className="truncate" dir="auto">{c.grade}</span>
+                  </p>
+                ) : null}
               </div>
             </Link>
             {footer ? <div className="border-t border-line-soft px-4 py-3">{footer(c)}</div> : null}

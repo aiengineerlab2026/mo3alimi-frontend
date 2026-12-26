@@ -30,7 +30,7 @@ export async function RoleLayout({ lang, role, chat, children }: { lang: Locale;
       chat={
         <ChatUserProvider name={user.displayName}>
           <Suspense>
-            {chat ?? (role === 'teacher' || role === 'organization' ? <TeacherAssistant chat={d.chat} courses={d.courses} learning={d.learning} exercises={d.exercises} name={user.displayName} /> : <ChatPanel t={d.chat} role={user.role} />)}
+            {chat ?? (role === 'teacher' || role === 'organization' ? <TeacherAssistant chat={d.chat} courses={d.courses} learning={d.learning} exercises={d.exercises} exams={d.exams} name={user.displayName} /> : <ChatPanel t={d.chat} role={user.role} />)}
           </Suspense>
         </ChatUserProvider>
       }

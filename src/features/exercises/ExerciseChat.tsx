@@ -1,18 +1,22 @@
 'use client';
 
-import { ArrowLeft, Check, CircleDot, SkipForward, X } from 'lucide-react';
+import { ArrowLeft, BookOpenCheck, Check, CircleDot, CircleHelp, Lightbulb, MessageCircleQuestion, Send, Volume2, VolumeX, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Logo } from '@/components/brand/Logo';
 import { ChatMessage } from '@/components/chat-message';
 import { Button } from '@/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { bff, ClientApiError } from '@/features/courses/client-api';
+import { useNarrator } from '@/features/courses/narration';
 import { Icon } from '@/features/shell/icons';
 import type { Dictionary } from '@/i18n/get-dictionary';
+import { z } from 'zod';
 import { learnerExerciseSchema, percent, type LearnerExercise } from './schemas';
 
 type T = Dictionary['exercises'];
@@ -28,6 +32,9 @@ const subscribe = (l: () => void) => (listeners.add(l), () => void listeners.del
 export const useExerciseView = () => useSyncExternalStore(subscribe, () => shared, () => null);
 
 const isChoice = (q: { options: unknown[] | null }) => !!q.options?.length;
+type Answered = LearnerExercise['answered'][number];
+/** Right in the end (first try or with help): choices by the key, matching all pairs, written answers ≥ 75%. */
+export const isRight = (a: Pick<Answered, 'type' | 'score' | 'skipped'>) => !a.skipped && (a.type === 'short_answer' || a.type === 'essay' ? a.score >= 0.75 : a.score >= 1);
 
 function Bubble({ name, children }: { name: string; children: React.ReactNode }) {
   return (
@@ -37,41 +44,167 @@ function Bubble({ name, children }: { name: string; children: React.ReactNode })
   );
 }
 
-/** The learner's exercise as a chat: one question at a time, feedback after each answer, resumed where they stopped. */
+/** What the learner answered, in words (matching: each left with the right they picked). */
+function said(t: T, a: Answered) {
+  if (a.skipped) return t.cantAnswer;
+  if (a.type === 'matching') return (a.lefts ?? []).map((l, i) => `${l} → ${a.rights?.[a.matches?.[i] ?? -1] ?? '–'}`).join('\n');
+  return a.options?.find((o) => o.id === a.answer)?.text ?? a.answer ?? '';
+}
+
+/** One select per left item; sent when the learner presses Check. */
+function MatchingForm({ t, lefts, rights, onSend }: { t: T; lefts: string[]; rights: string[]; onSend: (m: number[], echo: string) => void }) {
+  const [m, setM] = useState<number[]>(() => lefts.map(() => -1));
+  return (
+    <form
+      className="ms-10 flex flex-col gap-2 rounded-2xl border border-line bg-white p-3 text-[14px] dark:bg-panel"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSend(m, lefts.map((l, i) => `${l} → ${rights[m[i] ?? -1] ?? '–'}`).join('\n'));
+      }}
+    >
+      {lefts.map((l, i) => (
+        <label key={i} className="flex flex-wrap items-center gap-2">
+          <span className="min-w-20 flex-1" dir="auto">
+            {l}
+          </span>
+          <NativeSelect value={String(m[i] ?? -1)} onChange={(e) => setM((x) => x.map((v, j) => (j === i ? Number(e.target.value) : v)))} className="h-9 min-w-36 rounded-xl">
+            <NativeSelectOption value="-1">{t.choose}</NativeSelectOption>
+            {rights.map((r, k) => (
+              <NativeSelectOption key={k} value={String(k)}>
+                {r}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </label>
+      ))}
+      <Button type="submit" size="sm" className="self-start rounded-full" disabled={m.some((v) => v < 0)}>
+        <Check aria-hidden="true" />
+        {t.check}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * The learner's exercise as a chat: one question at a time. A wrong try gets a hint and another go; "I can't answer"
+ * shows the answer explained. Questions, hints and feedback are read aloud (lesson voice or the device's), and the
+ * exercise resumes where the learner stopped.
+ */
 export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dictionary['chat']; lang: string; assignmentId: string }) {
   const router = useRouter();
   const [view, setView] = useState<LearnerExercise | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [aloud, setAloud] = useState(true);
+  // ponytail: the side talk with the tutor lives in this tab only; the exercise progress itself is saved.
+  const [talk, setTalk] = useState<{ position: number; from: 'user' | 'assistant'; text: string }[]>([]);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [question, setQuestion] = useState('');
+  const [askOpen, setAskOpen] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
-  const show = (v: LearnerExercise) => (setView(v), publish(v));
+  const lessonId = useRef<string | null>(null);
+  const speechUrl = useCallback(() => `/api/v1/lessons/${lessonId.current ?? ''}/speech`, []);
+  const { get } = useNarrator(speechUrl);
+  const aloudRef = useRef(aloud);
+  useEffect(() => {
+    aloudRef.current = aloud;
+  }, [aloud]);
+
+  const [voicing, setVoicing] = useState(false);
+  /**
+   * Speaks `text` and resolves once the voice actually starts (its first word), so a message appears together with its
+   * audio. Resolves at once when reading aloud is off, and on failure, the end of speech or after 10 s, so nothing hangs.
+   */
+  const voiced = (text: string, lang: 'ar' | 'en', server: boolean) =>
+    new Promise<void>((resolve) => {
+      const n = get();
+      if (!text || !aloudRef.current || !n?.supported) {
+        resolve();
+        return;
+      }
+      setVoicing(true);
+      let settled = false;
+      const go = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        setVoicing(false);
+        resolve();
+      };
+      const timer = setTimeout(go, 10_000);
+      void n.speak(text, { lang, rate: 1, server, onWord: go }).finally(go);
+    });
+
+  /** Reads what changed: the result of the question just finished, a new hint, then the question now asked. */
+  const speak = (prev: LearnerExercise | null, next: LearnerExercise) => {
+    const done = next.answered.find((a) => !prev?.answered.some((p) => p.position === a.position));
+    const parts = [
+      done ? `${done.skipped ? t.revealedNote : isRight(done) ? t.right : t.wrong} ${done.feedback}` : '',
+      next.current?.hint && next.current.tries !== prev?.current?.tries ? next.current.hint : '',
+      next.current && next.current.position !== prev?.current?.position ? [next.current.intro ?? '', next.current.prompt, ...(next.current.options?.map((o) => o.text) ?? [])].join('. ') : '',
+      next.status === 'completed' && prev?.status !== 'completed' ? t.done.replace('{p}', String(percent(next.score) ?? 0)) : '',
+    ].filter(Boolean);
+    return voiced(parts.join('\n'), next.language, next.voice === 'gemini' && Boolean(next.lessonId));
+  };
+  const viewRef = useRef<LearnerExercise | null>(null);
+  /** Shows the new state once its voice starts (see `voiced`); until then the thinking status stays up. */
+  const show = async (v: LearnerExercise) => {
+    lessonId.current = v.lessonId;
+    const prev = viewRef.current;
+    viewRef.current = v;
+    await speak(prev, v);
+    setView(v);
+    publish(v);
+  };
   const fail = (e: unknown) => setError((e instanceof ClientApiError ? (t.errors as Record<string, string>)[e.code] : undefined) ?? t.failed);
 
   useEffect(() => {
     window.dispatchEvent(new Event('m3:show-chat'));
-    bff(`/exercise-assignments/${assignmentId}/open`, learnerExerciseSchema).then(show, fail);
-    return () => publish(null);
+    bff(`/exercise-assignments/${assignmentId}/open`, learnerExerciseSchema, { method: 'POST' }).then(show, fail);
+    return () => {
+      get()?.stop();
+      publish(null);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- opens once per assignment (keyed by the layout)
   }, [assignmentId]);
-  const scroller = useStickChatToEnd(`${view?.answered.length ?? 0}|${pending ? 1 : 0}`);
+  const scroller = useStickChatToEnd(`${view?.answered.length ?? 0}|${view?.current?.tries ?? 0}|${pending ? 1 : 0}|${talk.length}`);
   useEffect(() => {
     if (!pending) composer.current?.focus();
-  }, [pending, view?.currentIndex]);
+  }, [pending, view?.currentIndex, view?.current?.tries]);
 
-  async function send(body: { answer?: string; skip?: boolean }, echo: string) {
+  async function send(body: { answer?: string; matches?: number[]; skip?: boolean }, echo: string) {
     if (!view?.current || pending) return;
+    get()?.stop();
     setPending(echo);
     setError(null);
     setInput('');
     try {
-      show(await bff(`/exercise-assignments/${assignmentId}/answers`, learnerExerciseSchema, { method: 'POST', body: { position: view.current.position, ...body } }));
+      await show(await bff(`/exercise-assignments/${assignmentId}/answers`, learnerExerciseSchema, { method: 'POST', body: { position: view.current.position, ...body } }));
     } catch (e) {
       fail(e);
       // Out of step (another tab answered): reload the real state.
-      if (e instanceof ClientApiError && e.code === 'STALE_ANSWER') await bff(`/exercise-assignments/${assignmentId}/open`, learnerExerciseSchema).then(show, () => undefined);
+      if (e instanceof ClientApiError && e.code === 'STALE_ANSWER') await bff(`/exercise-assignments/${assignmentId}/open`, learnerExerciseSchema, { method: 'POST' }).then(show, () => undefined);
     } finally {
       setPending(null);
+    }
+  }
+
+  async function ask(text: string) {
+    if (!view?.current || asking) return;
+    const position = view.current.position;
+    setAsking(text);
+    setQuestion('');
+    setError(null);
+    setTalk((x) => [...x, { position, from: 'user', text }]);
+    try {
+      const { reply } = await bff(`/exercise-assignments/${assignmentId}/ask`, z.object({ reply: z.string() }), { method: 'POST', body: { position, text } });
+      await voiced(reply, view.language, view.voice === 'gemini' && Boolean(view.lessonId));
+      setTalk((x) => [...x, { position, from: 'assistant', text: reply }]);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setAsking(null);
     }
   }
 
@@ -79,6 +212,8 @@ export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dict
   const total = view?.total ?? 0;
   const label = (n: number) => t.questionOf.replace('{n}', String(n + 1)).replace('{total}', String(total));
   const score = percent(view?.score ?? null);
+  const first = percent(view?.firstScore ?? null);
+  const written = q && !isChoice(q) && q.type !== 'matching';
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -87,6 +222,19 @@ export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dict
         <span className="min-w-0 flex-1 truncate text-sm font-medium" dir="auto">
           {view?.title}
         </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-pressed={aloud}
+          aria-label={aloud ? t.muteVoice : t.readAloud}
+          onClick={() => {
+            if (aloud) get()?.stop();
+            setAloud((x) => !x);
+          }}
+        >
+          {aloud ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
+        </Button>
         <Button type="button" variant="ghost" size="sm" onClick={() => router.push(`/${lang}/exercises`)}>
           <ArrowLeft className="rtl:-scale-x-100" aria-hidden="true" />
           {t.exit}
@@ -94,10 +242,9 @@ export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dict
       </header>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-8" aria-live="polite">
         <div className="flex flex-col gap-4">
-          {view ? <Bubble name={chat.assistant}>{t.hello.replace('{total}', String(total))}</Bubble> : <ThinkingStatus label={chat.assistant} />}
+          {view ? <Bubble name={chat.assistant}>{t.hello.replace('{total}', String(total))}</Bubble> : <ThinkingStatus label={chat.thinking} />}
           {view?.answered.map((a) => {
-            const chosen = a.options?.find((o) => o.id === a.answer)?.text;
-            const right = isChoice(a) ? a.answer === a.correctOptionId : a.score >= 0.75;
+            const right = isRight(a);
             return (
               <div key={a.position} className="flex flex-col gap-4">
                 <Bubble name={chat.assistant}>
@@ -105,15 +252,21 @@ export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dict
                   <span dir="auto">{a.prompt}</span>
                 </Bubble>
                 <ChatMessage from="user" className="whitespace-pre-wrap">
-                  <span dir="auto">{a.skipped ? t.skipQuestion : (chosen ?? a.answer)}</span>
+                  <span dir="auto">{said(t, a)}</span>
                 </ChatMessage>
                 <Bubble name={chat.assistant}>
-                  <span className={`flex items-center gap-1.5 font-medium ${a.skipped ? 'text-subtle' : right ? 'text-success' : 'text-danger'}`}>
-                    {a.skipped ? <SkipForward className="size-4 rtl:-scale-x-100" aria-hidden="true" /> : right ? <Check className="size-4" aria-hidden="true" /> : <X className="size-4" aria-hidden="true" />}
-                    {a.skipped ? t.skippedNote : right ? t.right : t.wrong}
-                    {!isChoice(a) && !a.skipped ? <span className="tabular-nums">({t.score.replace('{p}', String(Math.round(a.score * 100)))})</span> : null}
+                  <span className={`flex flex-wrap items-center gap-1.5 font-medium ${a.skipped ? 'text-subtle' : right ? 'text-success' : 'text-danger'}`}>
+                    {a.skipped ? <BookOpenCheck className="size-4" aria-hidden="true" /> : right ? <Check className="size-4" aria-hidden="true" /> : <X className="size-4" aria-hidden="true" />}
+                    {a.skipped ? t.revealedNote : right ? t.right : t.wrong}
+                    {right && !a.firstCorrect ? <span className="text-xs font-normal text-subtle">({t.withHelp.replace('{n}', String(a.attempts))})</span> : null}
+                    {a.type === 'short_answer' || a.type === 'essay' ? (!a.skipped ? <span className="tabular-nums">({t.score.replace('{p}', String(Math.round(a.score * 100)))})</span> : null) : null}
                   </span>
-                  {isChoice(a) && !right && a.correctOptionId ? (
+                  {a.type === 'matching' && !right && a.correctRights ? (
+                    <span className="block" dir="auto">
+                      {t.correct}: {(a.lefts ?? []).map((l, i) => `${l} → ${a.rights?.[a.correctRights?.[i] ?? -1] ?? ''}`).join('; ')}
+                    </span>
+                  ) : null}
+                  {isChoice(a) && !right && !a.skipped && a.correctOptionId ? (
                     <span className="block" dir="auto">
                       {t.correct}: {a.options?.find((o) => o.id === a.correctOptionId)?.text}
                     </span>
@@ -129,8 +282,40 @@ export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dict
           })}
           {q ? (
             <Bubble name={chat.assistant}>
+              {q.intro ? (
+                <span className="mb-1.5 block" dir="auto">
+                  {q.intro}
+                </span>
+              ) : null}
               <span className="block text-xs text-subtle">{label(q.position)}</span>
-              <span dir="auto">{q.prompt}</span>
+              <span className="font-medium" dir="auto">
+                {q.prompt}
+              </span>
+            </Bubble>
+          ) : null}
+          {q
+            ? talk
+                .filter((m) => m.position === q.position)
+                .map((m, i) =>
+                  m.from === 'user' ? (
+                    <ChatMessage key={i} from="user" className="whitespace-pre-wrap">
+                      <span dir="auto">{m.text}</span>
+                    </ChatMessage>
+                  ) : (
+                    <Bubble key={i} name={chat.assistant}>
+                      <span dir="auto">{m.text}</span>
+                    </Bubble>
+                  ),
+                )
+            : null}
+          {asking ? <ThinkingStatus label={chat.thinking} /> : null}
+          {q?.hint ? (
+            <Bubble name={chat.assistant}>
+              <span className="flex items-start gap-1.5" dir="auto">
+                <Lightbulb className="mt-0.5 size-4 flex-none text-amber" aria-hidden="true" />
+                <span>{q.hint}</span>
+              </span>
+              <span className="block text-xs text-subtle">{t.triesLeft.replace('{n}', String(q.triesLeft))}</span>
             </Bubble>
           ) : null}
           {q && isChoice(q) && !pending ? (
@@ -143,15 +328,21 @@ export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dict
               ))}
             </div>
           ) : null}
+          {q?.type === 'matching' && q.lefts && q.rights && !pending ? <MatchingForm key={`${q.position}-${q.tries}`} t={t} lefts={q.lefts} rights={q.rights} onSend={(m, echo) => void send({ matches: m }, echo)} /> : null}
           {pending ? (
             <>
               <ChatMessage from="user" className="whitespace-pre-wrap">
                 <span dir="auto">{pending}</span>
               </ChatMessage>
-              <ThinkingStatus label={t.checking} />
+              <ThinkingStatus label={voicing ? chat.thinking : t.checking} />
             </>
           ) : null}
-          {view?.status === 'completed' ? <Bubble name={chat.assistant}>{t.done.replace('{p}', String(score ?? 0))}</Bubble> : null}
+          {view?.status === 'completed' ? (
+            <Bubble name={chat.assistant}>
+              {t.done.replace('{p}', String(score ?? 0))}
+              {first !== null ? <span className="block text-xs text-subtle">{t.firstTryScore.replace('{p}', String(first))}</span> : null}
+            </Bubble>
+          ) : null}
         </div>
         {error ? (
           <p role="alert" className="mt-3 text-sm text-danger">
@@ -160,14 +351,37 @@ export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dict
         ) : null}
       </div>
       {q && !pending ? (
-        <div className="flex px-4">
-          <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => void send({ skip: true }, t.skipQuestion)}>
-            <SkipForward className="rtl:-scale-x-100" aria-hidden="true" />
-            {t.skipQuestion}
-          </Button>
+        <div className="flex flex-col gap-2 px-4">
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={() => void send({ skip: true }, t.cantAnswer)}>
+              <CircleHelp aria-hidden="true" />
+              {t.cantAnswer}
+            </Button>
+            <Button type="button" variant="outline" size="sm" className="rounded-full" aria-expanded={askOpen} onClick={() => setAskOpen((x) => !x)}>
+              <MessageCircleQuestion aria-hidden="true" />
+              {t.askTutor}
+            </Button>
+          </div>
+          {askOpen ? (
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (question.trim()) void ask(question.trim());
+              }}
+            >
+              <label className="sr-only" htmlFor="m3-exercise-ask">
+                {t.askPh}
+              </label>
+              <Input id="m3-exercise-ask" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={1000} placeholder={t.askPh} disabled={!!asking} className="h-9 flex-1 rounded-full" />
+              <Button type="submit" size="icon-sm" className="rounded-full" disabled={!!asking || !question.trim()} aria-label={t.send}>
+                <Send className="rtl:-scale-x-100" aria-hidden="true" />
+              </Button>
+            </form>
+          ) : null}
         </div>
       ) : null}
-      {q && !isChoice(q) ? (
+      {written ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -232,7 +446,7 @@ export function ExerciseProgress({ t }: { t: T }) {
         <ol className="flex flex-wrap gap-1.5" aria-label={t.questions}>
           {Array.from({ length: view.total }, (_, i) => {
             const a = view.answered.find((x) => x.position === i);
-            const tone = !a ? (i === view.currentIndex ? 'border-brand text-brand' : 'border-line text-subtle') : a.skipped ? 'border-line bg-field text-subtle' : a.score >= 0.75 ? 'border-success bg-success-soft text-success' : 'border-danger/40 bg-danger/10 text-danger';
+            const tone = !a ? (i === view.currentIndex ? 'border-brand text-brand' : 'border-line text-subtle') : a.skipped ? 'border-line bg-field text-subtle' : isRight(a) ? 'border-success bg-success-soft text-success' : 'border-danger/40 bg-danger/10 text-danger';
             return (
               <li key={i} className={`flex size-8 items-center justify-center rounded-full border text-sm tabular-nums ${tone}`}>
                 {i + 1}

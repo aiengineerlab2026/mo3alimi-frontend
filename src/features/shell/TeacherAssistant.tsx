@@ -7,6 +7,7 @@ import { ChatPanel, type LessonChatTool } from '@/features/chat/ChatPanel';
 import { CourseCreateChat } from '@/features/courses/CourseCreateChat';
 import { LearningSession } from '@/features/courses/LearningSession';
 import { LessonCreateChat } from '@/features/courses/LessonCreateChat';
+import { ExamBuilderChat } from '@/features/exams/ExamBuilderChat';
 import { ExerciseCreateChat } from '@/features/exercises/ExerciseCreateChat';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { useCourseLessonsOffer } from './course-lessons-offer';
@@ -15,7 +16,7 @@ import { STUDENT_PREVIEW_EVENT, useLessonPartsOffer, type StudentPreviewRequest 
 import { teacherCourseHome, teacherCourseHref, teacherCourseId, teacherLessonId } from './teacher-course-path';
 
 /** Teacher chat: Add/Edit lesson on the course. Assessment and settings pills only while creating or editing a lesson. */
-export function TeacherAssistant({ chat, courses, learning, exercises, name }: { chat: Dictionary['chat']; courses: Dictionary['courses']; learning: Dictionary['learning']; exercises: Dictionary['exercises']; name: string }) {
+export function TeacherAssistant({ chat, courses, learning, exercises, exams, name }: { chat: Dictionary['chat']; courses: Dictionary['courses']; learning: Dictionary['learning']; exercises: Dictionary['exercises']; exams: Dictionary['exams']; name: string }) {
   const path = usePathname();
   const params = useSearchParams();
   const router = useRouter();
@@ -41,10 +42,14 @@ export function TeacherAssistant({ chat, courses, learning, exercises, name }: {
   // Course creation happens in the chat: the workspace stays empty until the course exists.
   const creatingCourse = /\/teacher\/courses\/new\/?$/.test(path);
   // Exercises are described in the chat too: the AI drafts them, the teacher revises and sends.
-  const creatingExercise = /\/teacher\/exams\/new\/?$/.test(path);
+  const creatingExercise = /\/teacher\/exercises\/new\/?$/.test(path);
+  // Exams are built in the chat as well; the exam page beside it lists the questions.
+  const examMatch = /\/teacher\/exams\/exam\/([^/]+)/.exec(path);
+  const examId = examMatch ? (examMatch[1] === 'new' ? null : (examMatch[1] ?? null)) : undefined;
+  const buildingExam = examId !== undefined;
   useEffect(() => {
-    if (creatingCourse || creatingExercise) window.dispatchEvent(new Event('m3:show-chat'));
-  }, [creatingCourse, creatingExercise]);
+    if (creatingCourse || creatingExercise || examId === null) window.dispatchEvent(new Event('m3:show-chat'));
+  }, [creatingCourse, creatingExercise, examId]);
 
   const start = () => {
     if (!courseId) return;
@@ -79,6 +84,8 @@ export function TeacherAssistant({ chat, courses, learning, exercises, name }: {
   }
   if (creatingCourse) return <CourseCreateChat key={path} t={courses} chat={chat} lang={lang} />;
   if (creatingExercise) return <ExerciseCreateChat key={path} t={exercises} chat={chat} lang={lang} />;
+  // One builder across new → created (same key), so the conversation survives the navigation.
+  if (buildingExam) return <ExamBuilderChat key="exam-builder" t={exams} chat={chat} lang={lang} examId={examId} />;
   if (building && courseId) {
     return <LessonCreateChat t={courses} chat={chat} courseId={courseId} onLeave={() => setStartedFor(null)} />;
   }
@@ -131,7 +138,7 @@ export function TeacherAssistant({ chat, courses, learning, exercises, name }: {
     name: name.split(/\s+/)[0] ?? name,
     suggestions: [
       { title: chat.sugCourse, sub: chat.sugCourseSub, icon: BookOpen, tone: 'bg-brand-soft text-brand', href: `/${lang}/teacher/courses/new` },
-      { title: chat.sugExam, sub: chat.sugExamSub, icon: ClipboardList, tone: 'bg-amber-soft text-[#7A4E06]', href: `/${lang}/teacher/exams/new` },
+      { title: chat.sugExam, sub: chat.sugExamSub, icon: ClipboardList, tone: 'bg-amber-soft text-[#7A4E06]', href: `/${lang}/teacher/exercises/new` },
       { title: chat.sugGrade, sub: chat.sugGradeSub, icon: ClipboardCheck, tone: 'bg-success-soft text-success', prompt: chat.sugGradePrompt },
       { title: chat.sugClasses, sub: chat.sugClassesSub, icon: Users, tone: 'bg-violet-soft text-violet', prompt: chat.sugClassesPrompt },
     ],

@@ -13,6 +13,7 @@ export const courseCardSchema = z.object({
   logoAt: z.string().nullable(),
   bannerAt: z.string().nullable(),
   lessonCount: z.number(),
+  grade: z.string().catch(''),
   owner: z.object({ id: z.uuid(), displayName: z.string(), role }),
 });
 export type CourseCard = z.output<typeof courseCardSchema>;
@@ -24,6 +25,10 @@ export const progressSchema = z.object({
   partIndex: z.number(),
   percent: z.number(),
   lastActiveAt: date.nullable(),
+  /** Lesson evaluations: final once the lesson is finished, else provisional over its completed questions. */
+  evaluations: z
+    .array(z.object({ lessonId: z.uuid(), lessonIndex: z.number(), rating: z.enum(['excellent', 'very_good', 'good', 'fair']).nullable(), correct: z.number(), questions: z.number(), completedQuestions: z.number().catch(0), completedParts: z.number().catch(0), understoodParts: z.number().catch(0), advancedQuestions: z.number(), completed: z.boolean() }))
+    .catch([]),
 });
 export type Progress = z.output<typeof progressSchema>;
 

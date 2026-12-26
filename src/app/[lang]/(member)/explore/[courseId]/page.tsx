@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { Page } from '@/components/page-layout';
 import { buttonVariants } from '@/components/ui/button';
 import { JoinActions } from '@/features/courses/CommunityActions';
-import { ProgressBar } from '@/features/courses/CommunityViews';
+import { ProgressBar, RatingChip } from '@/features/courses/CommunityViews';
 import { getOverview } from '@/features/courses/server';
 import { courseImageSrc } from '@/features/courses/types';
 import { isLocale } from '@/i18n/config';
@@ -24,7 +24,7 @@ export default async function CourseOverview({ params }: PageProps<'/[lang]/expl
   const facts = [
     [t.factLessons, String(c.lessons.length)],
     [t.factParts, String(parts)],
-    [t.factGrade, c.targetAudience || '—'],
+    [t.factGrade, c.grade || c.targetAudience || '—'],
     [t.factLanguage, new Intl.DisplayNames([lang], { type: 'language' }).of(c.language) ?? c.language],
   ] as const;
   // Progress counts only lessons with parts; map each outline lesson to that index to tick what the learner finished.
@@ -107,6 +107,10 @@ export default async function CourseOverview({ params }: PageProps<'/[lang]/expl
                         <span className="min-w-0 flex-1 truncate font-medium" dir="auto">
                           {s.title || '—'}
                         </span>
+                        {(() => {
+                          const e = p?.evaluations.find((x) => x.lessonId === s.id);
+                          return e ? <RatingChip t={t} evaluation={e} /> : null;
+                        })()}
                         <span className="text-xs text-subtle">{t.parts.replace('{n}', String(s.parts))}</span>
                         <ChevronDown className="size-4 text-subtle transition-transform group-open:rotate-180" aria-hidden="true" />
                       </summary>

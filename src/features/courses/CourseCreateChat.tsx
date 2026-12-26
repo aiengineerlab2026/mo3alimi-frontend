@@ -22,7 +22,7 @@ import { VoiceSetup } from './VoiceSetup';
 
 type T = Dictionary['courses'];
 /** Questions that may be left unanswered. */
-const OPTIONAL = new Set<CourseStep>(['description', 'prerequisites', 'priorKnowledge']);
+const OPTIONAL = new Set<CourseStep>(['description', 'grade', 'prerequisites', 'priorKnowledge']);
 type ChatT = Dictionary['chat'];
 interface Line {
   id: number;
@@ -91,7 +91,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
       const picked = images.current;
       const course = await bff('/courses', courseSchema, {
         method: 'POST',
-        body: { title: next.title, description: next.description, language: next.language, audience: next.audience, aiLogo: !picked.logo, aiBanner: !picked.banner },
+        body: { title: next.title, description: next.description, grade: next.grade, language: next.language, audience: next.audience, aiLogo: !picked.logo, aiBanner: !picked.banner },
       });
       // The course exists either way; a failed upload can be redone in the course settings.
       for (const slot of ['logo', 'banner'] as const) {
@@ -138,6 +138,9 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
       case 'description':
         push('assistant', c.askDescription);
         break;
+      case 'grade':
+        push('assistant', c.askGrade);
+        break;
       case 'audience':
         push('assistant', c.askAudience);
         break;
@@ -170,7 +173,7 @@ export function CourseCreateChat({ t, chat, lang }: { t: T; chat: ChatT; lang: '
     }
   }
 
-  const placeholder = { title: c.titlePh, description: c.descriptionPh, audience: c.audiencePh, levels: c.levelsPh, language: c.languagePh, prerequisites: c.prerequisitesPh, priorKnowledge: c.priorKnowledgePh, logo: c.logoPh, banner: c.logoPh, voice: c.voicePh, done: '' }[step];
+  const placeholder = { title: c.titlePh, description: c.descriptionPh, grade: c.gradePh, audience: c.audiencePh, levels: c.levelsPh, language: c.languagePh, prerequisites: c.prerequisitesPh, priorKnowledge: c.priorKnowledgePh, logo: c.logoPh, banner: c.logoPh, voice: c.voicePh, done: '' }[step];
   // Optional steps and confirmations may be sent empty.
   const canSendEmpty = step !== 'title' && step !== 'audience' && !(step === 'language' && !draft.language);
   const lastId = lines.at(-1)?.id;

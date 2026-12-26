@@ -10,6 +10,8 @@ export interface NavItem {
 
 export interface NavGroup {
   label?: string;
+  /** The section's own icon in the sidebar. */
+  icon?: IconName;
   items: NavItem[];
 }
 
@@ -20,7 +22,7 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
   const settings: NavItem = { href: `${b}/settings`, label: t.settings, icon: 'gear' };
   // Every role: browse public courses, the courses you joined, and your profile.
   const community: NavGroup = {
-    label: t.groupCommunity,
+    label: t.groupCommunity, icon: 'compass',
     items: [
       { href: `/${lang}/explore`, label: t.explore, icon: 'compass' },
       { href: `/${lang}/learning`, label: t.myLearning, icon: 'prog' },
@@ -36,9 +38,9 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
       settings,
       primary: { href: `${b}/courses/new`, label: t.createCourse, icon: 'plus' },
       groups: [
-        { label: t.groupTeach, items: [{ href: b, label: t.home, icon: 'home' }, { href: `${b}/courses`, label: t.courses, icon: 'book' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/students`, label: t.students, icon: 'people' }] },
-        { label: t.groupAssess, items: [{ href: `${b}/exams`, label: t.exams, icon: 'exam' }, { href: `${b}/question-bank`, label: t.questionBank, icon: 'task' }, { href: `${b}/grading`, label: t.grading, icon: 'spark' }] },
-        { label: t.groupInsights, items: [{ href: `${b}/analytics`, label: t.analytics, icon: 'chart' }] },
+        { label: t.groupTeach, icon: 'book', items: [{ href: b, label: t.home, icon: 'home' }, { href: `${b}/courses`, label: t.courses, icon: 'book' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/students`, label: t.students, icon: 'people' }] },
+        { label: t.groupAssess, icon: 'exam', items: [{ href: `${b}/exams`, label: t.exams, icon: 'exam' }, { href: `${b}/exercises`, label: t.exercises, icon: 'task' }, { href: `${b}/question-bank`, label: t.questionBank, icon: 'task' }, { href: `${b}/grading`, label: t.grading, icon: 'spark' }] },
+        { label: t.groupInsights, icon: 'chart', items: [{ href: `${b}/analytics`, label: t.analytics, icon: 'chart' }] },
         community,
       ],
     };
@@ -48,7 +50,7 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
       settings,
       primary: { href: `/${lang}/teacher/courses/new`, label: t.createCourse, icon: 'plus' },
       groups: [
-        { label: t.groupOrganization, items: [{ href: b, label: t.teachers, icon: 'people' }, { href: `${b}/classes`, label: t.classes, icon: 'grid' }, { href: `${b}/students`, label: t.orgStudents, icon: 'people' }, { href: `/${lang}/teacher/courses`, label: t.courses, icon: 'book' }, { href: `/${lang}/teacher/exams`, label: t.exams, icon: 'exam' }] },
+        { label: t.groupOrganization, icon: 'grid', items: [{ href: b, label: t.teachers, icon: 'people' }, { href: `${b}/classes`, label: t.classes, icon: 'grid' }, { href: `${b}/students`, label: t.orgStudents, icon: 'people' }, { href: `/${lang}/teacher/courses`, label: t.courses, icon: 'book' }, { href: `/${lang}/teacher/exams`, label: t.exams, icon: 'exam' }, { href: `/${lang}/teacher/exercises`, label: t.exercises, icon: 'task' }] },
         community,
       ],
     };
@@ -56,8 +58,8 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
     return {
       settings,
       groups: [
-        { label: t.groupLearn, items: [{ href: b, label: t.home, icon: 'home' }, { href: `${b}/courses`, label: t.courses, icon: 'book' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `/${lang}/exercises`, label: t.myExercises, icon: 'task' }, { href: `${b}/exams`, label: t.upcomingExams, icon: 'cal' }] },
-        { label: t.groupMe, items: [{ href: `${b}/grades`, label: t.grades, icon: 'grade' }, { href: `${b}/progress`, label: t.progress, icon: 'prog' }, { href: `${b}/bookmarks`, label: t.bookmarks, icon: 'mark' }] },
+        { label: t.groupLearn, icon: 'book', items: [{ href: b, label: t.home, icon: 'home' }, { href: `${b}/courses`, label: t.courses, icon: 'book' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `/${lang}/exercises`, label: t.myExercises, icon: 'task' }, { href: `${b}/exams`, label: t.upcomingExams, icon: 'cal' }] },
+        { label: t.groupMe, icon: 'people', items: [{ href: `${b}/grades`, label: t.grades, icon: 'grade' }, { href: `${b}/progress`, label: t.progress, icon: 'prog' }, { href: `${b}/bookmarks`, label: t.bookmarks, icon: 'mark' }] },
         community,
       ],
     };
@@ -66,10 +68,10 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
     settings,
     primary: { href: `/${lang}/teacher/courses/new`, label: t.createCourse, icon: 'plus' },
     groups: [
-      { label: t.groupTeach, items: [{ href: `/${lang}/teacher/courses`, label: t.courses, icon: 'book' }] },
-      { label: t.groupPlatform, items: [{ href: b, label: t.overview, icon: 'chart' }, { href: `${b}/users`, label: t.users, icon: 'people' }] },
-      { label: t.groupAi, items: [{ href: `${b}/ai-models`, label: t.aiModels, icon: 'spark' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/usage`, label: t.aiUsage, icon: 'prog' }] },
-      { label: t.groupSecurity, items: [{ href: `${b}/audit`, label: t.audit, icon: 'task' }] },
+      { label: t.groupTeach, icon: 'book', items: [{ href: `/${lang}/teacher/courses`, label: t.courses, icon: 'book' }, { href: `/${lang}/teacher/exams`, label: t.exams, icon: 'exam' }, { href: `/${lang}/teacher/exercises`, label: t.exercises, icon: 'task' }] },
+      { label: t.groupPlatform, icon: 'chart', items: [{ href: b, label: t.overview, icon: 'chart' }, { href: `${b}/users`, label: t.users, icon: 'people' }] },
+      { label: t.groupAi, icon: 'spark', items: [{ href: `${b}/ai-models`, label: t.aiModels, icon: 'spark' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/usage`, label: t.aiUsage, icon: 'prog' }] },
+      { label: t.groupSecurity, icon: 'lock', items: [{ href: `${b}/audit`, label: t.audit, icon: 'task' }] },
       community,
     ],
   };

@@ -8,7 +8,7 @@ import { getNotifications } from '@/features/exercises/server';
 import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 
-const ICONS = { exercise_assigned: ClipboardList, course_invite: BookOpen, message: MessageSquare, organization_invite: Building2, course_assigned: GraduationCap, class_invite: Users };
+const ICONS = { exercise_assigned: ClipboardList, course_invite: BookOpen, message: MessageSquare, organization_invite: Building2, course_assigned: GraduationCap, class_invite: Users, exam_published: ClipboardList };
 
 export default async function Notifications({ params }: PageProps<'/[lang]/notifications'>) {
   const { lang } = await params;

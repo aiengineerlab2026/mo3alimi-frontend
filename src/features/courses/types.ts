@@ -66,6 +66,8 @@ export const courseSchema = z.object({
   title: z.string(),
   language: z.enum(['ar', 'en']),
   description: z.string(),
+  /** Optional school grade the course is for; '' = not set. */
+  grade: z.string().catch(''),
   audience: audienceSchema.default(EMPTY_AUDIENCE),
   narrationVoice: z.string().default('auto'),
   narrationAccent: z.string().default(''),

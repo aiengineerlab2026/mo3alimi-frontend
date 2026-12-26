@@ -18,6 +18,7 @@ describe('course creation conversation', () => {
     const { draft, step } = run([
       ['title', '  Signals  '],
       ['description', ''],
+      ['grade', 'Year 1'],
       ['audience', 'Engineering faculty students'],
       ['levels', ''],
       ['language', 'English'],
@@ -27,7 +28,7 @@ describe('course creation conversation', () => {
       ['banner', ''],
     ]);
     expect(step).toBe('done');
-    expect(draft).toMatchObject({ title: 'Signals', description: '', language: 'en', audience: { targetAudience: 'Engineering faculty students', prerequisites: 'Calculus I', priorKnowledge: '' } });
+    expect(draft).toMatchObject({ title: 'Signals', description: '', grade: 'Year 1', language: 'en', audience: { targetAudience: 'Engineering faculty students', prerequisites: 'Calculus I', priorKnowledge: '' } });
   });
 
   it('asks for a logo and a banner, then about recording the voice last, only when it is offered', () => {

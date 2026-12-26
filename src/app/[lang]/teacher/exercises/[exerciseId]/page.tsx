@@ -1,8 +1,8 @@
-import { ArrowLeft, Sparkles } from 'lucide-react';
+import { ArrowLeft, CircleCheck, CircleAlert, Sparkles } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Page, PageHeader } from '@/components/page-layout';
-import { MessageButton, ExerciseActions } from '@/features/exercises/ExerciseActions';
+import { MessageButton, ExerciseActions, MorePracticeButton } from '@/features/exercises/ExerciseActions';
 import { QuestionList } from '@/features/exercises/ExerciseCreateChat';
 import { percent } from '@/features/exercises/schemas';
 import { getExercise } from '@/features/exercises/server';
@@ -10,7 +10,7 @@ import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 
 /** One exercise: each learner's progress and answers (AI grades flagged as provisional), then the questions with keys. */
-export default async function ExercisePage({ params }: PageProps<'/[lang]/teacher/exams/[exerciseId]'>) {
+export default async function ExercisePage({ params }: PageProps<'/[lang]/teacher/exercises/[exerciseId]'>) {
   const { lang, exerciseId } = await params;
   if (!isLocale(lang)) notFound();
   const [{ exercises: t, inbox }, e] = await Promise.all([getDictionary(lang), getExercise(exerciseId)]);
@@ -18,12 +18,20 @@ export default async function ExercisePage({ params }: PageProps<'/[lang]/teache
   const total = e.questions.length;
   return (
     <Page>
-      <Link href={`/${lang}/teacher/exams`} className="mb-3 inline-flex items-center gap-1.5 text-sm text-subtle hover:underline">
+      <Link href={`/${lang}/teacher/exercises`} className="mb-3 inline-flex items-center gap-1.5 text-sm text-subtle hover:underline">
         <ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden="true" />
         {t.back}
       </Link>
       <PageHeader title={e.title || t.status.generating}>
-        <span dir="auto">{e.courseTitle}</span> · {t.status[e.status]}
+        <span dir="auto">{e.courseTitle}</span>
+        {e.lesson ? (
+          <>
+            {' · '}
+            <span dir="auto">{(e.kind === 'improvement' ? t.improvementFor : t.lessonLabel).replace('{lesson}', e.lesson.title)}</span>
+          </>
+        ) : null}
+        {' · '}
+        {t.status[e.status]}
       </PageHeader>
       <div className="flex flex-col gap-5">
         <section className={card}>
@@ -46,6 +54,8 @@ export default async function ExercisePage({ params }: PageProps<'/[lang]/teache
             <ul className="flex flex-col divide-y divide-line-soft">
               {e.assignments.map((a) => {
                 const p = percent(a.score);
+                const first = percent(a.firstScore);
+                const before = percent(a.before?.firstTry ?? null);
                 return (
                   <li key={a.id} className="flex items-start gap-2 py-2">
                     <details className="min-w-0 flex-1">
@@ -58,6 +68,29 @@ export default async function ExercisePage({ params }: PageProps<'/[lang]/teache
                           {p === null ? '' : ` · ${t.score.replace('{p}', String(p))}`}
                         </span>
                       </summary>
+                      {e.kind === 'improvement' && a.status === 'completed' ? (
+                        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+                          <span className="tabular-nums">
+                            {t.beforeAfter
+                              .replace('{before}', before === null ? '–' : `${before}%`)
+                              .replace('{rating}', a.before?.rating ? (t.ratings[a.before.rating as keyof typeof t.ratings] ?? '') : '')
+                              .replace('{first}', first === null ? '–' : `${first}%`)
+                              .replace('{help}', p === null ? '–' : `${p}%`)}
+                          </span>
+                          {a.improved ? (
+                            <span className="inline-flex items-center gap-1 text-success">
+                              <CircleCheck className="size-4" aria-hidden="true" />
+                              {t.improved}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-alert">
+                              <CircleAlert className="size-4" aria-hidden="true" />
+                              {t.notImproved}
+                            </span>
+                          )}
+                          {a.improved === false && e.lesson ? <MorePracticeButton t={t} lang={lang} studentId={a.studentId} lessonId={e.lesson.id} /> : null}
+                        </p>
+                      ) : null}
                       <ol className="mt-2 flex flex-col gap-2 ps-2">
                         {e.questions.map((q) => {
                           const ans = a.answers.find((x) => x.position === q.position);
@@ -78,6 +111,7 @@ export default async function ExercisePage({ params }: PageProps<'/[lang]/teache
                                   </span>
                                   <span className="flex items-center gap-1.5 text-ink-muted">
                                     <span className="tabular-nums">{t.score.replace('{p}', String(Math.round(ans.score * 100)))}</span>
+                                    <span className="text-xs">{ans.firstCorrect ? t.rightFirstTry : t.attemptsN.replace('{n}', String(ans.attempts))}</span>
                                     {ans.aiJudged ? (
                                       <span className="inline-flex items-center gap-1 text-xs text-violet">
                                         <Sparkles className="size-3" aria-hidden="true" />
@@ -102,6 +136,34 @@ export default async function ExercisePage({ params }: PageProps<'/[lang]/teache
                 );
               })}
             </ul>
+          </section>
+        ) : null}
+
+        {e.objectives.length ? (
+          <section className={card} aria-labelledby="ex-objectives">
+            <h2 id="ex-objectives" className="font-semibold">
+              {t.byObjective}
+            </h2>
+            <table className="w-full text-sm">
+              <thead className="text-start text-ink-muted">
+                <tr>
+                  <th className="py-1 text-start font-medium">{t.objective}</th>
+                  <th className="py-1 text-end font-medium">{t.firstTryCol}</th>
+                  <th className="py-1 text-end font-medium">{t.withHelpCol}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line-soft">
+                {e.objectives.map((o) => (
+                  <tr key={o.objective}>
+                    <td className="py-1.5" dir="auto">
+                      {o.objective || t.general}
+                    </td>
+                    <td className="py-1.5 text-end tabular-nums">{o.firstTry === null ? '–' : `${percent(o.firstTry)}%`}</td>
+                    <td className="py-1.5 text-end tabular-nums">{o.eventual === null ? '–' : `${percent(o.eventual)}%`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </section>
         ) : null}
 

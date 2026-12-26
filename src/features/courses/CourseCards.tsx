@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, Globe, Layers, Loader2, Plus } from 'lucide-react';
+import { ArrowRight, BookOpen, Globe, GraduationCap, Layers, Loader2, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from 'cn';
 import { EmptyState } from '@/components/page-layout';
@@ -82,6 +82,13 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
                     <Layers className="size-3.5" aria-hidden="true" />
                     {c.lessonCount} {t.lessons}
                   </span>
+                  {c.grade ? (
+                    <span className="inline-flex min-w-0 items-center gap-1.5">
+                      <GraduationCap className="size-3.5 flex-none" aria-hidden="true" />
+                      <span className="sr-only">{t.grade}: </span>
+                      <span className="truncate" dir="auto">{c.grade}</span>
+                    </span>
+                  ) : null}
                   <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                     <Globe className="size-3.5" aria-hidden="true" />
                     {c.language === 'ar' ? t.arabic : t.english}

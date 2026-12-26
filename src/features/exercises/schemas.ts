@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
 const date = z.coerce.date();
-const qType = z.enum(['multiple_choice', 'true_false', 'short_answer', 'essay']);
+const qType = z.enum(['multiple_choice', 'true_false', 'short_answer', 'essay', 'matching']);
+const kind = z.enum(['practice', 'improvement']).catch('practice');
+const pair = z.object({ left: z.string(), right: z.string() });
 const option = z.object({ id: z.string(), text: z.string() });
 const progressStatus = z.enum(['assigned', 'in_progress', 'completed']);
 export type ProgressStatus = z.output<typeof progressStatus>;
@@ -16,13 +18,29 @@ export const exerciseSchema = z.object({
   courseId: z.uuid(),
   courseTitle: z.string(),
   language: z.enum(['ar', 'en']),
+  kind,
+  lesson: z.object({ id: z.uuid(), title: z.string() }).nullable().catch(null),
   title: z.string(),
   description: z.string(),
   focus: z.string(),
   status: exerciseStatus,
   lastError: z.string().nullable(),
   recipients: z.array(z.object({ id: z.uuid(), displayName: z.string() })),
-  questions: z.array(z.object({ position: z.number(), type: qType, prompt: z.string(), options: z.array(option).nullable(), correctOptionId: z.string().nullable(), expectedAnswer: z.string().nullable(), rubric: z.string().nullable() })),
+  questions: z.array(
+    z.object({
+      position: z.number(),
+      type: qType,
+      prompt: z.string(),
+      options: z.array(option).nullable(),
+      correctOptionId: z.string().nullable(),
+      pairs: z.array(pair).nullable().catch(null),
+      expectedAnswer: z.string().nullable(),
+      rubric: z.string().nullable(),
+      hint: z.string().nullable().catch(null),
+      objective: z.string().catch(''),
+    }),
+  ),
+  objectives: z.array(z.object({ objective: z.string(), answers: z.number(), firstTry: z.number().nullable(), eventual: z.number().nullable() })).catch([]),
   assignments: z.array(
     z.object({
       id: z.uuid(),
@@ -31,8 +49,11 @@ export const exerciseSchema = z.object({
       status: progressStatus,
       answered: z.number(),
       score: z.number().nullable(),
+      firstScore: z.number().nullable().catch(null),
+      before: z.object({ rating: z.string().nullable(), firstTry: z.number().nullable() }).nullable().catch(null),
+      improved: z.boolean().nullable().catch(null),
       updatedAt: date,
-      answers: z.array(z.object({ position: z.number(), answer: z.string().nullable(), skipped: z.boolean(), score: z.number(), feedback: z.string(), aiJudged: z.boolean() })),
+      answers: z.array(z.object({ position: z.number(), answer: z.string().nullable(), skipped: z.boolean(), score: z.number(), attempts: z.number().catch(1), firstCorrect: z.boolean().catch(false), feedback: z.string(), aiJudged: z.boolean() })),
     }),
   ),
   assignedAt: date.nullable(),
@@ -40,22 +61,37 @@ export const exerciseSchema = z.object({
 });
 export type Exercise = z.output<typeof exerciseSchema>;
 export const exerciseListSchema = z.object({
-  items: z.array(z.object({ id: z.uuid(), title: z.string(), courseTitle: z.string(), status: exerciseStatus, learners: z.number(), started: z.number(), completed: z.number(), avgScore: z.number().nullable(), createdAt: date })),
+  items: z.array(z.object({ id: z.uuid(), title: z.string(), courseTitle: z.string(), kind, status: exerciseStatus, learners: z.number(), people: z.array(z.object({ id: z.uuid(), displayName: z.string() })).catch([]), started: z.number(), completed: z.number(), avgScore: z.number().nullable(), createdAt: date })),
 });
 
 /* learner */
-const publicQuestion = z.object({ position: z.number(), type: qType, prompt: z.string(), options: z.array(option).nullable() });
+const publicQuestion = z.object({ position: z.number(), type: qType, prompt: z.string(), options: z.array(option).nullable(), lefts: z.array(z.string()).nullable(), rights: z.array(z.string()).nullable() });
 export const learnerExerciseSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   courseTitle: z.string(),
   language: z.enum(['ar', 'en']),
+  lessonId: z.uuid().nullable(),
+  voice: z.enum(['gemini', 'browser']),
   status: progressStatus,
   total: z.number(),
   currentIndex: z.number(),
   score: z.number().nullable(),
-  answered: z.array(publicQuestion.extend({ answer: z.string().nullable(), skipped: z.boolean(), score: z.number(), feedback: z.string(), correctOptionId: z.string().nullable() })),
-  current: publicQuestion.nullable(),
+  firstScore: z.number().nullable(),
+  answered: z.array(
+    publicQuestion.extend({
+      answer: z.string().nullable(),
+      matches: z.array(z.number()).nullable(),
+      skipped: z.boolean(),
+      score: z.number(),
+      attempts: z.number(),
+      firstCorrect: z.boolean(),
+      feedback: z.string(),
+      correctOptionId: z.string().nullable(),
+      correctRights: z.array(z.number()).nullable(),
+    }),
+  ),
+  current: publicQuestion.extend({ intro: z.string().nullable().catch(null), tries: z.number(), triesLeft: z.number(), hint: z.string().nullable() }).nullable(),
 });
 export type LearnerExercise = z.output<typeof learnerExerciseSchema>;
 export const myExercisesSchema = z.object({
@@ -64,7 +100,7 @@ export const myExercisesSchema = z.object({
 
 /* notifications and messages */
 export const notificationsSchema = z.object({
-  items: z.array(z.object({ id: z.uuid(), kind: z.enum(['exercise_assigned', 'course_invite', 'message', 'organization_invite', 'course_assigned', 'class_invite']), targetId: z.uuid(), text: z.string(), read: z.boolean(), createdAt: date })),
+  items: z.array(z.object({ id: z.uuid(), kind: z.enum(['exercise_assigned', 'course_invite', 'message', 'organization_invite', 'course_assigned', 'class_invite', 'exam_published']), targetId: z.uuid(), text: z.string(), read: z.boolean(), createdAt: date })),
   unread: z.number(),
 });
 export type NotificationItem = z.output<typeof notificationsSchema>['items'][number];
@@ -86,6 +122,7 @@ export const contactsSchema = z.object({ learners: z.array(contact), teachers: z
 /** Where a notification leads. */
 export function notificationHref(lang: string, n: Pick<NotificationItem, 'kind' | 'targetId'>) {
   if (n.kind === 'exercise_assigned') return `/${lang}/exercises/${n.targetId}`;
+  if (n.kind === 'exam_published') return `/${lang}/student/exams`;
   if (n.kind === 'course_invite') return `/${lang}/explore/${n.targetId}`;
   if (n.kind === 'organization_invite') return `/${lang}/organizations`;
   if (n.kind === 'class_invite') return `/${lang}/classes`;
@@ -95,3 +132,8 @@ export function notificationHref(lang: string, n: Pick<NotificationItem, 'kind' 
 
 /** 0..1 score as a whole percent, for display. */
 export const percent = (score: number | null) => (score === null ? null : Math.round(score * 100));
+
+/** Improvement recommendations: finished lessons a learner did below very good on. */
+export const recommendationsSchema = z.object({
+  items: z.array(z.object({ studentId: z.uuid(), displayName: z.string(), courseId: z.uuid(), courseTitle: z.string(), lessonId: z.uuid(), lessonTitle: z.string(), position: z.number(), rating: z.enum(['excellent', 'very_good', 'good', 'fair']), exerciseId: z.uuid().nullable(), again: z.boolean() })),
+});

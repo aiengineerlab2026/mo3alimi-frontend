@@ -17,8 +17,8 @@ describe('exercises view helpers', () => {
 
   it('drops any answer key the learner view should not carry', () => {
     const v = learnerExerciseSchema.parse({
-      id, title: 'x', courseTitle: 'c', language: 'en', status: 'in_progress', total: 1, currentIndex: 0, score: null, answered: [],
-      current: { position: 0, type: 'short_answer', prompt: 'p', options: null, expectedAnswer: 'KEY', rubric: 'R' },
+      id, title: 'x', courseTitle: 'c', language: 'en', status: 'in_progress', total: 1, currentIndex: 0, score: null, firstScore: null, lessonId: null, voice: 'browser', answered: [],
+      current: { position: 0, type: 'short_answer', prompt: 'p', options: null, lefts: null, rights: null, tries: 0, triesLeft: 3, hint: null, expectedAnswer: 'KEY', rubric: 'R', pairs: [{ left: 'KEY', right: 'KEY' }], shuffle: [0] },
     });
     expect(JSON.stringify(v)).not.toMatch(/KEY|"R"/);
   });
