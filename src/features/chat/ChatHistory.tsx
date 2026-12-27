@@ -23,8 +23,9 @@ function useChats(limit: number) {
   const [version] = useLive<'titleVersion'>('titleVersion');
   useEffect(() => {
     let live = true;
-    bff(`/conversations?limit=${limit}`, listSchema).then(
-      (r) => live && setItems(r.items.filter((c) => c.kind === 'general')),
+    // ponytail: newest 50 filtered client-side; add a kind filter to the API if non-chat conversations crowd it out.
+    bff('/conversations?limit=50', listSchema).then(
+      (r) => live && setItems(r.items.filter((c) => c.kind === 'general').slice(0, limit)),
       () => undefined,
     );
     return () => {

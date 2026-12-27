@@ -135,7 +135,7 @@ export function LessonCreateForm({ t, lang, courseId }: { t: T; lang: string; co
         e.preventDefault();
         void create();
       }}
-      className="flex min-h-0 max-w-3xl flex-1 flex-col gap-3"
+      className="flex min-h-0 flex-1 flex-col gap-3"
     >
       {/* Essentials in one card; each other setting is one row with its control right there. Scrolls inside. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">

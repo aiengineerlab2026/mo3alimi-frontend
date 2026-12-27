@@ -174,7 +174,8 @@
     "chatHistoryIntro": "Your conversations with the AI assistant. Open one to continue it in the chat panel.",
     "noChats": "No chats yet",
     "noChatsBody": "Ask the assistant anything: each conversation is saved here with a title.",
-    "exercises": "Exercises"
+    "exercises": "Exercises",
+    "history": "History"
   },
   "prompts": {
     "title": "Prompts",

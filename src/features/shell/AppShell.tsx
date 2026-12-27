@@ -168,7 +168,6 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
         </>
       )}
       <div className="-me-2 flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto pe-2 [scrollbar-color:rgb(255_255_255/.25)_transparent] [scrollbar-width:thin]">
-        {guest || collapsed ? null : <ChatHistory t={t.nav} lang={lang} open={isOpen(CHATS)} onToggle={() => toggleSection(CHATS)} />}
         {nav.groups.map((group) => {
           const key = group.label ?? group.items.map((it) => it.href).join();
           // Expanded nav: foldable sections, their pages as dotted rows. The icon rail shows every page.
@@ -186,6 +185,7 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
             </NavSection>
           );
         })}
+        {guest || collapsed ? null : <ChatHistory t={t.nav} lang={lang} open={isOpen(CHATS)} onToggle={() => toggleSection(CHATS)} />}
       </div>
       <div className="mt-auto flex flex-none flex-col gap-2.5 border-t border-white/15 pt-3">
         <ThemeSwitcher compact={collapsed} inverse />

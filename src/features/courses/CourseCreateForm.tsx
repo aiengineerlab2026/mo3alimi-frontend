@@ -77,7 +77,7 @@ export function CourseCreateForm({ t, lang }: { t: T; lang: 'ar' | 'en' }) {
         e.preventDefault();
         void create();
       }}
-      className="flex min-h-0 max-w-3xl flex-1 flex-col gap-3"
+      className="flex min-h-0 flex-1 flex-col gap-3"
     >
       {/* Basics up front; everything else folds into rows that say what is set. Scrolls inside; the footer stays. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">

@@ -26,7 +26,6 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
     items: [
       { href: `/${lang}/explore`, label: t.explore, icon: 'compass' },
       { href: `/${lang}/learning`, label: t.myLearning, icon: 'prog' },
-      ...(role === 'teacher' ? [{ href: `/${lang}/organizations`, label: t.myOrganizations, icon: 'grid' as const }] : []),
       ...(role === 'student' ? [{ href: `/${lang}/classes`, label: t.myClasses, icon: 'grid' as const }] : []),
       { href: `/${lang}/messages`, label: t.messages, icon: 'chat' },
       { href: `/${lang}/notifications`, label: t.notifications, icon: 'bell' },
@@ -37,10 +36,7 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
     return {
       settings,
       groups: [
-        { label: t.groupTeach, icon: 'book', items: [{ href: b, label: t.home, icon: 'home' }, { href: `${b}/courses`, label: t.courses, icon: 'book' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/students`, label: t.students, icon: 'people' }] },
-        { label: t.groupAssess, icon: 'exam', items: [{ href: `${b}/exams`, label: t.exams, icon: 'exam' }, { href: `${b}/exercises`, label: t.exercises, icon: 'task' }, { href: `${b}/question-bank`, label: t.questionBank, icon: 'task' }, { href: `${b}/grading`, label: t.grading, icon: 'spark' }] },
-        { label: t.groupInsights, icon: 'chart', items: [{ href: `${b}/analytics`, label: t.analytics, icon: 'chart' }] },
-        community,
+        { items: [{ href: b, label: t.home, icon: 'home' }, { href: `${b}/courses`, label: t.courses, icon: 'book' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/students`, label: t.students, icon: 'people' }, { href: `/${lang}/organizations`, label: t.myOrganizations, icon: 'grid' }, { href: `/${lang}/chats`, label: t.history, icon: 'history' }] },
       ],
     };
   // Organizations clone library courses, assign them to their teachers, and manage those teachers.
