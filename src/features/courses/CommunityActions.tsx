@@ -158,10 +158,10 @@ export function ProfileToggle({ t, courseId, own, value }: { t: T; courseId: str
     }
   };
   return (
-    <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-muted">
+    <Label className="font-normal leading-[inherit] select-auto flex cursor-pointer items-center gap-2 text-sm text-ink-muted">
       <input type="checkbox" checked={on} disabled={busy} onChange={(e) => void change(e.target.checked)} className="size-4 accent-brand" />
       {t.showOnProfile}
-    </label>
+    </Label>
   );
 }
 
@@ -259,13 +259,13 @@ export function CourseSharing({ t, inbox, lang, course, initial, isAdmin, canEdi
         <legend className="sr-only">{t.visibility}</legend>
         <h2 className="font-semibold">{t.visibility}</h2>
         {(['private', 'public'] as const).map((v) => (
-          <label key={v} className="flex cursor-pointer items-start gap-2.5">
+          <Label key={v} className="font-normal leading-[inherit] text-[length:inherit] select-auto flex cursor-pointer items-start gap-2.5">
             <input type="radio" name="visibility" value={v} checked={visibility === v} disabled={busy} onChange={() => changeVisibility(v)} className="mt-1 size-4 accent-brand" />
             <span className="flex flex-col">
               <span className="font-medium">{t[v]}</span>
               <span className="text-sm text-subtle">{v === 'private' ? t.privateHint : isAdmin ? t.adminPublicHint : t.publicHint}</span>
             </span>
-          </label>
+          </Label>
         ))}
         <div className="border-t border-line-soft pt-3">
           <ProfileToggle t={t} courseId={course.id} own value={course.profileVisible} />

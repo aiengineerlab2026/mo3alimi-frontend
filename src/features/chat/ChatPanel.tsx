@@ -1,6 +1,6 @@
 'use client';
 
-import { Bold, BookOpen, Check, ChevronDown, CircleAlert, CircleHelp, Eye, FileImage, GraduationCap, ImageOff, Italic, List, ListOrdered, ListChecks, Paperclip, Pencil, PenLine, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, X } from 'lucide-react';
+import { Bold, BookOpen, CalendarCheck, Check, ChevronDown, ChevronRight, CircleAlert, ClipboardCheck, CircleHelp, Eye, FileImage, GraduationCap, ImageOff, Italic, List, ListOrdered, ListChecks, Paperclip, Pencil, PenLine, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
@@ -8,7 +8,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ChatMessage } from '@/components/chat-message';
+import { NativeSwitch } from '@/components/native-switch';
 import { Button } from '@/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -17,7 +19,7 @@ import type { Dictionary } from '@/i18n/get-dictionary';
 import { Icon } from '@/features/shell/icons';
 import { PreviewPills, LessonActionCard, type LessonActions } from '@/features/shell/PreviewPills';
 import { useCourseLessonsOffer } from '@/features/shell/course-lessons-offer';
-import { useLessonPartsOffer } from '@/features/shell/lesson-parts-offer';
+import { useLessonPartsOffer, type LessonExams } from '@/features/shell/lesson-parts-offer';
 import { ImprovementPills, suggestionSchema, type Suggestion } from '@/features/chat/ImprovementPills';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { chatsChanged, resetChat, useLive } from '@/features/chat/live-chat';
@@ -253,7 +255,7 @@ export function ChatPanel({
   const label = guest ? guest.t.guide : role === 'student' ? t.tutor : t.assistant;
   const lessonParts = useLessonPartsOffer();
   const courseLessons = useCourseLessonsOffer();
-  const quiet = messages.length === 0 && !lessonParts?.parts.length && !lessonTool && !intro;
+  const quiet = messages.length === 0 && !lessonParts?.parts.length && !lessonParts?.exams?.items.length && !lessonTool && !intro;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -306,6 +308,7 @@ export function ChatPanel({
           </div>
         ) : null}
         {lessonParts?.parts.length ? <LessonPartMessages offer={lessonParts} cancelLabel={t.cancel} /> : null}
+        {lessonParts?.exams?.items.length ? <LessonExamCards exams={lessonParts.exams} /> : null}
         {lessonTool === 'pickLesson' && courseLessons ? (
           <LessonPickForm offer={courseLessons} cancelLabel={t.cancel} onClose={() => onLessonTool?.(null)} />
         ) : null}
@@ -378,7 +381,7 @@ export function ChatPanel({
       {actions && commands ? (
         <LessonActionCard actions={commands.map((a) => ({ ...a, onClick: () => runCommand(a.onClick) }))} empty={slash !== null && !commands.length ? t.noCommand : undefined} />
       ) : (
-        <PreviewPills extras={extraPills} />
+        <PreviewPills extras={extraPills ?? (role === 'student' && !guest ? [{ label: t.todayPill, icon: CalendarCheck, disabled: busy || outOfQuestions, onClick: () => void send(t.todayPill) }] : undefined)} />
       )}
 
       <form
@@ -396,9 +399,9 @@ export function ChatPanel({
         }}
         className="m-3 mt-1 flex cursor-text flex-col gap-2"
       >
-        <label className="sr-only" htmlFor="m3-composer">
+        <Label className="font-normal leading-[inherit] text-[length:inherit] select-auto sr-only" htmlFor="m3-composer">
           {placeholder}
-        </label>
+        </Label>
         {files.length ? (
           <ul className="flex flex-wrap gap-1.5">
             {files.map((f, i) => (
@@ -431,7 +434,7 @@ export function ChatPanel({
           <div data-composer-pad className="flex min-w-0 flex-1 items-end gap-1 rounded-[26px] border border-line-soft bg-panel py-[6px] ps-2 pe-1.5 shadow-[0_1px_2px_rgba(20,26,38,.06),0_10px_24px_-14px_rgba(20,26,38,.35)] transition-shadow focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/12">
             {guest ? null : (
               <>
-                <input
+                <Input
                   ref={fileRef}
                   type="file"
                   accept=".pdf,.docx,.pptx,.txt"
@@ -518,6 +521,32 @@ const FORMATS = [
   { key: 'numbered', icon: ListOrdered, wrap: '1. ' },
 ] as const;
 
+/** A date as the value of a datetime-local input, in the browser's time zone. */
+const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+
+/** The lesson's exams after its parts: each opens in the exam builder. */
+function LessonExamCards({ exams }: { exams: LessonExams }) {
+  return (
+    <section className="mb-4 flex flex-col gap-2" aria-label={exams.heading}>
+      <h2 className="px-1 text-xs font-semibold tracking-wide text-subtle uppercase">{exams.heading}</h2>
+      {exams.items.map((e) => (
+        <Link key={e.id} href={e.href} className="flex items-center gap-3 rounded-2xl border border-line bg-white px-3.5 py-3 hover:bg-field focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-panel">
+          <span className={cn('flex size-9 flex-none items-center justify-center rounded-xl', e.published ? 'bg-success-soft text-success' : 'bg-amber-soft text-[#7A4E06] dark:text-amber')}>
+            <ClipboardCheck className="size-4.5" aria-hidden="true" />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-[14px] font-semibold" dir="auto">
+              {e.title}
+            </span>
+            <span className="truncate text-xs text-ink-muted">{e.meta}</span>
+          </span>
+          <ChevronRight className="size-4 flex-none text-subtle rtl:-scale-x-100" aria-hidden="true" />
+        </Link>
+      ))}
+    </section>
+  );
+}
+
 function LessonPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnType<typeof useLessonPartsOffer>>; cancelLabel: string }) {
   const [editing, setEditing] = useState<number | null>(null);
   // Parts start collapsed; this holds the ones the teacher opened.
@@ -529,6 +558,14 @@ function LessonPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnT
       return next;
     });
   const [draft, setDraft] = useState({ title: '', content: '', question: '', attachmentRequired: false, diagramId: '', nodes: [] as string[] });
+  // Parts ticked for bulk delete, by key; keys of removed parts simply stop matching.
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const chosen = offer.parts.flatMap((p, i) => (picked.includes(p.key) ? [i] : []));
+  const allPicked = offer.parts.length > 0 && chosen.length === offer.parts.length;
+  const removeParts = async (indexes: number[]) => {
+    await offer.remove(indexes);
+    setPicked([]);
+  };
   const pe = offer.coursesT.partEdit;
   const [contentMode, setContentMode] = useState<'write' | 'preview'>('write');
   const contentRef = useRef<HTMLTextAreaElement>(null);
@@ -596,6 +633,20 @@ function LessonPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnT
           {offer.labels.unusedVisuals.replace('{names}', offer.unusedVisuals.join('، '))}
         </p>
       ) : null}
+      {offer.parts.length && editing == null ? (
+        <div className="flex flex-wrap items-center gap-3 px-1">
+          <Label className="leading-[inherit] select-auto inline-flex items-center gap-2 text-[13px] font-medium text-ink-muted">
+            <input type="checkbox" className="size-4 accent-brand" checked={allPicked} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && !allPicked; }} onChange={(e) => setPicked(e.target.checked ? offer.parts.map((p) => p.key) : [])} disabled={offer.busy} />
+            {offer.labels.selectAll}
+          </Label>
+          {chosen.length ? (
+            <Button type="button" variant="ghost" size="sm" disabled={offer.busy} onClick={() => void removeParts(chosen)} className="text-danger hover:bg-danger/10">
+              <Trash2 aria-hidden="true" />
+              {offer.labels.deleteSelected.replace('{n}', String(chosen.length))}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {/* Tinted blocks: the whole part sits on its type colour; the content is on a white inner card. */}
       <ol className="flex flex-col gap-3.5">
       {offer.parts.map((p, i) => {
@@ -612,6 +663,9 @@ function LessonPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnT
             }}
             className={cn('flex flex-col gap-2.5 rounded-[18px] p-3', editing === i ? 'bg-[#FCF1DE] ring-2 ring-[#E9A23B] dark:bg-amber/10' : tone.block)}>
             <div className="flex items-center gap-2 px-1">
+              {editing == null ? (
+                <input type="checkbox" className="size-4 flex-none accent-brand" checked={picked.includes(p.key)} onChange={(e) => setPicked((cur) => (e.target.checked ? [...cur, p.key] : cur.filter((k) => k !== p.key)))} disabled={offer.busy} aria-label={offer.labels.selectPart.replace('{n}', String(i + 1))} />
+              ) : null}
               <span className={cn('inline-flex h-6 flex-none items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-white', tone.pill)}>
                 <ToneIcon className="size-3.5" aria-hidden="true" />
                 {p.typeLabel}
@@ -645,7 +699,7 @@ function LessonPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnT
                     disabled={offer.busy}
                     aria-label={offer.labels.delete}
                     title={offer.labels.delete}
-                    onClick={() => void offer.remove(i)}
+                    onClick={() => void removeParts([i])}
                     className={cn(iconBtn, 'text-danger hover:bg-white/70')}
                   >
                     <Trash2 aria-hidden="true" />
@@ -727,19 +781,19 @@ function LessonPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnT
                 <fieldset className="flex flex-col gap-2">
                   <legend className="mb-1.5 text-[13px] font-semibold">{pe.highlight}</legend>
                   {offer.diagrams.length > 1 || !draft.diagramId ? (
-                    <select
+                    <NativeSelect
                       aria-label={offer.coursesT.material.focus}
                       value={draft.diagramId}
                       onChange={(e) => setDraft((d) => ({ ...d, diagramId: e.target.value, nodes: [] }))}
-                      className="h-9 rounded-xl border-[1.5px] border-[#D6DCE6] bg-white px-2.5 text-sm dark:border-line dark:bg-field"
+                      className="w-full [&_select]:h-9 [&_select]:rounded-xl [&_select]:border-[1.5px] [&_select]:border-[#D6DCE6] [&_select]:bg-white dark:[&_select]:border-line dark:[&_select]:bg-field"
                     >
-                      <option value="">{offer.coursesT.material.none}</option>
+                      <NativeSelectOption value="">{offer.coursesT.material.none}</NativeSelectOption>
                       {offer.diagrams.map((d) => (
-                        <option key={d.id} value={d.id}>
+                        <NativeSelectOption key={d.id} value={d.id}>
                           {d.title}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                    </select>
+                    </NativeSelect>
                   ) : null}
                   {draft.diagramId ? (
                     <div className="flex flex-wrap gap-1.5">
@@ -781,23 +835,10 @@ function LessonPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnT
                 </fieldset>
               ) : null}
               {p.tone !== 'content' ? (
-                <label className="flex cursor-pointer items-center gap-2.5 text-sm">
-                  {/* Native checkbox as a switch: Base UI's renders an inline style the nonce CSP blocks. */}
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    checked={draft.attachmentRequired}
-                    onChange={(e) => setDraft((d) => ({ ...d, attachmentRequired: e.target.checked }))}
-                    className="peer sr-only"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="flex h-5 w-9 flex-none items-center rounded-full bg-[#D6DCE6] p-0.5 transition-colors peer-checked:bg-brand peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 peer-checked:*:translate-x-4 rtl:peer-checked:*:-translate-x-4 dark:bg-line"
-                  >
-                    <span className="size-4 rounded-full bg-white shadow-xs transition-transform" />
-                  </span>
+                <Label className="font-normal leading-[inherit] select-auto flex cursor-pointer items-center gap-2.5 text-sm">
+                  <NativeSwitch checked={draft.attachmentRequired} onChange={(e) => setDraft((d) => ({ ...d, attachmentRequired: e.target.checked }))} />
                   {pe.attachment}
-                </label>
+                </Label>
               ) : null}
               <div className="-mx-4 -mb-3.5 flex items-center gap-2 border-t border-[#F0F2F6] px-4 py-3 dark:border-line">
                 <span className="flex-1" />
@@ -986,6 +1027,7 @@ function LessonToolForm({
         courseAudience: settings.courseAudience,
         askLimit: settings.askLimit,
         narrationVoice: settings.narrationVoice,
+        dueAt: settings.dueAt,
       });
       onClose();
     } catch {
@@ -1038,6 +1080,19 @@ function LessonToolForm({
                 className="rounded-xl"
               />
               <p className="text-xs text-subtle">{offer.labels.askLimitHint}</p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="lesson-settings-due">{offer.labels.dueAt}</Label>
+              <Input
+                id="lesson-settings-due"
+                type="datetime-local"
+                value={settings.dueAt ? localInput(new Date(settings.dueAt)) : ''}
+                min={localInput(new Date())}
+                disabled={offer.busy}
+                onChange={(e) => setSettings((s) => ({ ...s, dueAt: e.target.value ? new Date(e.target.value).toISOString() : null }))}
+                className="rounded-xl"
+              />
+              <p className="text-xs text-subtle">{offer.labels.dueAtHint}</p>
             </div>
             <VoiceSelect
               t={offer.coursesT}

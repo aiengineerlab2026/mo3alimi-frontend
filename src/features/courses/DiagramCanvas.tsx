@@ -267,9 +267,9 @@ function NodeDetails({ node, labels, onClose }: { node: LessonDiagram['nodes'][n
       <div className="flex items-start gap-2">
         <span className={cn('mt-1 size-2.5 flex-none rounded-full', tone.badge)} aria-hidden="true" />
         <h4 className="min-w-0 flex-1 text-[15px] font-semibold text-ink">{node.label}</h4>
-        <button type="button" aria-label={labels.close} title={labels.close} onClick={onClose} className="-m-1 rounded-lg p-1 text-ink-muted hover:bg-line-soft focus-visible:outline-2 focus-visible:outline-brand">
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={labels.close} title={labels.close} onClick={onClose} className="-m-1 rounded-lg text-ink-muted hover:bg-line-soft focus-visible:outline-2 focus-visible:outline-brand">
           <X className="size-4" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
       {node.description ? <p className="mt-1 text-sm text-ink-muted">{node.description}</p> : null}
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
@@ -434,9 +434,9 @@ function ZoomControls({ labels }: { labels: ZoomLabels }) {
       <Button type="button" variant="ghost" size="icon-sm" aria-label={labels.zoomOut} title={labels.zoomOut} onClick={() => void zoomOut({ duration: 160 })} className={dockButton}>
         <Minus aria-hidden="true" />
       </Button>
-      <button type="button" title={labels.fit} aria-label={labels.fit} onClick={() => void fitView({ padding: '4%', duration: 200 })} className="h-8 min-w-11 flex-none rounded-[9px] px-1 text-xs tabular-nums hover:bg-white/10 hover:text-white">
+      <Button type="button" variant="ghost" title={labels.fit} aria-label={labels.fit} onClick={() => void fitView({ padding: '4%', duration: 200 })} className="h-8 min-w-11 flex-none rounded-[9px] px-1 text-xs tabular-nums hover:bg-white/10 hover:text-white">
         {Math.round(zoom * 100)}%
-      </button>
+      </Button>
       <Button type="button" variant="ghost" size="icon-sm" aria-label={labels.zoomIn} title={labels.zoomIn} onClick={() => void zoomIn({ duration: 160 })} className={dockButton}>
         <Plus aria-hidden="true" />
       </Button>

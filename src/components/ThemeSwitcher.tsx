@@ -105,9 +105,10 @@ function AccentDot({
 }) {
   const selected = item === current;
   return (
-    // ponytail: a colour swatch, not an atomic button: shadcn's ghost hover would repaint the swatch.
-    <button
-     
+    // The link variant has no hover background, so the swatch keeps its colour.
+    <Button
+      variant="link"
+      size="icon"
       type="button"
       role="radio"
       aria-checked={selected}
@@ -123,7 +124,7 @@ function AccentDot({
       )}
     >
       {selected && size !== 'xs' ? <Check className={cn('text-white', size === 'sm' ? 'size-3.5' : 'size-4')} aria-hidden="true" /> : null}
-    </button>
+    </Button>
   );
 }
 

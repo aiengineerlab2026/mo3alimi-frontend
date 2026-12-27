@@ -1,9 +1,10 @@
 'use client';
 
-import { Ellipsis, Plus, X, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Ellipsis, Plus, X, type LucideIcon } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from 'cn';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 
 /** Extra actions above the chat composer (Add lesson, and lesson tools while creating or editing). */
 /** Chips above the composer. `icon` defaults to a plus; `mirror` flips a directional icon in RTL. */
@@ -43,7 +44,7 @@ export type LessonActions = { actions: CardAction[] };
  * Chat header while a lesson is open (Chat header button design): course and lesson title, then an
  * "N unsaved" tag while a draft is open. Saving happens for the whole course (course save bar); Discard sits in the ··· menu.
  */
-export function LessonChatHeader({ course, title, draft }: { course?: string; title: string; draft?: LessonDraftBar }) {
+export function LessonChatHeader({ course, title, draft, back }: { course?: string; title: string; draft?: LessonDraftBar; /** Back to the course's lesson list. */ back?: { href: string; label: string } }) {
   const [menu, setMenu] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -63,6 +64,11 @@ export function LessonChatHeader({ course, title, draft }: { course?: string; ti
   }, [menu]);
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      {back ? (
+        <Link href={back.href} aria-label={back.label} title={back.label} className={buttonVariants({ variant: 'ghost', size: 'icon-sm', className: 'flex-none rounded-lg' })}>
+          <ArrowLeft className="rtl:-scale-x-100" aria-hidden="true" />
+        </Link>
+      ) : null}
       <span className="flex min-w-0 flex-1 flex-col">
         {course ? (
           <span className="truncate text-xs text-ink-muted">

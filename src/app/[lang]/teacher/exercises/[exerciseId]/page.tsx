@@ -1,4 +1,5 @@
 import { ArrowLeft, CircleCheck, CircleAlert, Sparkles } from 'lucide-react';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Page, PageHeader } from '@/components/page-layout';
@@ -146,26 +147,24 @@ export default async function ExercisePage({ params }: PageProps<'/[lang]/teache
             <h2 id="ex-objectives" className="font-semibold">
               {t.byObjective}
             </h2>
-            <table className="w-full text-sm">
-              <thead className="text-start text-ink-muted">
-                <tr>
-                  <th className="py-1 text-start font-medium">{t.objective}</th>
-                  <th className="py-1 text-end font-medium">{t.firstTryCol}</th>
-                  <th className="py-1 text-end font-medium">{t.withHelpCol}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line-soft">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="text-start text-ink-muted">{t.objective}</TableHead>
+                  <TableHead className="text-end text-ink-muted">{t.firstTryCol}</TableHead>
+                  <TableHead className="text-end text-ink-muted">{t.withHelpCol}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {e.objectives.map((o) => (
-                  <tr key={o.objective}>
-                    <td className="py-1.5" dir="auto">
-                      {o.objective || t.general}
-                    </td>
-                    <td className="py-1.5 text-end tabular-nums">{o.firstTry === null ? '–' : `${percent(o.firstTry)}%`}</td>
-                    <td className="py-1.5 text-end tabular-nums">{o.eventual === null ? '–' : `${percent(o.eventual)}%`}</td>
-                  </tr>
+                  <TableRow key={o.objective}>
+                    <TableCell dir="auto">{o.objective || t.general}</TableCell>
+                    <TableCell className="text-end tabular-nums">{o.firstTry === null ? '–' : `${percent(o.firstTry)}%`}</TableCell>
+                    <TableCell className="text-end tabular-nums">{o.eventual === null ? '–' : `${percent(o.eventual)}%`}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </section>
         ) : null}
 

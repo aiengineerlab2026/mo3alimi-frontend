@@ -8,6 +8,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import type { QuestionType, TeacherQuestion } from './schemas';
+import { Label } from '@/components/ui/label';
 
 type T = Dictionary['exams'];
 const field = 'rounded-xl bg-white text-[14px] dark:bg-panel';
@@ -25,9 +26,9 @@ export function choice(options: string[], correct: number) {
 }
 
 /** One question: its prompt, marks, answer key and optional lesson/topic tag. Used in the builder chat and on the exam page. */
-export function QuestionForm({ t, type, initial, lessons, suggestedMarks, busy, onSubmit, onCancel }: { t: T; type: QuestionType; initial?: TeacherQuestion; lessons: { id: string; title: string }[]; suggestedMarks?: number; busy: boolean; onSubmit: (b: QuestionBody) => void; onCancel: () => void }) {
+export function QuestionForm({ t, type, initial, lessons, maxMarks, busy, onSubmit, onCancel }: { t: T; type: QuestionType; initial?: TeacherQuestion; lessons: { id: string; title: string }[]; /** Marks this question may carry: what the exam's grade has left for it. */ maxMarks: number; busy: boolean; onSubmit: (b: QuestionBody) => void; onCancel: () => void }) {
   const [prompt, setPrompt] = useState(initial?.prompt ?? '');
-  const [mark, setMark] = useState(String(initial?.marks ?? (suggestedMarks && suggestedMarks > 0 ? Math.min(suggestedMarks, 10) : 1)));
+  const [mark, setMark] = useState(String(initial?.marks ?? Math.max(1, Math.min(maxMarks, 10))));
   const [topic, setTopic] = useState(initial?.topic ?? '');
   const [lessonId, setLessonId] = useState(initial?.lessonId ?? '');
   const [options, setOptions] = useState(initial?.options?.map((o) => o.text) ?? ['', '', '']);
@@ -41,7 +42,7 @@ export function QuestionForm({ t, type, initial, lessons, suggestedMarks, busy, 
     prompt.trim().length > 0 &&
     Number.isInteger(n) &&
     n >= 1 &&
-    n <= 1000 &&
+    n <= maxMarks &&
     (type === 'free_text' ? expected.trim().length > 0 : type === 'multiple_choice' ? opts.filter(Boolean).length >= 2 && Boolean(opts[correct]) : pairs.filter((p) => p.left.trim() && p.right.trim()).length >= 2);
 
   function submit() {
@@ -63,10 +64,10 @@ export function QuestionForm({ t, type, initial, lessons, suggestedMarks, busy, 
       }}
     >
       <p className="text-xs font-medium text-subtle">{t.types[type]}</p>
-      <label className="flex flex-col gap-1">
+      <Label className="items-stretch font-normal leading-[inherit] text-[length:inherit] select-auto flex flex-col gap-1">
         <span className="text-xs text-ink-muted">{t.prompt}</span>
         <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} maxLength={4000} required dir="auto" className={field} />
-      </label>
+      </Label>
 
       {type === 'multiple_choice' ? (
         <fieldset className="flex flex-col gap-1.5">
@@ -112,28 +113,31 @@ export function QuestionForm({ t, type, initial, lessons, suggestedMarks, busy, 
 
       {type === 'free_text' ? (
         <>
-          <label className="flex flex-col gap-1">
+          <Label className="items-stretch font-normal leading-[inherit] text-[length:inherit] select-auto flex flex-col gap-1">
             <span className="text-xs text-ink-muted">{t.expected}</span>
             <Textarea value={expected} onChange={(e) => setExpected(e.target.value)} rows={2} maxLength={4000} required dir="auto" className={field} />
-          </label>
-          <label className="flex flex-col gap-1">
+          </Label>
+          <Label className="items-stretch font-normal leading-[inherit] text-[length:inherit] select-auto flex flex-col gap-1">
             <span className="text-xs text-ink-muted">{t.rubric}</span>
             <Textarea value={rubric} onChange={(e) => setRubric(e.target.value)} rows={2} maxLength={4000} dir="auto" placeholder={t.rubricPh} className={field} />
-          </label>
+          </Label>
         </>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
-        <label className="flex flex-col gap-1">
+        <Label className="items-stretch font-normal leading-[inherit] text-[length:inherit] select-auto flex flex-col gap-1">
           <span className="text-xs text-ink-muted">{t.marks}</span>
-          <Input type="number" inputMode="numeric" min={1} max={1000} step={1} value={mark} onChange={(e) => setMark(e.target.value)} required className={`h-9 w-24 ${field}`} />
-        </label>
-        <label className="flex min-w-32 flex-1 flex-col gap-1">
+          <Input type="number" inputMode="numeric" min={1} max={Math.max(1, maxMarks)} step={1} value={mark} onChange={(e) => setMark(e.target.value)} required aria-invalid={n > maxMarks} aria-describedby={`${id}-marks-left`} className={`h-9 w-24 ${field}`} />
+          <span id={`${id}-marks-left`} className={n > maxMarks || maxMarks < 1 ? 'text-xs text-danger' : 'text-xs text-subtle'}>
+            {maxMarks < 1 ? t.noMarksLeft : t.marksLeft.replace('{n}', String(maxMarks))}
+          </span>
+        </Label>
+        <Label className="items-stretch font-normal leading-[inherit] text-[length:inherit] select-auto flex min-w-32 flex-1 flex-col gap-1">
           <span className="text-xs text-ink-muted">{t.topic}</span>
           <Input value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={120} dir="auto" placeholder={t.topicPh} className={`h-9 ${field}`} />
-        </label>
+        </Label>
         {lessons.length ? (
-          <label className="flex min-w-32 flex-1 flex-col gap-1">
+          <Label className="items-stretch font-normal leading-[inherit] text-[length:inherit] select-auto flex min-w-32 flex-1 flex-col gap-1">
             <span className="text-xs text-ink-muted">{t.lesson}</span>
             <NativeSelect value={lessonId} onChange={(e) => setLessonId(e.target.value)} className={`h-9 w-full ${field}`}>
               <NativeSelectOption value="">{t.noLesson}</NativeSelectOption>
@@ -143,7 +147,7 @@ export function QuestionForm({ t, type, initial, lessons, suggestedMarks, busy, 
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-          </label>
+          </Label>
         ) : null}
       </div>
       <div className="flex gap-2">

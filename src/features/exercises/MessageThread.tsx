@@ -12,6 +12,7 @@ import type { Dictionary } from '@/i18n/get-dictionary';
 import { EmojiPicker } from './EmojiPicker';
 import { toneOf } from './MessagesStrip';
 import { conversationSchema, type Conversation } from './schemas';
+import { Label } from '@/components/ui/label';
 
 const POLL_MS = 5000;
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -122,9 +123,9 @@ export function MessageThread({ t, lang, initial, subtitle }: { t: Dictionary['i
         >
           <div className="flex min-h-[42px] min-w-0 flex-1 items-end gap-1 rounded-[21px] bg-white px-1.5 py-1 shadow-[0_1px_1px_rgba(11,20,26,.06)] dark:bg-[#2A3942]">
             <EmojiPicker label={t.emoji} onPick={insert} />
-            <label className="sr-only" htmlFor="m3-dm">
+            <Label className="font-normal leading-[inherit] text-[length:inherit] select-auto sr-only" htmlFor="m3-dm">
               {t.writePh}
-            </label>
+            </Label>
             <Textarea
               id="m3-dm"
               ref={field}

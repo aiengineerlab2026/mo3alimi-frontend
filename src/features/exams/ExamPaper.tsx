@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { bff, ClientApiError } from '@/features/courses/client-api';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { attemptSchema, marks, type Attempt, type LearnerQuestion } from './schemas';
+import { Label } from '@/components/ui/label';
 
 type T = Dictionary['exams'];
 type Answer = string | number[] | null;
@@ -142,11 +143,11 @@ export function ExamPaper({ t, questions, attempt }: { t: T; questions: Q[]; att
                   {q.options.map((o) => {
                     const right = q.correctOptionId === o.id;
                     return (
-                      <label key={o.id} className={`flex items-center gap-2 rounded-lg px-2 py-1 ${a === o.id ? 'bg-brand-soft' : ''} ${right ? 'font-medium text-success' : ''}`}>
+                      <Label key={o.id} className={`font-normal leading-[inherit] text-[length:inherit] select-auto flex items-center gap-2 rounded-lg px-2 py-1 ${a === o.id ? 'bg-brand-soft' : ''} ${right ? 'font-medium text-success' : ''}`}>
                         <input type="radio" name={`q-${q.id}`} className="size-4 accent-brand" checked={a === o.id} onChange={() => set(q.id, o.id)} />
                         <span dir="auto">{o.text}</span>
                         {right ? <Check className="size-3.5" aria-label={t.correct} /> : null}
-                      </label>
+                      </Label>
                     );
                   })}
                 </fieldset>
@@ -158,7 +159,7 @@ export function ExamPaper({ t, questions, attempt }: { t: T; questions: Q[]; att
                     const pick = arr[i] ?? -1;
                     const key = q.correctRights?.[i];
                     return (
-                      <label key={i} className="flex flex-wrap items-center gap-2">
+                      <Label key={i} className="font-normal leading-[inherit] text-[length:inherit] select-auto flex flex-wrap items-center gap-2">
                         <span className="min-w-24 flex-1" dir="auto">
                           {l}
                         </span>
@@ -175,7 +176,7 @@ export function ExamPaper({ t, questions, attempt }: { t: T; questions: Q[]; att
                             {t.correct}: {q.rights?.[key]}
                           </span>
                         ) : null}
-                      </label>
+                      </Label>
                     );
                   })}
                 </div>

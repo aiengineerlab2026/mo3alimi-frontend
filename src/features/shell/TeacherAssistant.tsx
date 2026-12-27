@@ -1,28 +1,34 @@
 'use client';
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { BookOpen, ClipboardCheck, ClipboardList, GraduationCap, Plus, RefreshCw, Settings2, Users } from 'lucide-react';
 import { ChatPanel, type LessonChatTool } from '@/features/chat/ChatPanel';
-import { CourseCreateChat } from '@/features/courses/CourseCreateChat';
+import { resetChat } from '@/features/chat/live-chat';
 import { LearningSession } from '@/features/courses/LearningSession';
-import { LessonCreateChat } from '@/features/courses/LessonCreateChat';
 import { ExamBuilderChat } from '@/features/exams/ExamBuilderChat';
 import { ExerciseCreateChat } from '@/features/exercises/ExerciseCreateChat';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { useCourseLessonsOffer } from './course-lessons-offer';
 import { LessonChatHeader, type LessonActions } from './PreviewPills';
 import { STUDENT_PREVIEW_EVENT, useLessonPartsOffer, type StudentPreviewRequest } from './lesson-parts-offer';
-import { teacherCourseHome, teacherCourseHref, teacherCourseId, teacherLessonId } from './teacher-course-path';
+import { teacherCourseHref, teacherCourseId, teacherLessonId } from './teacher-course-path';
+
+/** The lesson whose parts the chat last opened on; module state so a remounted panel does not clear again. */
+let clearedFor: string | null = null;
 
 /** Teacher chat: Add/Edit lesson on the course. Assessment and settings pills only while creating or editing a lesson. */
 export function TeacherAssistant({ chat, courses, learning, exercises, exams, name }: { chat: Dictionary['chat']; courses: Dictionary['courses']; learning: Dictionary['learning']; exercises: Dictionary['exercises']; exams: Dictionary['exams']; name: string }) {
   const path = usePathname();
-  const params = useSearchParams();
   const router = useRouter();
   const courseId = teacherCourseId(path);
   const lessonId = teacherLessonId(path);
   const editing = Boolean(lessonId);
+  // Opening a lesson's parts starts a clean chat: older messages belong to whatever came before.
+  useEffect(() => {
+    if (lessonId && lessonId !== clearedFor) resetChat();
+    clearedFor = lessonId ?? null;
+  }, [lessonId]);
   // Student preview of the open lesson: replaces the builder chat (kept, not deleted) until exited.
   const [preview, setPreview] = useState<StudentPreviewRequest | null>(null);
   useEffect(() => {
@@ -33,14 +39,10 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
     window.addEventListener(STUDENT_PREVIEW_EVENT, open);
     return () => window.removeEventListener(STUDENT_PREVIEW_EVENT, open);
   }, []);
-  const [startedFor, setStartedFor] = useState<string | null>(null);
   const [tool, setTool] = useState<LessonChatTool>(null);
-  const building = Boolean(courseId && !editing && (startedFor === courseId || params.get('build') === '1'));
   const lessonParts = useLessonPartsOffer();
   const courseLessons = useCourseLessonsOffer();
   const lang = path.split('/')[1] === 'ar' ? 'ar' : 'en';
-  // Course creation happens in the chat: the workspace stays empty until the course exists.
-  const creatingCourse = /\/teacher\/courses\/new\/?$/.test(path);
   // Exercises are described in the chat too: the AI drafts them, the teacher revises and sends.
   const creatingExercise = /\/teacher\/exercises\/new\/?$/.test(path);
   // Exams are built in the chat as well; the exam page beside it lists the questions.
@@ -48,14 +50,14 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
   const examId = examMatch ? (examMatch[1] === 'new' ? null : (examMatch[1] ?? null)) : undefined;
   const buildingExam = examId !== undefined;
   useEffect(() => {
-    if (creatingCourse || creatingExercise || examId === null) window.dispatchEvent(new Event('m3:show-chat'));
-  }, [creatingCourse, creatingExercise, examId]);
+    if (creatingExercise || examId === null) window.dispatchEvent(new Event('m3:show-chat'));
+  }, [creatingExercise, examId]);
 
   const start = () => {
     if (!courseId) return;
-    setStartedFor(courseId);
-    window.dispatchEvent(new Event('m3:show-chat'));
-    if (!teacherCourseHome(path, courseId)) router.push(teacherCourseHref(path, courseId));
+    // The new-lesson form opens in the workspace.
+    window.dispatchEvent(new Event('m3:show-workspace'));
+    router.push(`${teacherCourseHref(path, courseId)}/lessons/new`);
   };
 
   const startEdit = () => {
@@ -82,13 +84,9 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
       />
     );
   }
-  if (creatingCourse) return <CourseCreateChat key={path} t={courses} chat={chat} lang={lang} />;
   if (creatingExercise) return <ExerciseCreateChat key={path} t={exercises} chat={chat} lang={lang} />;
   // One builder across new → created (same key), so the conversation survives the navigation.
   if (buildingExam) return <ExamBuilderChat key="exam-builder" t={exams} chat={chat} lang={lang} examId={examId} />;
-  if (building && courseId) {
-    return <LessonCreateChat t={courses} chat={chat} courseId={courseId} onLeave={() => setStartedFor(null)} />;
-  }
   const canEditCourse = courseLessons?.canEdit !== false;
   const pills = canEditCourse
     ? [
@@ -101,6 +99,7 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
   const header =
     editing && lessonParts ? (
       <LessonChatHeader
+        back={courseId ? { href: teacherCourseHref(path, courseId), label: courses.allLessons } : undefined}
         course={lessonParts.courseTitle}
         title={lessonParts.lessonTitle ?? lessonParts.settings.title}
         draft={

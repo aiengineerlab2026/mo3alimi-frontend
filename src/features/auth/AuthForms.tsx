@@ -1,8 +1,9 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
-import { AtSign, BookOpen, Check, Eye, EyeOff, GraduationCap, KeyRound, Lock, LogIn, Mail, Building2, Send, User, UserPlus } from 'lucide-react';
+import { AtSign, BookOpen, Check, Eye, EyeOff, GraduationCap, KeyRound, Lock, LogIn, Mail, Send, User, UserPlus } from 'lucide-react';
 import { Field, FormAlert, SubmitButton } from '@/components/form-fields';
 import { Label } from '@/components/ui/label';
 import { AuthShell } from './AuthShell';
@@ -62,15 +63,17 @@ function PasswordField({ t, autoComplete, strength }: { t: T; autoComplete: stri
         onChange={(e) => setValue(e.target.value)}
         hint={fresh ? t.passwordHint : undefined}
         end={
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-lg"
             onClick={() => setShow((v) => !v)}
             aria-label={show ? t.hidePassword : t.showPassword}
             aria-pressed={show}
-            className="flex size-9 items-center justify-center rounded-lg text-subtle hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="rounded-lg text-subtle hover:bg-transparent hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             {show ? <EyeOff className="size-[17px]" aria-hidden="true" /> : <Eye className="size-[17px]" aria-hidden="true" />}
-          </button>
+          </Button>
         }
       />
       {strength && value ? (
@@ -90,9 +93,9 @@ function PasswordField({ t, autoComplete, strength }: { t: T; autoComplete: stri
 const ROLES = [
   { value: 'teacher', Icon: BookOpen },
   { value: 'student', Icon: GraduationCap },
-  { value: 'organization', Icon: Building2 },
+  // ponytail: organization sign-up is off for now (the backend refuses it too); add { value: 'organization', Icon: Building2 } back to reopen it.
 ] as const;
-const SUBMIT = { teacher: 'registerTeacher', student: 'registerStudent', organization: 'registerOrganization' } as const;
+const SUBMIT = { teacher: 'registerTeacher', student: 'registerStudent' } as const;
 
 export function RegisterForm({ t, lang }: { t: T; lang: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(registerAction, {});
@@ -123,7 +126,7 @@ export function RegisterForm({ t, lang }: { t: T; lang: string }) {
           {t[`${role}Hint`]}
         </p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label={role === 'organization' ? t.organizationName : t.displayName} icon={UserPlus} name="displayName" autoComplete={role === 'organization' ? 'organization' : 'name'} required maxLength={80} />
+          <Field label={t.displayName} icon={UserPlus} name="displayName" autoComplete="name" required maxLength={80} />
           <Field label={t.chooseUsername} icon={AtSign} name="username" autoComplete="username" required pattern="[A-Za-z0-9_.\-]{3,32}" />
         </div>
         <Field label={t.email} icon={Mail} name="email" type="email" autoComplete="email" required maxLength={254} />

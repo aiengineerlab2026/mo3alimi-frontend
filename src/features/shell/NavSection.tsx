@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
@@ -10,20 +11,21 @@ export function NavSection({ label, icon, open, onToggle, children }: { label: s
   const id = useId();
   return (
     <div role="group" aria-label={label} className="flex flex-col">
-      <button
+      <Button
         type="button"
+        variant="ghost"
         aria-expanded={open}
         aria-controls={id}
         onClick={onToggle}
         className={cn(
-          'flex h-10 w-full flex-none items-center gap-3 rounded-xl px-3 text-start text-[14.5px] focus-visible:ring-3 focus-visible:ring-white/60 focus-visible:outline-none',
+          'flex h-10 w-full flex-none items-center justify-start gap-3 rounded-xl px-3 text-start font-normal hover:text-white aria-expanded:bg-white/10 aria-expanded:text-white text-[14.5px] focus-visible:ring-3 focus-visible:ring-white/60 focus-visible:outline-none',
           open ? 'bg-white/10 font-semibold text-white' : 'text-white/85 hover:bg-white/10 hover:text-white',
         )}
       >
         {icon}
         <span className="flex-1 truncate">{label}</span>
         <ChevronDown className={cn('size-4 flex-none transition-transform', open && 'rotate-180')} aria-hidden="true" />
-      </button>
+      </Button>
       <div id={id} hidden={!open} className="flex flex-col gap-px pt-0.5 pb-1">
         {children}
       </div>

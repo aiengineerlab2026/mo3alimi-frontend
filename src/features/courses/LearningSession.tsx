@@ -1,6 +1,9 @@
 'use client';
 
-import { ArrowRight, Check, ChevronDown, Gauge, GraduationCap, ListOrdered, LogOut, Pause, Play, RefreshCw, RotateCcw, Send, SkipForward, Square, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowRight, Award, Check, ChevronDown, ClipboardCheck, Gauge, GraduationCap, ListOrdered, LogOut, Pause, Play, RefreshCw, RotateCcw, Send, SkipForward, Square, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { z } from 'zod';
 import { cn } from 'cn';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChatMessage } from '@/components/chat-message';
@@ -21,6 +24,9 @@ import { useNarrator } from './narration';
 import { AddToNotesButton } from './LessonNotes';
 import { clipLessonNote, partClip } from './lesson-notes';
 import { learningSessionSchema, type LearningSession as Session } from './types';
+
+/** The learner's exams (the backend lists only ones they may take), to show those of the lesson being learned. */
+const lessonExamsSchema = z.object({ items: z.array(z.object({ id: z.uuid(), title: z.string(), lessonId: z.uuid().nullable().catch(null), open: z.boolean() })) });
 
 type Msg = Session['messages'][number];
 const RATES = [0.75, 1, 1.25, 1.5] as const;
@@ -61,6 +67,13 @@ export function LearningSession({
 }) {
   const [view, setView] = useState<Session | null>(null);
   const [busy, setBusy] = useState(true);
+  const lang = usePathname().split('/')[1] === 'ar' ? 'ar' : 'en';
+  const [myExams, setMyExams] = useState<z.output<typeof lessonExamsSchema>['items']>([]);
+  const learner = view?.kind === 'student';
+  useEffect(() => {
+    if (learner) void bff('/me/exams', lessonExamsSchema).then((r) => setMyExams(r.items), () => setMyExams([]));
+  }, [learner]);
+  const lessonExams = view ? myExams.filter((e) => e.lessonId === view.lesson.id && e.open) : [];
   const [error, setError] = useState<string | null>(null);
   const [input, setInput] = useState('');
   // The learner's message while its turn is in flight, styled like a sent one.
@@ -602,6 +615,32 @@ export function LearningSession({
             <ChatMessage from="user" at={pending.at} className="whitespace-pre-wrap">
               <span dir="auto">{pending.text}</span>
             </ChatMessage>
+          ) : null}
+          {courseId && view?.status === 'finished' ? (
+            <Link href={`/${lang}/certificate/${courseId}`} className="flex items-center gap-3 self-start rounded-2xl border border-amber/40 bg-amber-soft px-4 py-3 font-semibold text-[#7A4E06] hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:text-amber">
+              <Award className="size-5" aria-hidden="true" />
+              {t.certificate}
+              <ArrowRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+            </Link>
+          ) : null}
+          {lessonExams.length ? (
+            <section className="flex flex-col gap-2" aria-label={t.lessonExams}>
+              <h2 className="px-1 text-xs font-semibold tracking-wide text-subtle uppercase">{t.lessonExams}</h2>
+              {lessonExams.map((e) => (
+                <Link key={e.id} href={`/${lang}/student/exams`} className="flex items-center gap-3 rounded-2xl border border-line bg-white px-3.5 py-3 hover:bg-field focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-panel">
+                  <span className="flex size-9 flex-none items-center justify-center rounded-xl bg-amber-soft text-[#7A4E06] dark:text-amber">
+                    <ClipboardCheck className="size-4.5" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-semibold" dir="auto">
+                    {e.title}
+                  </span>
+                  <span className="inline-flex flex-none items-center gap-1 text-xs font-medium text-brand">
+                    {t.takeExam}
+                    <ArrowRight className="size-3.5 rtl:-scale-x-100" aria-hidden="true" />
+                  </span>
+                </Link>
+              ))}
+            </section>
           ) : null}
           {busy || preparing ? <ThinkingStatus label={t.thinking} /> : null}
           {error ? (

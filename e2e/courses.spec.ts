@@ -21,15 +21,13 @@ test('teacher uploads several references and picks ranges for a new lesson', asy
   await register(page, 'teacher');
   await page.goto('/en/teacher/courses/new');
   await page.getByLabel('Course title').fill('E2E Physics');
+  await page.getByLabel('Target audience').fill('Grade 8 pupils');
   await page.getByRole('button', { name: 'Create course' }).click();
-  await page.waitForURL(/\/en\/teacher\/courses\/[0-9a-f-]{36}$/);
-  const courseUrl = page.url();
+  // A new course opens on the new-lesson form.
+  await page.waitForURL(/\/en\/teacher\/courses\/[0-9a-f-]{36}\/lessons\/new$/);
+  const courseUrl = page.url().replace(/\/lessons\/new$/, '');
 
-  await page.getByRole('button', { name: 'Add lesson' }).click();
-  await expect(page.getByText('What is the lesson name?')).toBeVisible();
-  await page.locator('#m3-lesson-composer').fill('Motion');
-  await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText(/Add the reference documents/)).toBeVisible();
+  await page.getByLabel('Lesson title').fill('Motion');
   await page.locator('input[type=file]').setInputFiles([
     { name: 'motion.txt', mimeType: 'text/plain', buffer: Buffer.from('# Motion\n\nObjects move.\n\n# Friction\n\nFriction slows things down.\n\n# Gravity\n\nThings fall.') },
     { name: 'fake.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not really a pdf') },
@@ -37,7 +35,7 @@ test('teacher uploads several references and picks ranges for a new lesson', asy
 
   await expect(page.getByText(/fake\.pdf: Only PDF, DOCX, PPTX and TXT/)).toBeVisible();
   await expect(page.getByText('motion.txt')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText(/stay inside these documents only/)).toBeVisible();
+  await expect(page.getByText(/Only these documents|documents only/i).first()).toBeVisible();
 
   // The course's References tab lists the file.
   await page.goto(`${courseUrl}?tab=references`);
@@ -61,19 +59,15 @@ test('teacher creates a manual assessment for a lesson; publishing requires answ
   await register(page, 'teacher');
   await page.goto('/en/teacher/courses/new');
   await page.getByLabel('Course title').fill('E2E Assessments');
+  await page.getByLabel('Target audience').fill('Grade 8 pupils');
   await page.getByRole('button', { name: 'Create course' }).click();
-  await page.waitForURL(/\/en\/teacher\/courses\/[0-9a-f-]{36}$/);
+  await page.waitForURL(/\/lessons\/new$/);
   await expect(page.getByRole('link', { name: 'Preview' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Add lesson' }).click();
-  await page.locator('#m3-lesson-composer').fill('Inertia');
-  await page.getByRole('button', { name: 'Send' }).click();
-  await page.getByRole('button', { name: 'Send' }).click();
-  await page.locator('#m3-lesson-composer').fill('Explain inertia with everyday examples.');
-  await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByRole('link', { name: /Inertia/ }).first()).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('link', { name: /Inertia/ }).first().click();
-  await page.waitForURL(/\/lessons\/[0-9a-f-]{36}$/);
+  await page.getByLabel('Lesson title').fill('Inertia');
+  await page.getByLabel('Topic').fill('Explain inertia with everyday examples.');
+  await page.getByRole('button', { name: 'Create lesson' }).click();
+  await page.waitForURL(/\/lessons\/[0-9a-f-]{36}$/, { timeout: 30_000 });
   await expect(page.getByRole('button', { name: 'Add lesson' })).toBeVisible();
 
   // Nothing was created automatically.

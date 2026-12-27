@@ -11,7 +11,7 @@ import { LessonNotes } from './LessonNotes';
 import { clearLessonNotes, loadLessonNotes } from './lesson-notes';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/i18n/get-dictionary';
-import { setLessonPartsOffer, STUDENT_PREVIEW_EVENT, type StudentPreviewRequest } from '@/features/shell/lesson-parts-offer';
+import { setLessonPartsOffer, STUDENT_PREVIEW_EVENT, type LessonExams, type StudentPreviewRequest } from '@/features/shell/lesson-parts-offer';
 import { bff } from './client-api';
 import { errText } from './CourseForms';
 import { PartVideoManager } from './PartVideoManager';
@@ -29,7 +29,7 @@ const sortedJson = (o: object) => JSON.stringify(Object.entries(o).sort(([a], [b
 const PART_TITLE_MS = 2000;
 const partImageSchema = z.object({ visual: visualSchema });
 
-export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVoice, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; courseTitle: string; hasVoice: boolean; initial: { lesson: Lesson; parts: Part[]; draft: LessonDraft | null; diagrams?: LessonDiagram[]; courseAudience: Audience } }) {
+export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVoice, exams, initial }: { t: T; lang: string; courseId: string; courseLang: 'ar' | 'en'; courseTitle: string; hasVoice: boolean; exams?: LessonExams; initial: { lesson: Lesson; parts: Part[]; draft: LessonDraft | null; diagrams?: LessonDiagram[]; courseAudience: Audience } }) {
   const router = useRouter();
   const [data, setData] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -130,6 +130,8 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
       description: t.lessonDesc,
       askLimit: t.lessonAskLimit,
       askLimitHint: t.lessonAskLimitHint,
+      dueAt: t.lessonDueAt,
+      dueAtHint: t.lessonDueAtHint,
       instructions: t.assess.instructions,
       instructionsPh: t.assess.instructionsPh,
       generate: t.assess.generate,
@@ -143,6 +145,11 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
       requireAttachment: t.requireAttachment,
       attachmentNote: t.attachmentNote,
       unusedVisuals: t.unusedVisuals,
+      selectAll: t.selectAllParts,
+      selectPart: t.selectPart,
+      deleteSelected: t.deleteSelectedParts,
+      deleteSelectedConfirm: t.deleteSelectedPartsConfirm,
+      keepOnePart: t.keepOnePart,
       companionTitle: t.companionTitle,
       unitNames: t.refs.unit,
     };
@@ -153,6 +160,7 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
       hasVoice,
       courseTitle,
       lessonTitle: review?.title || lesson.title || t.untitledLesson,
+      exams,
       parts: previewParts.map((p) => ({
         key: p.id,
         typeLabel: t.partType[p.type],
@@ -169,7 +177,7 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
       })),
       unusedVisuals: review?.unusedVisuals ?? [],
       diagrams,
-      settings: { title: lesson.title, audience: lesson.targetAudience, description: lesson.description, override: lesson.audienceOverride, courseAudience: data.courseAudience, askLimit: lesson.askLimit, narrationVoice: lesson.narrationVoice },
+      settings: { title: lesson.title, audience: lesson.targetAudience, description: lesson.description, override: lesson.audienceOverride, courseAudience: data.courseAudience, askLimit: lesson.askLimit, narrationVoice: lesson.narrationVoice, dueAt: lesson.dueAt?.toISOString() ?? null },
       coursesT: t,
       suggestedAssessments: review?.suggestedAssessments ?? lesson.suggestedAssessments,
       // Only once there is something to preview; the draft under review is what the teacher sees.
@@ -186,7 +194,7 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
         try {
           await bff(`/lessons/${lesson.id}`, lessonSchema, {
             method: 'PATCH',
-            body: { title: next.title, targetAudience: next.audience, description: next.description, audienceOverride: next.override, askLimit: next.askLimit, narrationVoice: next.narrationVoice },
+            body: { title: next.title, targetAudience: next.audience, description: next.description, audienceOverride: next.override, askLimit: next.askLimit, narrationVoice: next.narrationVoice, dueAt: next.dueAt },
           });
           // Content made with the old audience settings: offer to regenerate (a new draft; saved parts stay until accepted).
           const audienceChanged = next.audience !== lesson.targetAudience || sortedJson(next.override) !== sortedJson(lesson.audienceOverride);
@@ -234,17 +242,19 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
           setError(errText(t, e));
         }
       },
-      remove: async (index) => {
-        if (!confirm(t.confirmDelete)) return;
+      remove: async (indexes) => {
+        if (!indexes.length) return;
         setError(null);
+        const drop = new Set(indexes);
+        // A draft keeps at least one part (the backend requires it); saved lessons may lose them all.
+        if (review && review.parts.every((_, j) => drop.has(j))) return setError(t.keepOnePart);
+        if (!confirm(indexes.length === 1 ? t.confirmDelete : t.deleteSelectedPartsConfirm.replace('{n}', String(indexes.length)))) return;
         try {
           if (review) {
-            if (review.parts.length <= 1) return;
-            await bff(`/lessons/${lesson.id}/draft`, lessonDetailSchema, { method: 'PUT', body: { ...review, parts: review.parts.filter((_, j) => j !== index) } });
+            await bff(`/lessons/${lesson.id}/draft`, lessonDetailSchema, { method: 'PUT', body: { ...review, parts: review.parts.filter((_, j) => !drop.has(j)) } });
           } else {
-            const p = data.parts[index];
-            if (!p) return;
-            await bff(`/parts/${p.id}`, z.unknown(), { method: 'DELETE' });
+            // ponytail: one DELETE per part, a bulk endpoint if lessons grow past ~20 parts.
+            for (const p of data.parts.filter((_, j) => drop.has(j))) await bff(`/parts/${p.id}`, z.unknown(), { method: 'DELETE' });
           }
           setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
         } catch (e) {
@@ -312,7 +322,7 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
         : undefined,
     });
     return () => setLessonPartsOffer(null);
-  }, [busy, courseId, courseLang, courseTitle, hasVoice, lesson.narrationVoice, data.courseAudience, data.parts, diagrams, lang, loadVideos, previewParts, review, router, lesson.askLimit, lesson.description, lesson.audienceOverride, lesson.id, lesson.status, lesson.suggestedAssessments, lesson.targetAudience, lesson.title, showPart, t, videos]);
+  }, [busy, courseId, courseLang, courseTitle, exams, hasVoice, lesson.narrationVoice, data.courseAudience, data.parts, diagrams, lang, loadVideos, previewParts, review, router, lesson.askLimit, lesson.dueAt, lesson.description, lesson.audienceOverride, lesson.id, lesson.status, lesson.suggestedAssessments, lesson.targetAudience, lesson.title, showPart, t, videos]);
 
 
   // The course-level save bar saved this lesson's draft: show the saved parts.

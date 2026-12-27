@@ -120,6 +120,7 @@ export const lessonSchema = z.object({
   phase: z.string().nullable().optional(),
   askLimit: z.number().int().catch(20),
   narrationVoice: z.string().nullable().catch(null),
+  dueAt: date.nullable().catch(null),
   references: z.array(z.object({ documentId: z.uuid(), fromUnit: z.number(), toUnit: z.number(), showDuringExplanation: z.boolean().default(false) })),
   partCount: z.number(),
   updatedAt: date,

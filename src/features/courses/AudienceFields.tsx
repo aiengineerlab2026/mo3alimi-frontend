@@ -71,6 +71,7 @@ export function CourseAudienceFields({
   onLanguage,
   idPrefix = 'aud',
   disabled,
+  compact,
 }: {
   t: T;
   part: 'students' | 'style' | 'prereq';
@@ -82,6 +83,8 @@ export function CourseAudienceFields({
   onLanguage: (lang: 'ar' | 'en' | null) => void;
   idPrefix?: string;
   disabled?: boolean;
+  /** Leaves out the intro line (the new-course form keeps its basics short). */
+  compact?: boolean;
 }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle');
   const ready = value.targetAudience.trim().length >= 3;
@@ -119,7 +122,7 @@ export function CourseAudienceFields({
   }
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-subtle">{t.aud.hint}</p>
+      {compact ? null : <p className="text-sm text-subtle">{t.aud.hint}</p>}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={`${idPrefix}-target`}>{t.audience}</Label>
         <Textarea

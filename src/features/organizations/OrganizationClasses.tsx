@@ -267,15 +267,16 @@ export function OrganizationClasses({ t, initial }: { t: T; initial: Classes }) 
           );
         })}
         <li>
-          <button
+          <Button
             type="button"
+            variant="ghost"
             onClick={() => newDlg.current?.showModal()}
-            className="flex size-full min-h-40 flex-col items-center justify-center gap-2 rounded-[18px] border-2 border-dashed border-line text-sm font-medium text-subtle hover:border-brand-line hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
+            className="flex size-full min-h-40 whitespace-normal hover:bg-transparent flex-col items-center justify-center gap-2 rounded-[18px] border-2 border-dashed border-line text-sm font-medium text-subtle hover:border-brand-line hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
           >
             <Plus className="size-5" aria-hidden="true" />
             {data.classes.length ? t.newClass : t.noClasses}
             {data.classes.length ? null : <span className="max-w-64 text-center text-xs font-normal">{t.noClassesBody}</span>}
-          </button>
+          </Button>
         </li>
       </ul>
 
@@ -446,7 +447,7 @@ export function OrganizationClasses({ t, initial }: { t: T; initial: Classes }) 
             <ul className="-mx-1 flex max-h-64 flex-col overflow-y-auto">
               {found.map((u) => (
                 <li key={u.id}>
-                  <label className="flex cursor-pointer items-center gap-3 rounded-xl px-1 py-1.5 hover:bg-surface">
+                  <Label className="font-normal leading-[inherit] text-[length:inherit] select-auto flex cursor-pointer items-center gap-3 rounded-xl px-1 py-1.5 hover:bg-surface">
                     <input type="checkbox" checked={chosen.has(u.id)} onChange={() => toggle(u.id)} className="size-4 flex-none accent-brand" />
                     <span className="flex size-8 flex-none items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand" aria-hidden="true">
                       {u.displayName.slice(0, 1).toUpperCase()}
@@ -460,7 +461,7 @@ export function OrganizationClasses({ t, initial }: { t: T; initial: Classes }) 
                       </span>
                     </span>
                     {u.connected ? <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs text-success">{t.yourStudent}</span> : null}
-                  </label>
+                  </Label>
                 </li>
               ))}
             </ul>

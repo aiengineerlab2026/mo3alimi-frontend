@@ -196,10 +196,10 @@ export function LessonAssessments({ t, lang, courseId, lesson }: { t: T; lang: s
             <fieldset className="flex flex-wrap gap-3">
               <legend className="mb-1.5 text-sm font-medium">{a.types}</legend>
               {ASSESSMENT_Q_TYPES.map((ty) => (
-                <label key={ty} className="flex items-center gap-1.5 text-sm">
+                <Label key={ty} className="font-normal leading-[inherit] select-auto flex items-center gap-1.5 text-sm">
                   <input type="checkbox" className="size-4 accent-[var(--color-brand)]" checked={types.includes(ty)} onChange={(e) => setTypes((v) => (e.target.checked ? [...v, ty] : v.filter((x) => x !== ty)))} />
                   {a.qtype[ty]}
-                </label>
+                </Label>
               ))}
             </fieldset>
           </div>
@@ -393,10 +393,10 @@ function QuestionCard({ t, index, question, onDelete, onSaved }: { t: T; index: 
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <label className="flex items-center gap-1.5 text-sm">
+        <Label className="font-normal leading-[inherit] select-auto flex items-center gap-1.5 text-sm">
           {a.points}
           <Input type="number" min={0} max={100} value={q.points} onChange={(e) => setQ((x) => ({ ...x, points: Math.min(100, Math.max(0, Number(e.target.value) || 0)) }))} className="h-8 w-16 rounded-lg" />
-        </label>
+        </Label>
         <span className="ms-auto">
           <SaveState t={t} state={state} />
         </span>

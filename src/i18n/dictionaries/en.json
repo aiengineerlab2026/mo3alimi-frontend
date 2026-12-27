@@ -254,7 +254,8 @@
     "improveView": "View exercise",
     "nextSteps": "Next steps",
     "messageName": "Message {name}",
-    "actionFailed": "Something went wrong. Try again."
+    "actionFailed": "Something went wrong. Try again.",
+    "todayPill": "What should I do today?"
   },
   "workspace": {
     "comingTitle": "Coming in the next phase",
@@ -521,7 +522,8 @@
       "ASSESSMENT_NEEDS_CONTENT": "Generate the lesson first, or describe what the assessment should cover.",
       "ASSESSMENT_GENERATING": "This assessment is being generated.",
       "TOO_MANY_QUESTIONS": "An assessment can have up to 100 questions.",
-      "COURSE_EMPTY": "Add at least one lesson with parts before publishing."
+      "COURSE_EMPTY": "Add at least one lesson with parts before publishing.",
+      "DUE_IN_PAST": "The deadline must be in the future."
     },
     "dictate": "Dictate",
     "stopDictation": "Stop",
@@ -1060,7 +1062,43 @@
     "backToLessons": "Course lessons",
     "allCourses": "All courses",
     "grade": "Grade",
-    "gradePh": "e.g. Grade 4 (optional)"
+    "gradePh": "e.g. Grade 4 (optional)",
+    "lessonExams": "Exams for this lesson",
+    "lessonDueAt": "Deadline (optional)",
+    "lessonDueAtHint": "When learners should finish this lesson. The assistant uses it to plan their day.",
+    "allLessons": "All lessons",
+    "selectAllParts": "Select all parts",
+    "selectPart": "Select part {n}",
+    "deleteSelectedParts": "Delete selected ({n})",
+    "deleteSelectedPartsConfirm": "Delete {n} part(s)? This can't be undone.",
+    "keepOnePart": "A draft needs at least one part. Keep one, or discard the draft.",
+    "form": {
+      "titlePh": "Optional: AI names it from the content",
+      "topic": "Topic",
+      "topicPh": "e.g. Adding two numbers up to 100",
+      "refs": "Reference documents",
+      "storyPh": "The story or mechanism the explanation should follow…",
+      "withAssessment": "Also make an assessment",
+      "createLesson": "Create lesson",
+      "basics": "Basics",
+      "basicsIntro": "Fill in the basics. Open more options only if you need them.",
+      "optional": "optional",
+      "moreOptions": "More options · all optional",
+      "styleAi": "AI picks difficulty, vocabulary, depth and style",
+      "noneSet": "None set",
+      "images": "Logo and banner",
+      "imagesAi": "AI draws them from the title",
+      "description": "Description",
+      "empty": "Empty",
+      "slides": "Slides shown during the lesson",
+      "slidesHint": "PowerPoint, PDF, Word, text or image",
+      "topicHint": "required unless you attach documents",
+      "attachMore": "Attach more",
+      "assessmentHint": "A short quiz at the end of the lesson",
+      "storyTitle": "Teaching story",
+      "storyAi": "optional: AI writes one if empty",
+      "upload": "Upload"
+    }
   },
   "learning": {
     "badge": "Student preview",
@@ -1111,7 +1149,10 @@
     "clearNo": "Not yet, explain again",
     "answerPh": "Type your answer…",
     "answerSend": "Send answer",
-    "answerToContinue": "Answer the question above to continue"
+    "answerToContinue": "Answer the question above to continue",
+    "lessonExams": "Exam for this lesson",
+    "takeExam": "Take it",
+    "certificate": "Your certificate"
   },
   "settings": {
     "title": "Settings",
@@ -1245,7 +1286,19 @@
       "fair": "Fair"
     },
     "ratingSoFar": "{r} so far",
-    "evalParts": "{c} of {q} parts understood"
+    "evalParts": "{c} of {q} parts understood",
+    "certificate": {
+      "title": "Certificate of completion",
+      "certifies": "This certifies that",
+      "completed": "has completed the course",
+      "by": "by {name}",
+      "lessonsN": "{n} lessons",
+      "on": "Completed on {d}",
+      "number": "Certificate no. {n}",
+      "print": "Print or save as PDF",
+      "back": "My learning",
+      "view": "View certificate"
+    }
   },
   "exercises": {
     "title": "Exercises",
@@ -1786,7 +1839,32 @@
       "TOO_MANY_QUESTIONS": "An exam can have at most 100 questions.",
       "UNGRADED_ANSWERS": "Give marks to every answer before confirming.",
       "VALIDATION_ERROR": "Some details aren't valid. Check them and try again.",
-      "RATE_LIMITED": "Too many requests. Wait a moment."
-    }
+      "RATE_LIMITED": "Too many requests. Wait a moment.",
+      "MARKS_EXCEED": "That is more marks than the exam has left. Lower this question's marks or raise the exam grade.",
+      "MARKS_FULL": "Every mark of the exam is already given to a question. Raise the exam grade or lower a question's marks first."
+    },
+    "askDescription": "Describe the exam: what it covers and for whom. The AI uses this to write questions.",
+    "descriptionPh": "e.g. Fractions: equivalent fractions and comparing, Grade 4",
+    "skipDescription": "Skip",
+    "fromDescription": "Write from the description",
+    "fromDescriptionRequest": "Write questions that cover what the exam description says.",
+    "pickAbove": "Choose an option above",
+    "marksLeft": "Up to {n}",
+    "noMarksLeft": "No marks left",
+    "spreadMarks": "Spread marks evenly",
+    "copyQuestion": "Copy question",
+    "selectAll": "Select all",
+    "selectQuestion": "Select question {n}",
+    "deleteSelected": "Delete selected ({n})",
+    "deleteSelectedConfirm": "Delete {n} question(s)? This cannot be undone.",
+    "boardIntro": "Draft, then publish, then share to the library.",
+    "noPublished": "Publish a draft and it moves here.",
+    "inLibrary": "In library",
+    "byYou": "by you",
+    "byOwner": "by {name}",
+    "openResults": "Open results",
+    "pool": "Pick at random from",
+    "poolNone": "Keep all",
+    "references": "Base the questions on these documents"
   }
 }

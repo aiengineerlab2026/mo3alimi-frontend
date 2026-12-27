@@ -9,6 +9,7 @@ import { CourseCards } from '@/features/courses/CourseCards';
 import { listCourses } from '@/features/courses/server';
 import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
+import { Label } from '@/components/ui/label';
 
 const FILTERS = ['all', 'draft', 'published'] as const;
 
@@ -64,9 +65,9 @@ export default async function CoursesPage({ params, searchParams }: PageProps<'/
         <form role="search" action={`/${lang}/teacher/courses`} className="relative w-full sm:w-52">
           {status !== 'all' ? <input type="hidden" name="status" value={status} /> : null}
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-subtle" aria-hidden="true" />
-          <label htmlFor="course-search" className="sr-only">
+          <Label htmlFor="course-search" className="font-normal leading-[inherit] text-[length:inherit] select-auto sr-only">
             {t.searchCourses}
-          </label>
+          </Label>
           <Input
             id="course-search"
             type="search"

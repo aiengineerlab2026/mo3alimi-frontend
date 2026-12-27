@@ -8,6 +8,7 @@ import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff, ClientApiError } from './client-api';
 import { voiceSchema, type VoiceStatus } from './types';
 import { recordingToWav, toBase64 } from './wav-encode';
+import { Label } from '@/components/ui/label';
 
 type T = Dictionary['courses'];
 
@@ -108,11 +109,11 @@ export function VoiceSetup({ t, initial, lang, onChange }: { t: T; initial: Voic
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-ink-muted">{v.intro}</p>
-      <label className="flex items-start gap-2 text-sm">
+      <Label className="font-normal leading-[inherit] select-auto flex items-start gap-2 text-sm">
         {/* Native checkbox: Base UI's renders an inline style the nonce CSP blocks. */}
         <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 flex-none accent-brand" />
         {v.agree}
-      </label>
+      </Label>
       <RecordStep t={t} label={v.step1} lang={lang} script={script.consent} guide={v.guide} limits={LIMITS} disabled={!agree || busy} clip={clip} onClip={setClip} />
       {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
       <div className="flex flex-wrap gap-2">

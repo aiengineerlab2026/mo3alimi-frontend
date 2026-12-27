@@ -68,7 +68,7 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
     settings,
     primary: { href: `/${lang}/teacher/courses/new`, label: t.createCourse, icon: 'plus' },
     groups: [
-      { label: t.groupTeach, icon: 'book', items: [{ href: `/${lang}/teacher/courses`, label: t.courses, icon: 'book' }, { href: `/${lang}/teacher/exams`, label: t.exams, icon: 'exam' }, { href: `/${lang}/teacher/exercises`, label: t.exercises, icon: 'task' }] },
+      { label: t.groupTeach, icon: 'book', items: [{ href: `/${lang}/teacher/courses`, label: t.courses, icon: 'book' }, { href: `/${lang}/teacher/exams`, label: t.exams, icon: 'exam' }] },
       { label: t.groupPlatform, icon: 'chart', items: [{ href: b, label: t.overview, icon: 'chart' }, { href: `${b}/users`, label: t.users, icon: 'people' }] },
       { label: t.groupAi, icon: 'spark', items: [{ href: `${b}/ai-models`, label: t.aiModels, icon: 'spark' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/usage`, label: t.aiUsage, icon: 'prog' }] },
       { label: t.groupSecurity, icon: 'lock', items: [{ href: `${b}/audit`, label: t.audit, icon: 'task' }] },

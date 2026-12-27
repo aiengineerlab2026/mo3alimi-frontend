@@ -164,14 +164,15 @@ function Notes({ t }: { t: T }) {
               );
             })}
             <li className={notes.items.length ? '' : 'sm:col-span-2'}>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => inputRef.current?.focus()}
-                className="flex min-h-30 w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-line text-sm text-ink-muted transition-colors hover:border-brand-line hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
+                className="flex h-auto min-h-30 w-full whitespace-normal font-normal hover:bg-transparent flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-line text-sm text-ink-muted transition-colors hover:border-brand-line hover:text-brand focus-visible:outline-2 focus-visible:outline-brand"
               >
                 <Plus className="size-[22px]" aria-hidden="true" />
                 {notes.items.length ? t.newNote : t.empty}
-              </button>
+              </Button>
             </li>
           </ul>
         </div>

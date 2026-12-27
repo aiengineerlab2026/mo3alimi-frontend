@@ -36,3 +36,7 @@ export const getMembers = (id: string) => or404(authedFetch(`/api/v1/courses/${e
 export const getMyLearning = () => authedFetch('/api/v1/me/learning', learningListSchema);
 export const getMyInvites = () => authedFetch('/api/v1/me/invites', invitesSchema);
 export const getProfile = (id: string) => or404(authedFetch(`/api/v1/profiles/${encodeURIComponent(id)}`, profileSchema));
+
+const certificateSchema = z.object({ number: z.string(), learner: z.string(), course: z.string(), publisher: z.string(), lessons: z.number(), completedAt: z.coerce.date() });
+/** The caller's own completion certificate; 404 until they finish the course. */
+export const getCertificate = (courseId: string) => or404(authedFetch(`/api/v1/me/certificates/${encodeURIComponent(courseId)}`, certificateSchema));

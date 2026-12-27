@@ -14,6 +14,7 @@ import { bff, ClientApiError } from '@/features/courses/client-api';
 import { Icon } from '@/features/shell/icons';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { exerciseSchema, recipientsSchema, type Exercise, type Recipients } from './schemas';
+import { Label } from '@/components/ui/label';
 
 type T = Dictionary['exercises'];
 type Step = 'description' | 'focus' | 'course' | 'learners' | 'working' | 'draft' | 'failed' | 'assigned';
@@ -234,13 +235,13 @@ export function ExerciseCreateChat({ t, chat, lang }: { t: T; chat: Dictionary['
                   {m.id === lastId && step === 'learners' && course ? (
                     <fieldset className="flex flex-col gap-1.5 rounded-xl border border-line bg-panel p-3">
                       <legend className="sr-only">{t.askLearners}</legend>
-                      <label className="flex items-center gap-2 text-sm font-medium">
+                      <Label className="leading-[inherit] select-auto flex items-center gap-2 text-sm font-medium">
                         <input type="checkbox" className="size-4 accent-brand" checked={picked.size === course.learners.length} onChange={(e) => setPicked(new Set(e.target.checked ? course.learners.map((l) => l.id) : []))} />
                         {t.everyone}
-                      </label>
+                      </Label>
                       <div className="flex max-h-48 flex-col gap-1 overflow-y-auto ps-6">
                         {course.learners.map((l) => (
-                          <label key={l.id} className="flex items-center gap-2 text-sm">
+                          <Label key={l.id} className="font-normal leading-[inherit] select-auto flex items-center gap-2 text-sm">
                             <input
                               type="checkbox"
                               className="size-4 accent-brand"
@@ -255,7 +256,7 @@ export function ExerciseCreateChat({ t, chat, lang }: { t: T; chat: Dictionary['
                               }
                             />
                             <span dir="auto">{l.displayName}</span>
-                          </label>
+                          </Label>
                         ))}
                       </div>
                       <Button type="button" size="sm" disabled={busy || !picked.size} onClick={create} className="mt-1 self-start rounded-full">
@@ -307,9 +308,9 @@ export function ExerciseCreateChat({ t, chat, lang }: { t: T; chat: Dictionary['
           }}
           className="m-3 mt-1 cursor-text rounded-[18px] border-[1.5px] border-input bg-panel p-2 shadow-brand transition-shadow focus-within:border-brand focus-within:ring-3 focus-within:ring-ring/30"
         >
-          <label className="sr-only" htmlFor="m3-exercise-composer">
+          <Label className="font-normal leading-[inherit] text-[length:inherit] select-auto sr-only" htmlFor="m3-exercise-composer">
             {placeholder}
-          </label>
+          </Label>
           <Textarea
             id="m3-exercise-composer"
             ref={composer}

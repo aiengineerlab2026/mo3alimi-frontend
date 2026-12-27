@@ -330,7 +330,7 @@ function CourseImageField({ slot, label, src, busy, disabled, upload, generate, 
           )}
         </div>
         <div className="flex flex-col gap-1">
-          <input
+          <Input
             ref={input}
             type="file"
             accept={COURSE_IMAGE_ACCEPT}

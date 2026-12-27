@@ -3,11 +3,13 @@
 import { Captions, Eye, EyeOff, Film, Loader2, RefreshCw, RotateCw, Trash2, Upload, X } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { z } from 'zod';
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff, ClientApiError } from './client-api';
 import { partVideoSchema, VIDEO_ACCEPT, type PartVideo } from './types';
 import { UploadError, uploadChunks, xhrPutChunk } from './video-upload';
+import { Label } from '@/components/ui/label';
 
 type T = Dictionary['courses'];
 const DEFAULT_CHUNK = 6 * 1024 * 1024;
@@ -119,22 +121,22 @@ export function PartVideoManager({ t, lessonId, partKey, video, onChanged }: { t
 
   return (
     <div className="mt-3 flex flex-col gap-2 rounded-xl border border-line bg-white/60 p-2.5 dark:bg-panel">
-      <input
+      <Input
         ref={fileInput}
         type="file"
         accept={VIDEO_ACCEPT}
-        hidden
+        className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
           if (f) void start(f);
         }}
       />
-      <input
+      <Input
         ref={vttInput}
         type="file"
         accept=".vtt,text/vtt"
-        hidden
+        className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
@@ -191,10 +193,10 @@ export function PartVideoManager({ t, lessonId, partKey, video, onChanged }: { t
         </div>
       ) : null}
       {video && !uploading ? (
-        <label htmlFor={reqId} className="flex items-center gap-2 text-sm text-ink-muted">
+        <Label htmlFor={reqId} className="font-normal leading-[inherit] select-auto flex items-center gap-2 text-sm text-ink-muted">
           <input id={reqId} type="checkbox" checked={video.required} disabled={busy} onChange={(e) => void act(() => bff(`/videos/${video.id}`, partVideoSchema, { method: 'PATCH', body: { required: e.target.checked } }))} className="size-4 accent-brand" />
           {v.required}
-        </label>
+        </Label>
       ) : (
         <p className="text-xs text-subtle">{v.hint}</p>
       )}

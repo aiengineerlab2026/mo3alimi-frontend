@@ -5,6 +5,7 @@ import { IBM_Plex_Sans_Arabic, Inter, Readex_Pro } from 'next/font/google';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { ThemeProvider } from '@/components/ThemeProvider';
+import { TopLoader } from '@/components/TopLoader';
 import { dirOf, isLocale, locales } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 import { parseUi, THEME_COOKIE } from '@/lib/theme';
@@ -46,6 +47,7 @@ export default async function RootLayout({ children, params }: LayoutProps<'/[la
       className={`${plexArabic.variable} ${inter.variable} ${readex.variable} h-full antialiased${ui.mode === 'dark' ? ' dark' : ''}`}
     >
       <body className="min-h-full">
+        <TopLoader />
         {/* shadcn/Base UI components read direction from here (keyboard nav, sheet side) in RTL Arabic. */}
         <DirectionProvider direction={dirOf(lang)}>
           <ThemeProvider initial={ui} labels={theme}>

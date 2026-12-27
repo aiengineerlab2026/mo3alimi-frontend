@@ -15,6 +15,8 @@ export interface LessonSettings {
   askLimit: number;
   /** Narration voice override; null = the course's voice. */
   narrationVoice: string | null;
+  /** Optional deadline for learners (ISO); null = none. */
+  dueAt: string | null;
 }
 
 export interface LessonPartView {
@@ -34,6 +36,11 @@ export interface LessonPartView {
   material: 'diagram' | 'visual' | null;
 }
 
+export interface LessonExams {
+  heading: string;
+  items: { id: string; title: string; meta: string; href: string; published: boolean }[];
+}
+
 export interface LessonPartsOffer {
   busy: boolean;
   labels: {
@@ -47,6 +54,8 @@ export interface LessonPartsOffer {
     description: string;
     askLimit: string;
     askLimitHint: string;
+    dueAt: string;
+    dueAtHint: string;
     instructions: string;
     instructionsPh: string;
     generate: string;
@@ -62,6 +71,11 @@ export interface LessonPartsOffer {
     requireAttachment: string;
     attachmentNote: string;
     unusedVisuals: string; // "{names}"
+    selectAll: string;
+    selectPart: string; // "{n}"
+    deleteSelected: string; // "{n}"
+    deleteSelectedConfirm: string; // "{n}"
+    keepOnePart: string;
   };
   lang: 'ar' | 'en';
   /** The teacher has a cloned voice (labels the "My voice" option). */
@@ -74,12 +88,15 @@ export interface LessonPartsOffer {
   unusedVisuals: string[];
   diagrams: LessonDiagram[];
   parts: LessonPartView[];
+  /** Exams linked to this lesson, shown after its parts. */
+  exams?: LessonExams;
   settings: LessonSettings;
   /** Labels for the audience fields. */
   coursesT: Dictionary['courses'];
   suggestedAssessments: string[];
   save: (index: number, next: { title: string; content: string; question: string | null; attachmentRequired: boolean; diagramFocus: DiagramFocus | null; material: 'diagram' | 'visual' | null }) => Promise<void>;
-  remove: (index: number) => Promise<void>;
+  /** Removes these parts (by index); asks for confirmation itself. */
+  remove: (indexes: number[]) => Promise<void>;
   saveSettings: (next: LessonSettings) => Promise<void>;
   generateAssessment: (instructions: string) => Promise<void>;
   /** Opens the student preview at this part (clean session, real tutor). */

@@ -31,6 +31,7 @@ export type TeacherQuestion = z.output<typeof teacherQuestionSchema>;
 export const examSchema = z.object({
   id: z.uuid(),
   title: z.string(),
+  description: z.string().catch(''),
   language: lang,
   totalMarks: z.number(),
   marksUsed: z.number(),
@@ -58,6 +59,7 @@ export const examListSchema = z.object({
       title: z.string(),
       status,
       courseTitle: z.string().nullable(),
+      lessonId: z.uuid().nullable().catch(null),
       totalMarks: z.number(),
       questions: z.number(),
       dueAt: date.nullable(),
@@ -143,6 +145,7 @@ export const myExamsSchema = z.object({
       id: z.uuid(),
       title: z.string(),
       courseTitle: z.string().nullable(),
+      lessonId: z.uuid().nullable().catch(null),
       totalMarks: z.number(),
       questions: z.number(),
       dueAt: date.nullable(),
@@ -160,3 +163,15 @@ export const myExamsSchema = z.object({
 
 /** Marks shown with at most one decimal (matching gives halves). */
 export const marks = (n: number | null | undefined) => (n === null || n === undefined ? '–' : String(Math.round(n * 10) / 10));
+
+export const MAX_GENERATE = 20;
+/** "add 20 questions" / "أضف ٢٠ سؤالا" → 20 (capped); null when the request names no count. */
+export function askedCount(text: string): number | null {
+  const m = text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).match(/(\d+)\s*(?:\S+\s+)?(?:questions?|qs?\b|سؤال|أسئلة|اسئلة|اسئله|أسئله)/i);
+  return m ? Math.min(MAX_GENERATE, Math.max(1, Number(m[1]))) : null;
+}
+
+/** The AI may write up to this many and keep a random `count` of them. */
+export const MAX_POOL = 30;
+/** A course's reference documents the AI can ground questions in (only what the picker needs). */
+export const examDocumentsSchema = z.object({ items: z.array(z.object({ id: z.uuid(), fileName: z.string(), status: z.string() })) });

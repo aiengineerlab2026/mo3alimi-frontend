@@ -1,7 +1,7 @@
-import { ArrowLeft, ClipboardCheck } from 'lucide-react';
+import { ArrowLeft, BookOpen, CalendarClock, ClipboardCheck, Library, RotateCcw, Timer, Users } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ExamControls, ExamQuestions } from '@/features/exams/ExamActions';
+import { ExamControls, ExamQuestions, MarksSplit } from '@/features/exams/ExamActions';
 import { marks } from '@/features/exams/schemas';
 import { getExam, getExamOptions, getResults } from '@/features/exams/server';
 import { isLocale } from '@/i18n/config';
@@ -18,14 +18,13 @@ export default async function ExamPage({ params }: PageProps<'/[lang]/teacher/ex
   const results = exam.status === 'published' && !exam.template ? await getResults(examId) : null;
   const lessons = options.courses.find((c) => c.id === exam.course?.id)?.lessons ?? [];
   const date = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' });
-  const full = exam.marksUsed === exam.totalMarks;
   const facts = [
-    exam.course ? `${exam.course.title}${exam.lesson ? ` · ${exam.lesson.title}` : ''}` : t.noCourse,
-    exam.dueAt ? t.dueOn.replace('{d}', date.format(exam.dueAt)) : t.noDue,
-    exam.timeLimitMinutes ? t.minutesN.replace('{n}', String(exam.timeLimitMinutes)) : t.noLimit,
-    t.attemptsN.replace('{n}', String(exam.maxAttempts)),
-    exam.template ? t.libraryExam : exam.course ? (exam.recipients.length ? t.learnersN.replace('{n}', String(exam.recipients.length)) : t.everyone) : null,
-  ].filter(Boolean);
+    { icon: BookOpen, text: exam.course ? `${exam.course.title}${exam.lesson ? ` · ${exam.lesson.title}` : ''}` : t.noCourse },
+    { icon: CalendarClock, text: exam.dueAt ? t.dueOn.replace('{d}', date.format(exam.dueAt)) : t.noDue },
+    { icon: Timer, text: exam.timeLimitMinutes ? t.minutesN.replace('{n}', String(exam.timeLimitMinutes)) : t.noLimit },
+    { icon: RotateCcw, text: t.attemptsN.replace('{n}', String(exam.maxAttempts)) },
+    exam.template ? { icon: Library, text: t.libraryExam } : exam.course ? { icon: Users, text: exam.recipients.length ? t.learnersN.replace('{n}', String(exam.recipients.length)) : t.everyone } : null,
+  ].filter((f) => f !== null);
   const card = 'flex min-h-0 flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-card dark:bg-panel';
   const weak = (label: string, items: { key: string; label: string; accuracy: number }[]) =>
     items.length ? (
@@ -43,33 +42,35 @@ export default async function ExamPage({ params }: PageProps<'/[lang]/teacher/ex
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-6 lg:p-8">
-      <header className="flex flex-none flex-col gap-1.5">
+      <header className="flex flex-none flex-col gap-2.5">
         <Link href={`/${lang}/teacher/exams`} className="inline-flex items-center gap-1.5 text-sm text-subtle hover:underline">
           <ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden="true" />
           {t.back}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight break-words" dir="auto">
+          <h1 className="text-[26px] font-bold tracking-tight break-words" dir="auto">
             {exam.title}
           </h1>
-          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${exam.status === 'published' ? 'bg-success-soft text-success' : 'bg-field text-ink-muted'}`}>{t.status[exam.status]}</span>
+          <span className={`rounded-md px-2 py-0.5 text-[11.5px] font-medium ${exam.status === 'published' ? 'bg-success-soft text-success' : 'bg-field text-ink-muted'}`}>{t.status[exam.status]}</span>
           <div className="ms-auto">
             <ExamControls t={t} lang={lang} exam={exam} />
           </div>
         </div>
-        <p className="text-sm text-subtle" dir="auto">
-          {facts.join(' · ')}
-        </p>
-        <div className="flex items-center gap-2 text-sm">
-          <meter className="h-2 w-40" min={0} max={exam.totalMarks} value={exam.marksUsed} aria-label={t.marksMeter} />
-          <span className={full ? 'text-success' : 'text-ink-muted'}>{t.marksStatus.replace('{used}', String(exam.marksUsed)).replace('{total}', String(exam.totalMarks)).replace('{n}', String(exam.questions.length))}</span>
-        </div>
+        <ul className="flex flex-wrap gap-1.5">
+          {facts.map(({ icon: Icon, text }) => (
+            <li key={text} className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 text-[12.5px] dark:bg-panel" dir="auto">
+              <Icon className="size-3.5 text-subtle" aria-hidden="true" />
+              {text}
+            </li>
+          ))}
+        </ul>
+        <MarksSplit t={t} exam={exam} />
         {exam.generating ? <p className="text-sm text-violet">{t.generating}</p> : null}
       </header>
 
       <div className={`grid min-h-0 flex-1 gap-4 ${results ? 'lg:grid-cols-2' : ''}`}>
-        <section className={card} aria-labelledby="exam-questions">
-          <h2 id="exam-questions" className="flex-none font-semibold">
+        <section className="flex min-h-0 flex-col" aria-labelledby="exam-questions">
+          <h2 id="exam-questions" className="sr-only">
             {t.questions}
           </h2>
           <div className="min-h-0 flex-1 overflow-y-auto">

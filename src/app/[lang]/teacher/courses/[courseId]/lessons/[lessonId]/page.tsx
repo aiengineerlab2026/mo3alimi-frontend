@@ -6,14 +6,22 @@ import { LessonEditor } from '@/features/courses/LessonEditor';
 import { LessonReadOnly } from '@/features/courses/LessonReadOnly';
 import { CourseLessonsBridge } from '@/features/courses/LessonForms';
 import { getCourse, getLesson, getVoice } from '@/features/courses/server';
+import { listExams } from '@/features/exams/server';
 import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 
 export default async function LessonPage({ params }: PageProps<'/[lang]/teacher/courses/[courseId]/lessons/[lessonId]'>) {
   const { lang, courseId, lessonId } = await params;
   if (!isLocale(lang)) notFound();
-  const [{ courses: t, organizations }, { course, lessons }, detail, voice] = await Promise.all([getDictionary(lang), getCourse(courseId), getLesson(lessonId), getVoice()]);
+  const [{ courses: t, organizations, exams: x }, { course, lessons }, detail, voice, mine] = await Promise.all([getDictionary(lang), getCourse(courseId), getLesson(lessonId), getVoice(), listExams().catch(() => ({ items: [] }))]);
   if (detail.lesson.courseId !== course.id) notFound();
+  // The teacher's exams on this lesson, listed after its parts in the chat.
+  const exams = {
+    heading: t.lessonExams,
+    items: mine.items
+      .filter((e) => e.lessonId === lessonId)
+      .map((e) => ({ id: e.id, title: e.title, published: e.status === 'published', href: `/${lang}/teacher/exams/exam/${e.id}`, meta: [x.status[e.status], x.questionsN.replace('{n}', String(e.questions)), x.marksN.replace('{n}', String(e.totalMarks))].join(' · ') })),
+  };
   if (!detail.canEdit)
     return (
       <div className="flex h-full min-w-0 flex-col p-6 lg:p-8">
@@ -35,7 +43,7 @@ export default async function LessonPage({ params }: PageProps<'/[lang]/teacher/
     // Parts live in the chat; the workspace shows status (generating, failed) or the placeholder.
     <div className="flex h-full min-w-0 flex-col p-6 lg:p-8">
       <CourseSaveBar t={t} courseId={course.id} status={course.status} unsaved={lessons.filter((s) => s.status === 'review').length} />
-      <LessonEditor t={t} lang={lang} courseId={course.id} courseLang={course.language} courseTitle={course.title} hasVoice={!!voice.voice} initial={detail} />
+      <LessonEditor t={t} lang={lang} courseId={course.id} courseLang={course.language} courseTitle={course.title} hasVoice={!!voice.voice} exams={exams} initial={detail} />
     </div>
   );
 }

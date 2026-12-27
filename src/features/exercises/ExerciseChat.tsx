@@ -18,6 +18,7 @@ import { Icon } from '@/features/shell/icons';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { z } from 'zod';
 import { learnerExerciseSchema, percent, type LearnerExercise } from './schemas';
+import { Label } from '@/components/ui/label';
 
 type T = Dictionary['exercises'];
 
@@ -63,7 +64,7 @@ function MatchingForm({ t, lefts, rights, onSend }: { t: T; lefts: string[]; rig
       }}
     >
       {lefts.map((l, i) => (
-        <label key={i} className="flex flex-wrap items-center gap-2">
+        <Label key={i} className="font-normal leading-[inherit] text-[length:inherit] select-auto flex flex-wrap items-center gap-2">
           <span className="min-w-20 flex-1" dir="auto">
             {l}
           </span>
@@ -75,7 +76,7 @@ function MatchingForm({ t, lefts, rights, onSend }: { t: T; lefts: string[]; rig
               </NativeSelectOption>
             ))}
           </NativeSelect>
-        </label>
+        </Label>
       ))}
       <Button type="submit" size="sm" className="self-start rounded-full" disabled={m.some((v) => v < 0)}>
         <Check aria-hidden="true" />
@@ -370,9 +371,9 @@ export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dict
                 if (question.trim()) void ask(question.trim());
               }}
             >
-              <label className="sr-only" htmlFor="m3-exercise-ask">
+              <Label className="font-normal leading-[inherit] text-[length:inherit] select-auto sr-only" htmlFor="m3-exercise-ask">
                 {t.askPh}
-              </label>
+              </Label>
               <Input id="m3-exercise-ask" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={1000} placeholder={t.askPh} disabled={!!asking} className="h-9 flex-1 rounded-full" />
               <Button type="submit" size="icon-sm" className="rounded-full" disabled={!!asking || !question.trim()} aria-label={t.send}>
                 <Send className="rtl:-scale-x-100" aria-hidden="true" />
@@ -389,9 +390,9 @@ export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dict
           }}
           className="m-3 mt-1 cursor-text rounded-[18px] border-[1.5px] border-input bg-panel p-2 shadow-brand transition-shadow focus-within:border-brand focus-within:ring-3 focus-within:ring-ring/30"
         >
-          <label className="sr-only" htmlFor="m3-exercise-answer">
+          <Label className="font-normal leading-[inherit] text-[length:inherit] select-auto sr-only" htmlFor="m3-exercise-answer">
             {t.answerPh}
-          </label>
+          </Label>
           <Textarea
             id="m3-exercise-answer"
             ref={composer}

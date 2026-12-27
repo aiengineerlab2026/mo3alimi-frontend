@@ -11,6 +11,7 @@ import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff, bffUpload, ClientApiError } from './client-api';
 import { errText } from './CourseForms';
 import { documentListSchema, documentSchema, isImageKind, REF_ACCEPT, refFileProblem, type CourseDocument, type LessonRef, type SourceMode } from './types';
+import { Label } from '@/components/ui/label';
 
 type T = Dictionary['courses'];
 const fileSize = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
@@ -100,7 +101,7 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
 
   return (
     <div className="flex flex-col gap-3">
-      <label
+      <Label
         htmlFor={inputId}
         onDragOver={(e) => {
           e.preventDefault();
@@ -112,14 +113,14 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
           setDragging(false);
           void add(e.dataTransfer.files);
         }}
-        className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed px-4 py-5 text-center transition-colors ${dragging ? 'border-brand bg-brand-soft' : 'border-line bg-field hover:border-brand-line hover:bg-brand-soft/50'}`}
+        className={`font-normal leading-[inherit] text-[length:inherit] select-auto flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 border-dashed px-4 py-5 text-center transition-colors ${dragging ? 'border-brand bg-brand-soft' : 'border-line bg-field hover:border-brand-line hover:bg-brand-soft/50'}`}
       >
         <Upload className="size-6 text-brand" aria-hidden="true" />
         <span className="text-sm font-medium">
           {t.refs.drop} <span className="text-brand underline">{t.refs.browse}</span>
         </span>
         <span className="text-xs text-subtle">{t.refs.types}</span>
-        <input
+        <Input
           id={inputId}
           type="file"
           multiple
@@ -130,7 +131,7 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
             e.target.value = '';
           }}
         />
-      </label>
+      </Label>
 
       {uploads.length ? (
         <ul className="flex flex-col gap-1.5" aria-live="polite">
@@ -216,7 +217,7 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
                 {d.status === 'failed' && d.errorCode ? <p className="text-xs text-danger">{errText(t, new ClientApiError(422, d.errorCode))}</p> : null}
                 {ref && d.status === 'ready' && d.unitCount > 1 ? <RangePicker t={t} doc={d} value={ref} onChange={(patch) => setRange(d.id, patch)} /> : null}
                 {ref && d.status === 'ready' ? (
-                  <label className="flex items-start gap-2 ps-7 text-sm">
+                  <Label className="font-normal leading-[inherit] select-auto flex items-start gap-2 ps-7 text-sm">
                     <input
                       type="checkbox"
                       className="mt-0.5 size-4 flex-none accent-[var(--color-brand)]"
@@ -227,7 +228,7 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
                       <span className="block">{t.refs.showDuring}</span>
                       <span className="text-xs text-subtle">{t.refs.showDuringHint}</span>
                     </span>
-                  </label>
+                  </Label>
                 ) : null}
               </li>
             );
@@ -240,13 +241,13 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
           <fieldset className="flex flex-col gap-2 pt-1">
             <legend className="mb-1 text-sm font-medium">{t.refs.modeTitle}</legend>
             {(['references_and_general', 'references_only'] as const).map((m) => (
-              <label key={m} className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm ${selection.mode === m ? 'border-brand-line bg-brand-soft/40' : 'border-line'}`}>
+              <Label key={m} className={`font-normal leading-[inherit] select-auto flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 text-sm ${selection.mode === m ? 'border-brand-line bg-brand-soft/40' : 'border-line'}`}>
                 <input type="radio" name={`${inputId}-mode`} className="mt-0.5 accent-[var(--color-brand)]" checked={selection.mode === m} onChange={() => selection.onModeChange(m)} />
                 <span>
                   <span className="block font-medium">{m === 'references_only' ? t.refs.modeOnly : t.refs.modeMix}</span>
                   <span className="text-xs text-subtle">{m === 'references_only' ? t.refs.modeOnlyHint : t.refs.modeMixHint}</span>
                 </span>
-              </label>
+              </Label>
             ))}
           </fieldset>
         ) : (
