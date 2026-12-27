@@ -18,7 +18,6 @@ import { Logo } from '@/components/brand/Logo';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { Icon } from '@/features/shell/icons';
 import { PreviewPills, LessonActionCard, type LessonActions } from '@/features/shell/PreviewPills';
-import { useCourseLessonsOffer } from '@/features/shell/course-lessons-offer';
 import { useLessonPartsOffer, type LessonExams } from '@/features/shell/lesson-parts-offer';
 import { ImprovementPills, suggestionSchema, type Suggestion } from '@/features/chat/ImprovementPills';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
@@ -35,7 +34,7 @@ import { VoiceSelect } from '@/features/courses/CourseForms';
 import { isImageKind, type DiagramFocus } from '@/features/courses/types';
 
 type Role = 'admin' | 'teacher' | 'student' | 'organization';
-export type LessonChatTool = 'settings' | 'assessment' | 'pickLesson' | null;
+export type LessonChatTool = 'settings' | 'assessment' | null;
 interface Msg {
   id: string;
   role: 'user' | 'assistant';
@@ -254,7 +253,6 @@ export function ChatPanel({
   const empty = role === 'student' ? t.emptyStudent : t.emptyAdmin;
   const label = guest ? guest.t.guide : role === 'student' ? t.tutor : t.assistant;
   const lessonParts = useLessonPartsOffer();
-  const courseLessons = useCourseLessonsOffer();
   const quiet = messages.length === 0 && !lessonParts?.parts.length && !lessonParts?.exams?.items.length && !lessonTool && !intro;
 
   return (
@@ -309,10 +307,7 @@ export function ChatPanel({
         ) : null}
         {lessonParts?.parts.length ? <LessonPartMessages offer={lessonParts} cancelLabel={t.cancel} /> : null}
         {lessonParts?.exams?.items.length ? <LessonExamCards exams={lessonParts.exams} /> : null}
-        {lessonTool === 'pickLesson' && courseLessons ? (
-          <LessonPickForm offer={courseLessons} cancelLabel={t.cancel} onClose={() => onLessonTool?.(null)} />
-        ) : null}
-        {lessonParts && lessonTool && lessonTool !== 'pickLesson' ? (
+        {lessonParts && lessonTool ? (
           <LessonToolForm
             key={lessonTool}
             offer={lessonParts}
@@ -966,42 +961,6 @@ const TONES = {
   content: { icon: BookOpen, block: 'bg-brand-soft', pill: 'bg-brand', text: 'text-brand-strong', correct: 'border-brand bg-brand-soft/60' },
 } as const;
 
-function LessonPickForm({
-  offer,
-  cancelLabel,
-  onClose,
-}: {
-  offer: NonNullable<ReturnType<typeof useCourseLessonsOffer>>;
-  cancelLabel: string;
-  onClose: () => void;
-}) {
-  return (
-    <div className="mb-4">
-      <Assistant label={offer.pickLabel}>
-        <ul className="flex flex-col gap-1.5">
-          {offer.items.map((s) => (
-            <li key={s.id}>
-              <Button variant="ghost"
-                type="button"
-                onClick={() => {
-                  onClose();
-                  offer.open(s.id);
-                }}
-                className="h-auto w-full justify-start rounded-xl border border-line bg-panel px-3 py-2 text-start text-sm font-medium whitespace-normal break-words hover:bg-brand-soft focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-              >
-                {s.title.trim() || offer.untitled}
-              </Button>
-            </li>
-          ))}
-        </ul>
-        <Button type="button" size="sm" variant="ghost" onClick={onClose} className="mt-2 rounded-xl">
-          {cancelLabel}
-        </Button>
-      </Assistant>
-    </div>
-  );
-}
-
 function LessonToolForm({
   offer,
   tool,
@@ -1010,7 +969,7 @@ function LessonToolForm({
   onClose,
 }: {
   offer: NonNullable<ReturnType<typeof useLessonPartsOffer>>;
-  tool: Exclude<LessonChatTool, 'pickLesson' | null>;
+  tool: Exclude<LessonChatTool, null>;
   saveLabel: string;
   cancelLabel: string;
   onClose: () => void;

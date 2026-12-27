@@ -29,7 +29,7 @@ test('signed-out users are sent to login; BFF refuses without a session', async 
 
 test('teacher registers, sees the 3-panel workspace, and chat reports AI not configured', async ({ page }) => {
   await register(page, 'teacher');
-  await expect(page.getByRole('navigation', { name: 'Home' }).getByRole('link', { name: 'Create course' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'Create course' }).first()).toBeVisible();
   await expect(page.getByRole('region', { name: 'Assistant' })).toBeVisible();
   await page.getByLabel(/Describe the course/).fill('Hello');
   await page.getByRole('button', { name: 'Send' }).click();

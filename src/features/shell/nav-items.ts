@@ -36,7 +36,6 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
   if (role === 'teacher')
     return {
       settings,
-      primary: { href: `${b}/courses/new`, label: t.createCourse, icon: 'plus' },
       groups: [
         { label: t.groupTeach, icon: 'book', items: [{ href: b, label: t.home, icon: 'home' }, { href: `${b}/courses`, label: t.courses, icon: 'book' }, { href: `${b}/prompts`, label: t.prompts, icon: 'info' }, { href: `${b}/students`, label: t.students, icon: 'people' }] },
         { label: t.groupAssess, icon: 'exam', items: [{ href: `${b}/exams`, label: t.exams, icon: 'exam' }, { href: `${b}/exercises`, label: t.exercises, icon: 'task' }, { href: `${b}/question-bank`, label: t.questionBank, icon: 'task' }, { href: `${b}/grading`, label: t.grading, icon: 'spark' }] },
@@ -48,7 +47,6 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
   if (role === 'organization')
     return {
       settings,
-      primary: { href: `/${lang}/teacher/courses/new`, label: t.createCourse, icon: 'plus' },
       groups: [
         { label: t.groupOrganization, icon: 'grid', items: [{ href: b, label: t.teachers, icon: 'people' }, { href: `${b}/classes`, label: t.classes, icon: 'grid' }, { href: `${b}/students`, label: t.orgStudents, icon: 'people' }, { href: `/${lang}/teacher/courses`, label: t.courses, icon: 'book' }, { href: `/${lang}/teacher/exams`, label: t.exams, icon: 'exam' }, { href: `/${lang}/teacher/exercises`, label: t.exercises, icon: 'task' }] },
         community,
@@ -66,7 +64,6 @@ export function navFor(role: Role, lang: string, t: Dictionary['nav']): { primar
   // Admins author library courses with the teacher course builder (the backend scopes them to their own courses).
   return {
     settings,
-    primary: { href: `/${lang}/teacher/courses/new`, label: t.createCourse, icon: 'plus' },
     groups: [
       { label: t.groupTeach, icon: 'book', items: [{ href: `/${lang}/teacher/courses`, label: t.courses, icon: 'book' }, { href: `/${lang}/teacher/exams`, label: t.exams, icon: 'exam' }] },
       { label: t.groupPlatform, icon: 'chart', items: [{ href: b, label: t.overview, icon: 'chart' }, { href: `${b}/users`, label: t.users, icon: 'people' }] },

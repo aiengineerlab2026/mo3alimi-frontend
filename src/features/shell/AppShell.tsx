@@ -29,7 +29,7 @@ interface Props {
   roleLabel?: string;
   /** Signed-out visitors: sign-up call to action instead of the account block. */
   guest?: { signUpHref: string; signInHref: string; t: { signUpFree: string; signIn: string; createAccount: string; keepTitle: string; keepBody: string } };
-  nav: { primary?: NavItem; groups: NavGroup[]; settings?: NavItem };
+  nav: { groups: NavGroup[]; settings?: NavItem };
   homeHref: string;
   chat?: ReactNode;
   children: ReactNode;
@@ -163,17 +163,6 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
       ) : null}
       {guest ? null : (
         <>
-          {/* Main action as the saffron button, then New chat as a plain row. */}
-          {nav.primary ? (
-            <Link
-              href={nav.primary.href}
-              title={collapsed ? nav.primary.label : undefined}
-              className={cn('flex h-[42px] flex-none items-center justify-center gap-2 rounded-xl bg-amber text-[15px] font-medium text-ink hover:bg-amber/90', onNav)}
-            >
-              <Icon name={nav.primary.icon} size={18} />
-              {collapsed ? <span className="sr-only">{nav.primary.label}</span> : nav.primary.label}
-            </Link>
-          ) : null}
           {/* New chat keeps the page you're on: only the chat panel starts over. */}
           <NavLink item={{ href: `${path}?c=new`, label: t.nav.newChat, icon: 'chat' }} collapsed={collapsed} active={false} />
         </>

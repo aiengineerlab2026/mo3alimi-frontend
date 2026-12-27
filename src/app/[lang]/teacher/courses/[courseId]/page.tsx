@@ -1,13 +1,14 @@
-import { ChevronLeft, ClipboardList, FileText, Layers, Settings, Users } from 'lucide-react';
+import { ChevronLeft, ClipboardList, FileText, Layers, Plus, Settings, Users } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { cn } from 'cn';
+import { buttonVariants } from '@/components/ui/button';
 import { EmptyState, Page } from '@/components/page-layout';
 import { CourseSharing } from '@/features/courses/CommunityActions';
 import { CourseSaveBar } from '@/features/courses/CourseSaveBar';
 import { CourseSettingsForm } from '@/features/courses/CourseForms';
 import { CourseReferences } from '@/features/courses/References';
-import { CourseLessonsBridge, LessonList } from '@/features/courses/LessonForms';
+import { LessonList } from '@/features/courses/LessonForms';
 import { getCourse, getMembers, getVoice, listCourseAssessments } from '@/features/courses/server';
 import { CourseStaff } from '@/features/organizations/OrganizationActions';
 import { getCourseStaff } from '@/features/organizations/server';
@@ -43,14 +44,6 @@ export default async function CourseBuilder({ params, searchParams }: PageProps<
 
   return (
     <Page>
-      <CourseLessonsBridge
-        lang={lang}
-        courseId={course.id}
-        untitled={t.untitledLesson}
-        pickLabel={t.pickLesson}
-        lessons={lessons.map((s) => ({ id: s.id, title: s.title }))}
-        canEdit={canEdit}
-      />
       <header className="mb-5 flex flex-col gap-1">
         <Link href={course.access === 'viewer' ? `/${lang}/explore` : `/${lang}/teacher/courses`} className="flex items-center gap-1 self-start text-sm text-subtle hover:underline">
           <ChevronLeft className="size-4 rtl:-scale-x-100" aria-hidden="true" />
@@ -78,6 +71,12 @@ export default async function CourseBuilder({ params, searchParams }: PageProps<
 
       {tab === 'lessons' ? (
         <div className="flex flex-col gap-4">
+          {canEdit ? (
+            <Link href={`${base}/lessons/new`} className={cn(buttonVariants(), 'h-[38px] self-end rounded-[10px] px-3.5 shadow-brand')}>
+              <Plus aria-hidden="true" />
+              {t.addLesson}
+            </Link>
+          ) : null}
           {lessons.length ? <LessonList t={t} lang={lang} courseId={course.id} lessons={lessons} canEdit={canEdit} /> : <EmptyState title={t.noLessons} body={t.noLessonsBody} />}
         </div>
       ) : tab === 'references' ? (

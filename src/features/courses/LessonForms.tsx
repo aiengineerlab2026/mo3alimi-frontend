@@ -3,50 +3,15 @@
 import { ArrowDown, ArrowUp, Copy, Pencil, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import type { Dictionary } from '@/i18n/get-dictionary';
-import { setCourseLessonsOffer } from '@/features/shell/course-lessons-offer';
 import { bff } from './client-api';
 import { lessonSchema, type Lesson } from './types';
 
 type T = Dictionary['courses'];
-
-/** Publishes this course's lessons to the chat so Edit lesson can open one. */
-export function CourseLessonsBridge({
-  lang,
-  courseId,
-  untitled,
-  pickLabel,
-  lessons,
-  canEdit = true,
-}: {
-  lang: string;
-  courseId: string;
-  untitled: string;
-  pickLabel: string;
-  lessons: { id: string; title: string }[];
-  canEdit?: boolean;
-}) {
-  const router = useRouter();
-  useEffect(() => {
-    setCourseLessonsOffer({
-      canEdit,
-      untitled,
-      pickLabel,
-      items: lessons,
-      open: (id) => {
-        if (!lessons.some((s) => s.id === id)) return;
-        window.dispatchEvent(new Event('m3:show-chat'));
-        router.push(`/${lang}/teacher/courses/${courseId}/lessons/${encodeURIComponent(id)}`);
-      },
-    });
-    return () => setCourseLessonsOffer(null);
-  }, [canEdit, courseId, lang, pickLabel, router, lessons, untitled]);
-  return null;
-}
 
 const STATUS_TONE: Record<Lesson['status'], string> = {
   draft: 'bg-field text-ink-muted',
