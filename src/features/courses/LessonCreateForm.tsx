@@ -143,11 +143,11 @@ export function LessonCreateForm({ t, lang, courseId }: { t: T; lang: string; co
           <h2 id="nl-what" className="mb-3 text-base font-semibold">{t.lessonDesc}</h2>
           <ol className="flex flex-col">
             <Step n={1} title={t.lessonTitle} hint={t.form.optional} htmlFor="nl-title">
-              <Input id="nl-title" maxLength={200} value={v.title} disabled={busy} placeholder={t.form.titlePh} onChange={(e) => setV({ ...v, title: e.target.value })} className="h-10 rounded-xl border-[#E3DCCD] dark:border-line" dir="auto" />
+              <Input id="nl-title" maxLength={200} value={v.title} disabled={busy} placeholder={t.form.titlePh} onChange={(e) => setV({ ...v, title: e.target.value })} className="[unicode-bidi:plaintext] h-10 rounded-xl border-[#E3DCCD] dark:border-line" />
             </Step>
             <Step n={2} title={t.form.topic} hint={t.form.topicHint} htmlFor="nl-desc">
               <div className="relative">
-                <Textarea id="nl-desc" rows={2} maxLength={6000} value={v.description} disabled={busy} placeholder={t.form.topicPh} onChange={(e) => setV({ ...v, description: e.target.value })} className="min-h-16 rounded-xl border-[#E3DCCD] dark:border-line pe-12" dir="auto" />
+                <Textarea id="nl-desc" rows={2} maxLength={6000} value={v.description} disabled={busy} placeholder={t.form.topicPh} onChange={(e) => setV({ ...v, description: e.target.value })} className="[unicode-bidi:plaintext] min-h-16 rounded-xl border-[#E3DCCD] dark:border-line pe-12" />
                 <div className="absolute end-2 bottom-2 flex items-center gap-1">
                   <MicButton labels={mic} disabled={busy} onText={(x) => setV((cur) => ({ ...cur, description: cur.description ? `${cur.description} ${x}` : x }))} className="size-[30px] rounded-full bg-[#F3F5F9] text-ink-muted dark:bg-surface" />
                 </div>
@@ -196,7 +196,7 @@ export function LessonCreateForm({ t, lang, courseId }: { t: T; lang: string; co
             </Step>
             <Step n={4} title={t.form.storyTitle} hint={t.form.storyAi} htmlFor="nl-story-text">
               <div className="relative">
-                <Textarea id="nl-story-text" rows={2} maxLength={4000} value={v.story} disabled={busy} placeholder={t.form.storyPh} onChange={(e) => setV({ ...v, story: e.target.value })} className="min-h-14 rounded-xl border-[#E3DCCD] dark:border-line pe-12" dir="auto" />
+                <Textarea id="nl-story-text" rows={2} maxLength={4000} value={v.story} disabled={busy} placeholder={t.form.storyPh} onChange={(e) => setV({ ...v, story: e.target.value })} className="[unicode-bidi:plaintext] min-h-14 rounded-xl border-[#E3DCCD] dark:border-line pe-12" />
                 <div className="absolute end-2 bottom-2 flex items-center gap-1">
                   <MicButton labels={mic} disabled={busy} onText={(x) => setV((cur) => ({ ...cur, story: cur.story ? `${cur.story} ${x}` : x }))} className="size-[30px] rounded-full bg-[#F3F5F9] text-ink-muted dark:bg-surface" />
                 </div>
