@@ -1,26 +1,27 @@
 'use client';
 
-import { Bold, BookOpen, CalendarCheck, Check, ChevronDown, ChevronRight, CircleAlert, ClipboardCheck, CircleHelp, Eye, FileImage, GraduationCap, ImageOff, Italic, List, ListOrdered, ListChecks, Paperclip, Pencil, PenLine, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, X } from 'lucide-react';
+import { Bold, BookOpen, CalendarCheck, Check, ChevronDown, ChevronRight, CircleAlert, ClipboardCheck, CircleHelp, Eye, FileImage, GraduationCap, History, ImageOff, Italic, List, ListOrdered, ListChecks, MessageSquarePlus, Paperclip, Pencil, PenLine, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, X } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ChatMessage } from '@/components/chat-message';
 import { NativeSwitch } from '@/components/native-switch';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Logo } from '@/components/brand/Logo';
+import { GrowingBook, Logo } from '@/components/brand/Logo';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { Icon } from '@/features/shell/icons';
 import { PreviewPills, LessonActionCard, type LessonActions } from '@/features/shell/PreviewPills';
 import { useLessonPartsOffer, type LessonExams } from '@/features/shell/lesson-parts-offer';
 import { ImprovementPills, suggestionSchema, type Suggestion } from '@/features/chat/ImprovementPills';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
+import { useChatTitle } from '@/features/chat/ChatHistory';
 import { chatsChanged, resetChat, useLive } from '@/features/chat/live-chat';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
@@ -79,16 +80,6 @@ interface Guest {
   t: Dictionary['public'];
 }
 
-/** A task card on the teacher's empty chat: opens a page or prefills the composer. */
-export interface ChatSuggestion {
-  title: string;
-  sub: string;
-  icon: React.ComponentType<{ className?: string }>;
-  tone: string;
-  href?: string;
-  prompt?: string;
-}
-
 const noop = () => () => {};
 /** Local hour on the client; null on the server so the greeting never mismatches during hydration. */
 const useHour = () => useSyncExternalStore(noop, () => new Date().getHours(), () => null);
@@ -121,7 +112,7 @@ export function ChatPanel({
   /** An assistant message shown first (e.g. the create-course form); hides the empty state. */
   intro?: React.ReactNode;
   /** Teacher empty state: greeting plus task cards. */
-  welcome?: { name: string; suggestions: ChatSuggestion[] };
+  welcome?: { name: string };
   lessonTool?: LessonChatTool;
   onLessonTool?: (tool: LessonChatTool) => void;
 }) {
@@ -129,6 +120,7 @@ export function ChatPanel({
   const router = useRouter();
   // Kept outside the panel (live-chat), so changing the page never changes the conversation shown here.
   const [conversationId, setConversationId] = useLive<'conversationId'>('conversationId');
+  const chatTitle = useChatTitle(guest ? null : conversationId);
   const [messages, setMessages] = useLive<'messages', Msg[]>('messages');
   const [input, setInput] = useState('');
   const [busy, setBusy] = useLive<'busy'>('busy');
@@ -257,35 +249,30 @@ export function ChatPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className={cn('flex flex-none items-center gap-2.5 px-4 pt-3 pb-1', header && 'pb-2')}>
-        <Logo size="sm" iconOnly />
-        {header}
+      <header className={cn('flex flex-none items-center gap-2.5 px-4 pt-3 pb-1', (header || (messages.length && !guest)) && 'pb-2')}>
+        {!header && messages.length && !guest ? (
+          <ChatHeader t={t} title={chatTitle} messages={messages} />
+        ) : (
+          <>
+            <Logo size="sm" iconOnly />
+            {header}
+          </>
+        )}
       </header>
       <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pt-3" aria-live="polite">
         {/* The gap above the composer: padding on a non-shrinking inner box, so it always follows the last message. */}
         <div className="flex min-h-full flex-[1_0_auto] flex-col pb-6">
-          {quiet && role === 'teacher' && !guest ? (
-          welcome ? (
-            <TeacherWelcome
-              t={t}
-              welcome={welcome}
-              onPrompt={(text) => {
-                setInput(text);
-                composer.current?.focus();
-              }}
-            />
-          ) : (
-            <div className="flex min-h-0 flex-1 items-center justify-center">
-              <div className="flex items-center gap-3">
-                <Logo size="lg" iconOnly />
-                <h1 className="text-2xl font-semibold tracking-tight text-pretty">{t.welcome}</h1>
-              </div>
-            </div>
-          )
-        ) : null}
-        {quiet && (guest || (role !== 'teacher' && role !== 'guest')) ? (
-          <div className="flex flex-col gap-3 pt-6">
-            {guest ? (
+          {quiet && !guest && role !== 'guest' ? (
+            welcome ? (
+              <TeacherWelcome t={t} welcome={welcome} />
+            ) : role === 'teacher' ? (
+              <WelcomeCard title={t.welcome} />
+            ) : (
+              <WelcomeCard kicker={t.welcome} title={empty} small />
+            )
+          ) : null}
+          {quiet && guest ? (
+            <div className="flex flex-col gap-3 pt-6">
               <div className="flex flex-col items-center gap-2.5 pt-3 pb-2 text-center">
                 <span className="flex size-16 items-center justify-center rounded-[20px] bg-brand-soft text-brand shadow-card ring-1 ring-brand-line/40">
                   <Icon name="compass" size={28} />
@@ -293,13 +280,8 @@ export function ChatPanel({
                 <h1 className="text-[30px] font-semibold tracking-tight">{guest.t.askTitle}</h1>
                 <p className="text-[15px] text-subtle">{guest.t.askSub}</p>
               </div>
-            ) : (
-              <Assistant label={label}>
-                <p className="m3-prose text-[15px]">{empty}</p>
-              </Assistant>
-            )}
-          </div>
-        ) : null}
+            </div>
+          ) : null}
         {intro ? (
           <div className="mb-4">
             <Assistant label={label}>{intro}</Assistant>
@@ -501,9 +483,6 @@ export function ChatPanel({
             </Button>
           )}
         </div>
-        <span data-composer-pad className="truncate text-center text-xs text-subtle">
-          {t.enterHint}
-        </span>
       </form>
     </div>
   );
@@ -1189,44 +1168,60 @@ function ProgressDonut({ c, t }: { c: ProgressBlock; t: Dictionary['chat'] }) {
   );
 }
 
-function TeacherWelcome({ t, welcome, onPrompt }: { t: Dictionary['chat']; welcome: NonNullable<Parameters<typeof ChatPanel>[0]['welcome']>; onPrompt: (text: string) => void }) {
+/** Header once the chat has messages: when it started and how long it is above its AI title, then History and New. */
+function ChatHeader({ t, title, messages }: { t: Dictionary['chat']; title: string; messages: Msg[] }) {
+  const path = usePathname();
+  const lang = path.split('/')[1] ?? 'en';
+  const first = messages.find((m) => m.at)?.at;
+  const day = !first || new Date(first).toDateString() === new Date().toDateString() ? t.today : new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(first);
+  const count = t.messageCount.replace('{n}', new Intl.NumberFormat(lang).format(messages.filter((m) => m.content).length));
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2.5 border-b border-[#E1E6EE] pb-2.5 dark:border-line">
+      <span className="flex size-[38px] flex-none items-center justify-center rounded-xl bg-white dark:bg-panel" aria-hidden="true">
+        <GrowingBook size={22} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-[11.5px] text-subtle">
+          {day} · {count}
+        </span>
+        <h2 className="truncate text-[15px] font-semibold" dir="auto" title={title || t.newChat}>
+          {title || t.newChat}
+        </h2>
+      </span>
+      <Link href={`/${lang}/chats`} aria-label={t.history} title={t.history} className={cn(buttonVariants({ variant: 'ghost', size: 'icon' }), 'size-[34px] rounded-[10px]')}>
+        <History aria-hidden="true" />
+      </Link>
+      {/* Same as the sidebar's New chat: the page stays, only the chat panel starts over. */}
+      <Link href={`${path}?c=new`} scroll={false} className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-[34px] rounded-[10px] border-[#DFE4EC] bg-white px-3 dark:bg-panel')}>
+        <MessageSquarePlus aria-hidden="true" />
+        {t.newShort}
+      </Link>
+    </div>
+  );
+}
+
+function TeacherWelcome({ t, welcome }: { t: Dictionary['chat']; welcome: NonNullable<Parameters<typeof ChatPanel>[0]['welcome']> }) {
   const hour = useHour();
   const greet = hour === null ? t.welcome : (hour < 12 ? t.greetMorning : hour < 18 ? t.greetAfternoon : t.greetEvening).replace('{name}', welcome.name);
-  const card = 'flex h-auto flex-col items-start justify-start gap-2.5 font-normal whitespace-normal rounded-[18px] border border-line bg-white p-4 dark:bg-panel text-start shadow-card transition-[box-shadow,translate] hover:shadow-lift focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-safe:hover:-translate-y-0.5';
+  return <WelcomeCard kicker={greet} title={t.welcomeAsk} />;
+}
+
+/** Empty-chat placeholder (design "Welcome card"): logo and greeting on a soft card, a large faded logo in the corner. */
+function WelcomeCard({ kicker, title, small }: { kicker?: string; title: string; small?: boolean }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col justify-center gap-5">
-      <div className="flex flex-col gap-2">
-        <p className="font-medium text-brand">{greet}</p>
-        <h1 className="text-[28px] leading-tight font-semibold tracking-tight text-pretty">{t.welcomeAsk}</h1>
+    <div className="flex min-h-0 flex-1 flex-col justify-center">
+      <div className="relative flex flex-col gap-3.5 overflow-hidden rounded-[26px] bg-[linear-gradient(160deg,#FFFFFF,#F4F7FE)] px-6 py-7 shadow-[0_1px_2px_rgb(20_26_38/.04),0_20px_40px_-28px_rgb(36_86_214/.45)] dark:bg-none dark:bg-panel">
+        <span className="pointer-events-none absolute -end-10 -bottom-12 opacity-[.08]" aria-hidden="true">
+          <GrowingBook size={220} />
+        </span>
+        <span className="flex size-14 flex-none items-center justify-center rounded-2xl bg-white shadow-[0_10px_24px_-12px_rgb(36_86_214/.5)] dark:bg-surface" aria-hidden="true">
+          <GrowingBook size={44} />
+        </span>
+        <div className="relative flex flex-col gap-1">
+          {kicker ? <p className="font-medium text-brand">{kicker}</p> : null}
+          <h1 className={cn('leading-[1.2] font-bold tracking-[-0.02em] text-pretty', small ? 'text-xl' : 'text-[28px]')}>{title}</h1>
+        </div>
       </div>
-      <ul className="grid grid-cols-2 gap-2.5">
-        {welcome.suggestions.map((s) => {
-          const body = (
-            <>
-              <span className={cn('flex size-[38px] items-center justify-center rounded-xl', s.tone)}>
-                <s.icon className="size-5" />
-              </span>
-              <span className="flex flex-col gap-0.5">
-                <strong className="text-[15px] font-semibold">{s.title}</strong>
-                <span className="text-[13px] text-subtle">{s.sub}</span>
-              </span>
-            </>
-          );
-          return (
-            <li key={s.title} className="flex">
-              {s.href ? (
-                <Link href={s.href} className={cn(card, 'flex-1')}>
-                  {body}
-                </Link>
-              ) : (
-                <Button variant="ghost" type="button" className={cn(card, 'flex-1')} onClick={() => onPrompt(s.prompt ?? s.title)}>
-                  {body}
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
     </div>
   );
 }

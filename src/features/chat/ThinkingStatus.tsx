@@ -1,20 +1,20 @@
-import { Loader2 } from 'lucide-react';
-import { GrowingBook } from '@/components/brand/Logo';
+import { Sparkles } from 'lucide-react';
 
-/** In-chat wait state: brand mark, short status with animated dots and a spinner; no provider name. */
+/** In-chat wait state: a small reply bubble with three bouncing dots where the answer will appear; no provider name. */
 export function ThinkingStatus({ label }: { label: string }) {
   return (
-    <div role="status" className="flex items-center gap-2.5 rounded-2xl bg-brand-soft px-3 py-2.5 text-brand">
-      <GrowingBook size={22} className="motion-safe:animate-pulse" />
-      <span className="flex min-w-0 flex-1 items-baseline gap-1 text-[15px] font-semibold tracking-tight">
-        {label}
-        <span className="flex gap-0.5" aria-hidden="true">
-          <span className="size-1 rounded-full bg-current motion-safe:animate-bounce" />
-          <span className="size-1 rounded-full bg-current motion-safe:animate-bounce motion-safe:[animation-delay:150ms]" />
-          <span className="size-1 rounded-full bg-current motion-safe:animate-bounce motion-safe:[animation-delay:300ms]" />
-        </span>
+    <div role="status" className="flex gap-2.5">
+      <span aria-hidden="true" className="flex size-8 flex-none items-center justify-center rounded-[10px] bg-[#E7EEFC] text-brand dark:bg-brand/20">
+        <Sparkles className="size-4" />
       </span>
-      <Loader2 className="size-4 flex-none motion-safe:animate-spin" aria-hidden="true" />
+      <div className="flex flex-col items-start gap-1">
+        <span className="text-[11.5px] text-subtle">{label}</span>
+        <span className="inline-flex h-10 items-center gap-[5px] rounded-2xl rounded-se-sm border border-line bg-white px-4 dark:bg-panel" aria-hidden="true">
+          <span className="m3-typing size-[7px] rounded-full bg-brand" />
+          <span className="m3-typing size-[7px] rounded-full bg-brand" />
+          <span className="m3-typing size-[7px] rounded-full bg-brand" />
+        </span>
+      </div>
     </div>
   );
 }

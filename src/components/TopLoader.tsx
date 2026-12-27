@@ -2,20 +2,21 @@
 
 import { useEffect, useRef } from 'react';
 
-/** Link prefetches are background work, not something the user waits for. */
-function isPrefetch(input: RequestInfo | URL, init?: RequestInit) {
+/**
+ * A page load: the App Router fetches the next page's RSC payload. Skips prefetches (background work) and refreshes
+ * (same URL as the page you're on, e.g. router.refresh after a save); API and Server Action calls carry no RSC header.
+ */
+function isNavigation(input: RequestInfo | URL, init?: RequestInit) {
   const h = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-  return h.has('next-router-prefetch');
-}
-
-function sameOrigin(input: RequestInfo | URL) {
-  const url = input instanceof Request ? input.url : String(input);
-  return new URL(url, location.href).origin === location.origin;
+  if (!h.has('rsc') || h.has('next-router-prefetch')) return false;
+  const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+  url.searchParams.delete('_rsc');
+  return url.origin === location.origin && url.pathname + url.search !== location.pathname + location.search;
 }
 
 /**
- * A page-wide progress bar at the top while any same-origin request is in flight: route changes (App Router loads
- * pages with fetch) and the BFF API calls. Shown only after 150 ms so quick requests don't flicker.
+ * A page-wide progress bar at the top while a new page loads (navigation only). Shown only after 150 ms so quick
+ * loads don't flicker.
  * The look lives in globals.css (.m3-toploader); only data-state changes here, so the nonce CSP needs no inline style.
  * ponytail: wraps window.fetch once; requests made with XMLHttpRequest are not tracked (none in the app).
  */
@@ -45,9 +46,9 @@ export function TopLoader() {
     };
     const original = window.fetch;
     window.fetch = (input, init) => {
-      if (!sameOrigin(input) || isPrefetch(input, init)) return original(input, init);
+      if (!isNavigation(input, init)) return original(input, init);
       start();
-      // Resolves at the response headers, so a streamed reply (chat) does not hold the bar.
+      // Resolves at the response headers: the bar covers the wait for the server, not the streamed render.
       return original(input, init).finally(end);
     };
     return () => {

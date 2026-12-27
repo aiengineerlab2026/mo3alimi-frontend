@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { BookOpen, ClipboardCheck, ClipboardList, GraduationCap, RefreshCw, Settings2, Users } from 'lucide-react';
+import { ClipboardList, GraduationCap, RefreshCw, Settings2 } from 'lucide-react';
 import { ChatPanel, type LessonChatTool } from '@/features/chat/ChatPanel';
 import { resetChat } from '@/features/chat/live-chat';
 import { LearningSession } from '@/features/courses/LearningSession';
@@ -104,14 +104,6 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
       }
       : undefined;
   const shownTool = editing ? tool : null;
-  const welcome = {
-    name: name.split(/\s+/)[0] ?? name,
-    suggestions: [
-      { title: chat.sugCourse, sub: chat.sugCourseSub, icon: BookOpen, tone: 'bg-brand-soft text-brand', href: `/${lang}/teacher/courses/new` },
-      { title: chat.sugExam, sub: chat.sugExamSub, icon: ClipboardList, tone: 'bg-amber-soft text-[#7A4E06]', href: `/${lang}/teacher/exercises/new` },
-      { title: chat.sugGrade, sub: chat.sugGradeSub, icon: ClipboardCheck, tone: 'bg-success-soft text-success', prompt: chat.sugGradePrompt },
-      { title: chat.sugClasses, sub: chat.sugClassesSub, icon: Users, tone: 'bg-violet-soft text-violet', prompt: chat.sugClassesPrompt },
-    ],
-  };
+  const welcome = { name: name.split(/\s+/)[0] ?? name };
   return <ChatPanel t={chat} role="teacher" actions={card} header={header} welcome={welcome} lessonTool={shownTool} onLessonTool={setTool} />;
 }
