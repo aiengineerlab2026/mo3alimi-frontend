@@ -18,6 +18,8 @@ import type { Dictionary } from '@/i18n/get-dictionary';
 import { QuestionForm, type QuestionBody } from './QuestionForm';
 import { askedCount, examDocumentsSchema, examOptionsSchema, examSchema, MAX_GENERATE, MAX_POOL, QUESTION_TYPES, type Exam, type ExamOptions, type QuestionType } from './schemas';
 import { Label } from '@/components/ui/label';
+import { z } from 'zod';
+import { askLessonAssistant, createLessonExam, writeExamQuestions } from '@/features/courses/lesson-assistant';
 
 type T = Dictionary['exams'];
 type Step = 'loading' | 'title' | 'description' | 'marks' | 'course' | 'lesson' | 'menu' | 'question' | 'generate' | 'settings';
@@ -38,10 +40,10 @@ const toLocal = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_0
  * and lesson; afterwards pills add questions (by hand or by AI), change settings, preview and publish.
  * The exam page beside it shows the questions to edit, reorder and delete. The backend validates every step.
  */
-export function ExamBuilderChat({ t, chat, lang, examId }: { t: T; chat: Dictionary['chat']; lang: 'ar' | 'en'; examId: string | null }) {
+export function ExamBuilderChat({ t, chat, lang, examId, lesson }: { t: T; chat: Dictionary['chat']; lang: 'ar' | 'en'; examId: string | null; /** Building a lesson's exam from its Exam tab: no course/lesson steps, and the exam opens in that tab. */ lesson?: { courseId: string; lessonId: string; base: string } }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>(examId ? 'loading' : 'title');
-  const [lines, setLines] = useState<Line[]>(() => (examId ? [] : [{ id: 1, role: 'assistant', text: t.askTitle, at: Date.now() }]));
+  const [lines, setLines] = useState<Line[]>(() => (examId ? [] : [{ id: 1, role: 'assistant', text: lesson ? t.askDescribe : t.askTitle, at: Date.now() }]));
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState<string | null>(null);
@@ -56,6 +58,7 @@ export function ExamBuilderChat({ t, chat, lang, examId }: { t: T; chat: Diction
   const composer = useRef<HTMLTextAreaElement>(null);
   const alive = useRef(true);
   const base = `/${lang}/teacher/exams/exam`;
+  const examHref = (id: string) => (lesson ? `${lesson.base}/${id}` : `${base}/${id}`);
 
   const push = (role: Line['role'], text: string) => setLines((m) => [...m, { id: nextId.current++, role, text, at: Date.now() }]);
   const status = (e: Exam) => t.marksStatus.replace('{used}', String(e.marksUsed)).replace('{total}', String(e.totalMarks)).replace('{n}', String(e.questions.length));
@@ -123,7 +126,7 @@ export function ExamBuilderChat({ t, chat, lang, examId }: { t: T; chat: Diction
       setExam(e);
       setStep('menu');
       push('assistant', `${t.created.replace('{title}', e.title)}\n${status(e)}`);
-      router.push(`${base}/${e.id}`);
+      router.push(examHref(e.id));
     });
   }
 
@@ -138,10 +141,62 @@ export function ExamBuilderChat({ t, chat, lang, examId }: { t: T; chat: Diction
     create(id, null);
   }
 
+  /** Polls an exam while the AI writes its questions. */
+  async function settle(id: string) {
+    let e = await bff(`/exams/${id}`, examSchema);
+    while (e.generating && alive.current) {
+      await sleep(2000);
+      e = await bff(`/exams/${id}`, examSchema);
+    }
+    return e;
+  }
+
+  /**
+   * On a lesson's Exam tab a typed message goes to the lesson assistant, which takes the details from it (and the
+   * course, its lessons and parts) and asks only for what is missing; what it read runs through the usual endpoints.
+   */
+  function smart(text: string) {
+    if (!lesson) return;
+    const history = [...lines.slice(-10).map((l) => ({ role: l.role, content: l.text })), { role: 'user' as const, content: text }];
+    void run(t.reading, async () => {
+      const r = await askLessonAssistant(lesson.lessonId, history, exam?.id);
+      if (r.kind === 'chat') return push('assistant', t.onlyExams);
+      if (r.reply) push('assistant', r.reply);
+      if (r.kind === 'create_exam' && r.exam) {
+        const id = await createLessonExam(lesson.courseId, lesson.lessonId, r.exam);
+        router.push(examHref(id));
+        setWaiting(r.exam.questions ? t.generating : t.creating);
+        const e = await settle(id);
+        if (!alive.current) return;
+        setExam(e);
+        setStep('menu');
+        push('assistant', status(e));
+        router.refresh();
+      } else if (r.kind === 'add_exam_questions' && r.questions) {
+        const before = exam?.id === r.questions.examId ? exam.questions.length : 0;
+        await writeExamQuestions(r.questions);
+        setWaiting(t.generating);
+        const e = await settle(r.questions.examId);
+        if (!alive.current) return;
+        if (exam?.id === e.id) setExam(e);
+        push('assistant', e.questions.length > before ? `${t.generated.replace('{n}', String(e.questions.length - before))}\n${status(e)}` : t.genFailed);
+        router.refresh();
+      } else if (r.kind === 'add_part' && r.part) {
+        await bff(`/lessons/${lesson.lessonId}/parts/write`, z.unknown(), { method: 'POST', body: r.part });
+        push('assistant', t.partAddedThere);
+      }
+    });
+  }
+
   function answer(raw: string) {
     if (busy) return;
     const text = raw.trim();
     setInput('');
+    // A lesson's exam is described in words: no step-by-step questions (the pills still work).
+    if (lesson && text && (step === 'title' || step === 'menu' || writing)) {
+      push('user', text);
+      return smart(text);
+    }
     if (step === 'title') {
       if (text) push('user', text);
       if (text.length < 2) return push('assistant', t.needTitle);
@@ -162,6 +217,7 @@ export function ExamBuilderChat({ t, chat, lang, examId }: { t: T; chat: Diction
       if (!Number.isInteger(n) || n < 1 || n > 1000) return push('assistant', t.needMarks);
       setForm((f) => ({ ...f, totalMarks: n }));
       // The deadline is optional and set later in Settings, so creation asks only for the course.
+      if (lesson) return create(lesson.courseId, lesson.lessonId, { ...form, totalMarks: n });
       if (!options?.courses.length) return create('', null, { ...form, totalMarks: n });
       setStep('course');
       return push('assistant', t.askCourse);
@@ -237,7 +293,7 @@ export function ExamBuilderChat({ t, chat, lang, examId }: { t: T; chat: Diction
   const writing = Boolean(exam) && !published && (step === 'menu' || step === 'generate' || step === 'question' || step === 'settings');
   // The message box is always shown; it only takes text in the steps that read it.
   const typing = step === 'title' || step === 'description' || step === 'marks' || writing;
-  const placeholder = step === 'title' ? t.titlePh : step === 'description' ? t.descriptionPh : step === 'marks' ? t.marksPh : typing ? t.genPh : t.pickAbove;
+  const placeholder = step === 'title' ? (lesson ? t.genPh : t.titlePh) : step === 'description' ? t.descriptionPh : step === 'marks' ? t.marksPh : typing ? t.genPh : t.pickAbove;
   const pill = 'rounded-full';
 
   return (

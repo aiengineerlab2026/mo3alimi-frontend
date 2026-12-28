@@ -10,6 +10,7 @@ import { bff, ClientApiError } from '@/features/courses/client-api';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { attemptSchema, marks, type Attempt, type LearnerQuestion } from './schemas';
 import { Label } from '@/components/ui/label';
+import { MicButton } from '@/features/courses/Dictation';
 
 type T = Dictionary['exams'];
 type Answer = string | number[] | null;
@@ -54,6 +55,16 @@ export function ExamPaper({ t, questions, attempt }: { t: T; questions: Q[]; att
     if (delay) timers.current[qid] = setTimeout(() => save(qid, answer), delay);
     else save(qid, answer);
   };
+  // Dictation appends each phrase to the latest text (the recogniser keeps its first callback, so read state here).
+  // ponytail: the save is scheduled inside the updater; it is debounced, so a repeated call only resets the timer.
+  const dictate = (qid: string, text: string) =>
+    setAnswers((a) => {
+      const cur = typeof a[qid] === 'string' ? a[qid] : '';
+      const next = (cur ? `${cur} ${text}` : text).slice(0, 8000);
+      clearTimeout(timers.current[qid]);
+      timers.current[qid] = setTimeout(() => save(qid, next), 800);
+      return { ...a, [qid]: next };
+    });
 
   async function submit(auto = false) {
     if (!attempt || submitting) return;
@@ -182,16 +193,19 @@ export function ExamPaper({ t, questions, attempt }: { t: T; questions: Q[]; att
                 </div>
               ) : null}
               {q.type === 'free_text' ? (
-                <Textarea
-                  value={typeof a === 'string' ? a : ''}
-                  readOnly={read}
-                  rows={3}
-                  maxLength={8000}
-                  dir="auto"
-                  aria-label={q.prompt}
-                  onChange={(e) => set(q.id, e.target.value, 800)}
-                  className="rounded-xl"
-                />
+                <div className="relative">
+                  <Textarea
+                    value={typeof a === 'string' ? a : ''}
+                    readOnly={read}
+                    rows={3}
+                    maxLength={8000}
+                    dir="auto"
+                    aria-label={q.prompt}
+                    onChange={(e) => set(q.id, e.target.value, 800)}
+                    className="rounded-xl pe-12"
+                  />
+                  {read ? null : <MicButton labels={t.mic} onText={(x) => dictate(q.id, x)} className="absolute end-2 bottom-2 size-[30px] rounded-full bg-[#F3F5F9] text-ink-muted dark:bg-surface" />}
+                </div>
               ) : null}
               {done && q.expectedAnswer ? (
                 <p className="text-sm text-success" dir="auto">

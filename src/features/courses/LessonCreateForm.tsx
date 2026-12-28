@@ -1,9 +1,9 @@
 'use client';
 
-import { FileText, Loader2, Paperclip, Plus, Sparkles, Upload, X } from 'lucide-react';
+import { FileText, Loader2, Paperclip, Plus, RefreshCw, Sparkles, Upload, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { NativeSwitch } from '@/components/native-switch';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -15,18 +15,27 @@ import { cn } from 'cn';
 import { bff, bffUpload, ClientApiError } from './client-api';
 import { errText } from './CourseForms';
 import { MicButton } from './Dictation';
-import { assessmentSchema, documentListSchema, documentSchema, jobSchema, lessonDetailSchema, lessonSchema, refFileProblem, REF_ACCEPT, type CourseDocument, type LessonRef } from './types';
+import { assessmentSchema, documentListSchema, documentSchema, jobSchema, lessonDetailSchema, lessonSchema, refFileProblem, REF_ACCEPT, type CourseDocument, type Lesson, type LessonRef } from './types';
 
 type T = Dictionary['courses'];
 type SourceMode = 'references_only' | 'references_and_general';
 const MAX_REFS = 10;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** New lesson in one form in the workspace: files upload as they are picked; Create builds the lesson and opens it. */
-export function LessonCreateForm({ t, lang, courseId }: { t: T; lang: string; courseId: string }) {
+/**
+ * New lesson in one form in the workspace: files upload as they are picked; Create builds the lesson and opens it.
+ * With `lesson`, the same form regenerates that lesson's parts: prefilled, it saves the changes and starts generation.
+ */
+export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, onCancel }: { t: T; lang: string; courseId: string; lesson?: Lesson; onDone?: () => void; onCancel?: () => void }) {
   const router = useRouter();
   const b = t.build;
-  const [v, setV] = useState({ title: '', description: '', story: '', sourceMode: 'references_and_general' as SourceMode, assessment: false });
+  const [v, setV] = useState({
+    title: existing?.title ?? '',
+    description: existing?.description ?? '',
+    story: existing?.teacherStory ?? '',
+    sourceMode: (existing?.sourceMode === 'references_only' ? 'references_only' : 'references_and_general') as SourceMode,
+    assessment: false,
+  });
   // slides: the optional PowerPoint, shown to students during the lesson; the other references only feed the AI.
   const [refs, setRefs] = useState<(LessonRef & { name: string; meta: string; slides?: boolean })[]>([]);
   const [uploading, setUploading] = useState(0);
@@ -36,6 +45,22 @@ export function LessonCreateForm({ t, lang, courseId }: { t: T; lang: string; co
   const slidesRef = useRef<HTMLInputElement>(null);
   const slides = refs.find((r) => r.slides);
   const busy = phase !== 'idle';
+  // Regenerating: show the lesson's current references (names come from the course documents).
+  const existingId = existing?.id;
+  const [initialRefs] = useState(() => existing?.references ?? []);
+  useEffect(() => {
+    if (!existingId || !initialRefs.length) return;
+    void bff(`/courses/${courseId}/documents`, documentListSchema).then(
+      ({ items }) =>
+        setRefs(
+          initialRefs.flatMap((r) => {
+            const doc = items.find((d) => d.id === r.documentId);
+            return doc ? [{ ...r, name: doc.fileName, meta: `${doc.kind.toUpperCase()} · ${doc.unitCount} ${t.refs.units[doc.kind]}`, slides: r.showDuringExplanation }] : [];
+          }),
+        ),
+      () => {},
+    );
+  }, [courseId, existingId, initialRefs, t.refs.units]);
 
   async function waitDoc(doc: CourseDocument): Promise<CourseDocument> {
     let current = doc;
@@ -92,8 +117,21 @@ export function LessonCreateForm({ t, lang, courseId }: { t: T; lang: string; co
     if (!refs.length && v.description.trim().length < 10) return setError(b.needDesc);
     setPhase('creating');
     setError(null);
+    const references = refs.map((r) => ({ documentId: r.documentId, fromUnit: r.fromUnit, toUnit: r.toUnit, showDuringExplanation: r.showDuringExplanation }));
+    if (existing) {
+      // Regenerate: keep the edits, then start a new draft; the lesson page shows the progress.
+      try {
+        await bff(`/lessons/${existing.id}`, lessonSchema, { method: 'PATCH', body: { ...(v.title.trim() && { title: v.title.trim() }), description: v.description.trim(), teacherStory: v.story.trim() } });
+        await bff(`/lessons/${existing.id}/references`, lessonSchema, { method: 'PUT', body: { references, ...(references.length && { sourceMode: v.sourceMode }) } });
+        await bff(`/lessons/${existing.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `gen-${existing.id}-${Date.now()}` } });
+        onDone?.();
+      } catch (e) {
+        setError(errText(t, e));
+        setPhase('idle');
+      }
+      return;
+    }
     try {
-      const references = refs.map((r) => ({ documentId: r.documentId, fromUnit: r.fromUnit, toUnit: r.toUnit, showDuringExplanation: r.showDuringExplanation }));
       const lesson = await bff(`/courses/${courseId}/lessons`, lessonSchema, {
         method: 'POST',
         body: {
@@ -206,13 +244,15 @@ export function LessonCreateForm({ t, lang, courseId }: { t: T; lang: string; co
                 {phase === 'assist' ? b.generatingAi : b.generateAi}
               </Button>
             </Step>
-            <Step n={5} title={t.form.withAssessment} htmlFor="nl-assess">
-              <div className="flex items-center gap-3 rounded-xl border border-[#E3DCCD] px-3 py-2.5 dark:border-line">
-                <span className="flex-1 text-[12.5px] text-subtle">{t.form.assessmentHint}</span>
-                <NativeSwitch id="nl-assess" checked={v.assessment} disabled={busy} onChange={(e) => setV({ ...v, assessment: e.target.checked })} />
-              </div>
-            </Step>
-            <Step n={6} title={t.form.slides} last>
+            {existing ? null : (
+              <Step n={5} title={t.form.withAssessment} htmlFor="nl-assess">
+                <div className="flex items-center gap-3 rounded-xl border border-[#E3DCCD] px-3 py-2.5 dark:border-line">
+                  <span className="flex-1 text-[12.5px] text-subtle">{t.form.assessmentHint}</span>
+                  <NativeSwitch id="nl-assess" checked={v.assessment} disabled={busy} onChange={(e) => setV({ ...v, assessment: e.target.checked })} />
+                </div>
+              </Step>
+            )}
+            <Step n={existing ? 5 : 6} title={t.form.slides} last>
               <div className="flex items-center gap-3 rounded-xl border border-[#E3DCCD] px-3 py-1.5 dark:border-line">
                 <span className="min-w-0 flex-1 truncate text-[12.5px] text-subtle" dir="auto">{slides?.name ?? t.form.slidesHint}</span>
                 {slides ? (
@@ -241,13 +281,20 @@ export function LessonCreateForm({ t, lang, courseId }: { t: T; lang: string; co
           <p role="status" className="text-sm text-ink-muted">{b.working}</p>
         ) : null}
         <span className="flex-1" />
-        <Link href={`/${lang}/teacher/courses/${courseId}`} className={cn(buttonVariants({ variant: 'ghost' }), 'h-10 rounded-[10px] text-ink-muted')}>
-          <X aria-hidden="true" />
-          {t.fold.cancel}
-        </Link>
+        {onCancel ? (
+          <Button type="button" variant="ghost" disabled={busy} onClick={onCancel} className="h-10 rounded-[10px] text-ink-muted">
+            <X aria-hidden="true" />
+            {t.fold.cancel}
+          </Button>
+        ) : (
+          <Link href={`/${lang}/teacher/courses/${courseId}`} className={cn(buttonVariants({ variant: 'ghost' }), 'h-10 rounded-[10px] text-ink-muted')}>
+            <X aria-hidden="true" />
+            {t.fold.cancel}
+          </Link>
+        )}
         <Button type="submit" disabled={busy || uploading > 0} className="h-10 rounded-[10px]">
-          {phase === 'creating' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Plus aria-hidden="true" />}
-          {phase === 'creating' ? b.creating : t.form.createLesson}
+          {phase === 'creating' ? <Loader2 className="animate-spin" aria-hidden="true" /> : existing ? <RefreshCw aria-hidden="true" /> : <Plus aria-hidden="true" />}
+          {phase === 'creating' ? b.creating : existing ? t.generate : t.form.createLesson}
         </Button>
       </div>
     </form>
@@ -255,7 +302,7 @@ export function LessonCreateForm({ t, lang, courseId }: { t: T; lang: string; co
 }
 
 /** One numbered step: number and a thin line down the start side, then its label and control. */
-function Step({ n, title, hint, htmlFor, last, children }: { n: number; title: string; hint?: string; htmlFor?: string; last?: boolean; children: ReactNode }) {
+export function Step({ n, title, hint, htmlFor, last, children }: { n: number; title: string; hint?: string; htmlFor?: string; last?: boolean; children: ReactNode }) {
   const label = (
     <>
       {title} {hint ? <span className="text-xs font-normal text-subtle">{hint}</span> : null}

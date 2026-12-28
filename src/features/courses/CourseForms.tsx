@@ -1,8 +1,11 @@
 'use client';
 
-import { BookOpen, ChevronDown, GraduationCap, Image as ImageIcon, ImagePlus, ListChecks, Loader2, Sparkles, Mic, RefreshCw, Save, Trash2, Undo2, Users, Volume2, X, type LucideIcon } from 'lucide-react';
+import { Award, BookOpen, Check, Eye, Hourglass, Palette, ChevronDown, GraduationCap, Image as ImageIcon, ImagePlus, ListChecks, Loader2, Sparkles, Mic, RefreshCw, Save, Trash2, Undo2, Users, Volume2, X, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { cn } from 'cn';
+import { CERT_DESIGNS, CertFrame, CertificatePicker, CertThumb, sampleCert, type CertDesign, type CertLabels, type CertificateTemplate } from './certificate';
+import { NativeSwitch } from '@/components/native-switch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -60,9 +63,11 @@ export function SaveState({ t, state }: { t: T; state: 'idle' | 'saving' | 'save
   );
 }
 
-export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar' | 'en'; course: Course; voice: VoiceStatus | null }) {
+type CertInfo = { stats: { issued: number; learning: number; teacher: string }; labels: CertLabels; lessons: number };
+
+export function CourseSettingsForm({ t, lang, course, voice, cert }: { t: T; lang: 'ar' | 'en'; course: Course; voice: VoiceStatus | null; cert: CertInfo }) {
   const router = useRouter();
-  const saved = { title: course.title, language: course.language, description: course.description, grade: course.grade, audience: course.audience, narrationVoice: course.narrationVoice, narrationAccent: course.narrationAccent };
+  const saved = { title: course.title, language: course.language, description: course.description, grade: course.grade, audience: course.audience, narrationVoice: course.narrationVoice, narrationAccent: course.narrationAccent, certificate: course.certificate };
   const [v, setV] = useState(saved);
   const [voiceNow, setVoiceNow] = useState(voice);
   const [phase, setPhase] = useState<'idle' | 'saving' | 'regenerating' | 'done' | 'error'>('idle');
@@ -152,7 +157,7 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
   };
   return (
     // Folding lessons: one group open at a time (native exclusive <details>), each closed one shows a one-line summary.
-    <div className="flex max-w-3xl flex-col gap-3">
+    <div className="flex w-full flex-col gap-3">
       <h2 className="sr-only">{t.settings}</h2>
       <div className="flex flex-col gap-1.5">
         <Fold name="info" open icon={BookOpen} image={imageSrc('logo')} tint="bg-[#E7EEFC] text-[#2456D6]" title={f.info} summary={[v.title, v.grade.trim() || null, v.language === 'ar' ? t.arabic : t.english, t.voice.accents[v.narrationAccent as keyof typeof t.voice.accents]]}>
@@ -223,6 +228,9 @@ export function CourseSettingsForm({ t, lang, course, voice }: { t: T; lang: 'ar
         </Fold>
         <Fold name="style" icon={GraduationCap} tint="bg-[#E4F4E9] text-[#1E7A44]" title={f.style} summary={LEVEL_KEYS.map(levelText).some(Boolean) ? LEVEL_KEYS.map(levelText) : [t.aud.aiDecides]}>
           <CourseAudienceFields part="style" {...audienceProps} />
+        </Fold>
+        <Fold name="certificate" icon={Award} tint="bg-[#FCF1DE] text-[#7A4E06]" title={t.certificate.label} summary={[t.certificate.templates[v.certificate], v.certificate === 'none' ? null : t.certificate.after]}>
+          <CertificateSummary t={t.certificate} lang={lang} title={v.title} cert={cert} value={v.certificate} disabled={busy} onChange={(certificate) => setV({ ...v, certificate })} />
         </Fold>
         <Fold name="prereq" icon={ListChecks} tint="bg-[#F3F5F9] text-ink-muted" title={f.prereq} summary={[v.audience.prerequisites.trim() || f.notSet]}>
           <CourseAudienceFields part="prereq" {...audienceProps} />
@@ -358,6 +366,97 @@ function CourseImageField({ slot, label, src, busy, disabled, upload, generate, 
 }
 
 /** One folding settings group: a header with icon, title and a one-line summary (shown while closed). */
+/** "Summary + numbers": the chosen design, when it's given, how many got it, and the designs to change to. */
+function CertificateSummary({ t, lang, title, cert, value, disabled, onChange }: { t: T['certificate']; lang: 'ar' | 'en'; title: string; cert: CertInfo; value: CertificateTemplate; disabled: boolean; onChange: (v: CertificateTemplate) => void }) {
+  const [picking, setPicking] = useState(false);
+  const previewRef = useRef<HTMLDialogElement>(null);
+  const [shown, setShown] = useState<CertDesign>('classic');
+  const design: CertDesign | null = value === 'none' ? null : value;
+  const art = { lang, labels: cert.labels, d: sampleCert(t, title, cert.stats.teacher, cert.lessons) };
+  const stats = [
+    { label: t.issued, n: cert.stats.issued, hint: t.issuedHint, icon: Award, tint: 'bg-[#E4F4E9] text-[#1C6B3A]' },
+    { label: t.waiting, n: cert.stats.learning, hint: t.waitingHint, icon: Hourglass, tint: 'bg-[#FCF1DE] text-[#7A4E06]' },
+  ];
+  return (
+    <>
+      <div className="flex flex-wrap gap-4">
+        {design ? <CertThumb design={design} {...art} /> : null}
+        <div className="flex min-w-0 flex-1 basis-60 flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <b className="text-[15px]">{t.templates[value]}</b>
+            <span className="flex-1" />
+            {/* Off = 'none'; turning it back on starts from Classic. */}
+            <label className="flex items-center gap-2 text-[12.5px] font-medium">
+              <span className={design ? 'text-[#1C6B3A]' : 'text-ink-muted'}>{design ? t.on : t.off}</span>
+              <NativeSwitch checked={!!design} disabled={disabled} aria-label={t.label} onChange={(e) => onChange(e.target.checked ? 'classic' : 'none')} />
+            </label>
+          </div>
+          <p className="text-[13px] leading-relaxed text-subtle">{design ? `${t.desc[design]} ${t.given.replace('{name}', cert.stats.teacher)}` : t.none}</p>
+          <div className="mt-auto flex flex-wrap gap-2">
+            <Button type="button" variant="outline" size="sm" disabled={!design} aria-expanded={picking} onClick={() => setPicking(!picking)} className="h-8 rounded-[10px] border-[#DFE4EC] bg-white dark:bg-panel">
+              <Palette aria-hidden="true" />
+              {t.change}
+            </Button>
+            {design ? (
+              <>
+                <Button type="button" variant="outline" size="sm" onClick={() => {
+                    setShown(design);
+                    previewRef.current?.showModal();
+                  }} className="h-8 rounded-[10px] border-[#DFE4EC] bg-white dark:bg-panel">
+                  <Eye aria-hidden="true" />
+                  {t.preview}
+                </Button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </div>
+      {design ? (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {stats.map(({ label, n, hint, icon: Icon, tint }) => (
+            <div key={label} className="flex flex-col gap-1 rounded-2xl border border-[#EFE6D4] p-4 dark:border-line">
+              <span className="flex items-center gap-2 text-[13px] font-medium">
+                <span className={`flex size-7 items-center justify-center rounded-lg ${tint}`}>
+                  <Icon className="size-3.5" aria-hidden="true" />
+                </span>
+                {label}
+              </span>
+              <b className="text-[28px] leading-tight tabular-nums">{new Intl.NumberFormat(lang).format(n)}</b>
+              <span className="text-[12px] text-subtle">{hint}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {picking && design ? <CertificatePicker t={t} name="s-certificate" value={value} disabled={disabled} onChange={onChange} art={art} /> : null}
+      {/* The full certificate, fitted to 90% of the window; Esc, the close button or a click outside dismisses it. */}
+      <dialog
+        ref={previewRef}
+        aria-label={t.designs}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) e.currentTarget.close();
+        }}
+        className="m-auto h-[90vh] max-h-none w-[90vw] max-w-none flex-col gap-3 rounded-2xl bg-page p-4 text-ink shadow-[0_24px_80px_rgba(15,23,42,.35)] backdrop:bg-black/50 open:flex"
+      >
+        <div className="flex flex-wrap items-center gap-1">
+          {CERT_DESIGNS.map((k) => (
+            <Button key={k} type="button" variant="ghost" size="sm" aria-pressed={shown === k} onClick={() => setShown(k)} className={cn('rounded-xl', shown === k && 'bg-white text-brand shadow-card dark:bg-panel')}>
+              {k === design ? <Check aria-hidden="true" /> : <Palette aria-hidden="true" />}
+              {t.templates[k]}
+            </Button>
+          ))}
+          <span className="flex-1" />
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t.close} title={t.close} onClick={() => previewRef.current?.close()} className="rounded-lg">
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1">
+          <CertFrame design={shown} {...art} className="drop-shadow-[0_8px_24px_rgba(15,23,42,.18)]" />
+        </div>
+      </dialog>
+    </>
+  );
+}
+
 function Fold({ name, open, icon: Icon, image, tint, title, summary, children }: { name: string; open?: boolean; icon: LucideIcon; image?: string | null; tint: string; title: string; summary: (string | null | undefined)[]; children: ReactNode }) {
   return (
     <details name="course-settings" open={open} className="group overflow-hidden rounded-2xl border border-[#E7DCC6] bg-white open:border-[#CBD8F3] dark:border-line dark:bg-panel" data-fold={name}>

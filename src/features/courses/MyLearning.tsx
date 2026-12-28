@@ -42,7 +42,7 @@ export async function MyLearning({ t, lang }: { t: Dictionary['community']; lang
             return item ? (
               <div className="flex flex-col gap-2.5">
                 <ProgressBar t={t} progress={item.progress} />
-                {item.progress.status === 'finished' ? (
+                {item.progress.status === 'finished' && item.certificate ? (
                   <Link href={`/${lang}/certificate/${item.id}`} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'self-start rounded-full' })}>
                     <Award aria-hidden="true" />
                     {t.certificate.view}

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { MicButton } from '@/features/courses/Dictation';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import type { QuestionType, TeacherQuestion } from './schemas';
 import { Label } from '@/components/ui/label';
@@ -66,7 +67,10 @@ export function QuestionForm({ t, type, initial, lessons, maxMarks, busy, onSubm
       <p className="text-xs font-medium text-subtle">{t.types[type]}</p>
       <Label className="items-stretch font-normal leading-[inherit] text-[length:inherit] select-auto flex flex-col gap-1">
         <span className="text-xs text-ink-muted">{t.prompt}</span>
-        <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} maxLength={4000} required dir="auto" className={field} />
+        <span className="relative block">
+          <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2} maxLength={4000} required dir="auto" className={`${field} pe-12`} />
+          <MicButton labels={t.mic} disabled={busy} onText={(x) => setPrompt((c) => (c ? `${c} ${x}` : x))} className="absolute end-2 bottom-2 size-[30px] rounded-full bg-[#F3F5F9] text-ink-muted dark:bg-surface" />
+        </span>
       </Label>
 
       {type === 'multiple_choice' ? (
@@ -115,11 +119,17 @@ export function QuestionForm({ t, type, initial, lessons, maxMarks, busy, onSubm
         <>
           <Label className="items-stretch font-normal leading-[inherit] text-[length:inherit] select-auto flex flex-col gap-1">
             <span className="text-xs text-ink-muted">{t.expected}</span>
-            <Textarea value={expected} onChange={(e) => setExpected(e.target.value)} rows={2} maxLength={4000} required dir="auto" className={field} />
+            <span className="relative block">
+              <Textarea value={expected} onChange={(e) => setExpected(e.target.value)} rows={2} maxLength={4000} required dir="auto" className={`${field} pe-12`} />
+              <MicButton labels={t.mic} disabled={busy} onText={(x) => setExpected((c) => (c ? `${c} ${x}` : x))} className="absolute end-2 bottom-2 size-[30px] rounded-full bg-[#F3F5F9] text-ink-muted dark:bg-surface" />
+            </span>
           </Label>
           <Label className="items-stretch font-normal leading-[inherit] text-[length:inherit] select-auto flex flex-col gap-1">
             <span className="text-xs text-ink-muted">{t.rubric}</span>
-            <Textarea value={rubric} onChange={(e) => setRubric(e.target.value)} rows={2} maxLength={4000} dir="auto" placeholder={t.rubricPh} className={field} />
+            <span className="relative block">
+              <Textarea value={rubric} onChange={(e) => setRubric(e.target.value)} rows={2} maxLength={4000} dir="auto" placeholder={t.rubricPh} className={`${field} pe-12`} />
+              <MicButton labels={t.mic} disabled={busy} onText={(x) => setRubric((c) => (c ? `${c} ${x}` : x))} className="absolute end-2 bottom-2 size-[30px] rounded-full bg-[#F3F5F9] text-ink-muted dark:bg-surface" />
+            </span>
           </Label>
         </>
       ) : null}

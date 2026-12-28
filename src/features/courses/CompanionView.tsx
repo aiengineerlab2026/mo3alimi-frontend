@@ -41,10 +41,13 @@ export function CompanionView({
   t,
   lessonId,
   onChanged,
+  notes = true,
 }: {
   t: T;
   lessonId?: string;
   onChanged?: () => Promise<void>;
+  /** The notes panel; off where the page already renders one. */
+  notes?: boolean;
 }) {
   const canEdit = !!lessonId && !!onChanged;
   const state = useCompanion();
@@ -60,7 +63,7 @@ export function CompanionView({
     return (
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <EmptyPanel />
-        <LessonNotes t={t.notes} />
+        {notes ? <LessonNotes t={t.notes} /> : null}
       </div>
     );
   }
@@ -84,7 +87,7 @@ export function CompanionView({
             </p>
           ) : null}
         </div>
-        <LessonNotes t={t.notes} />
+        {notes ? <LessonNotes t={t.notes} /> : null}
       </section>
     );
   }
@@ -111,7 +114,7 @@ export function CompanionView({
             </p>
           )}
         </div>
-        <LessonNotes t={t.notes} />
+        {notes ? <LessonNotes t={t.notes} /> : null}
       </section>
     );
   }
@@ -125,7 +128,7 @@ export function CompanionView({
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-line bg-white shadow-card dark:bg-panel">
           <PartVideoPlayer video={state.video} labels={{ failed: m.videoFailed, retry: m.videoRetry, captions: t.video.hasCaptions }} />
         </div>
-        <LessonNotes t={t.notes} />
+        {notes ? <LessonNotes t={t.notes} /> : null}
       </section>
     );
   }
@@ -315,7 +318,7 @@ export function CompanionView({
           <p className="m-auto p-6 text-sm text-subtle">{t.companionMissing}</p>
         )}
       </div>
-      {editing ? null : <LessonNotes t={t.notes} />}
+      {editing || !notes ? null : <LessonNotes t={t.notes} />}
     </section>
   );
 }

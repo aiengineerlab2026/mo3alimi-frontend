@@ -374,3 +374,12 @@ html.dark[data-accent='green'] {
     transition: opacity 0.3s ease;
   }
 }
+
+/* Certificates print alone on one landscape page (named page: other pages keep the browser's default). */
+@page certificate {
+  size: A4 landscape;
+  margin: 0;
+}
+.print-certificate {
+  page: certificate;
+}

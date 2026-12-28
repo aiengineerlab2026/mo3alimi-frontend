@@ -805,7 +805,16 @@
       "lesson": "Lesson",
       "privateNote": "Answer keys and rubrics are never shown to students.",
       "noQuestions": "No questions yet. Add the first one below.",
-      "addOption": "Add option"
+      "addOption": "Add option",
+      "answers": "Answers",
+      "tapToMark": "tap to mark the right one",
+      "correctTag": "Correct",
+      "teachersOnly": "teachers only",
+      "position": "{n} of {total}",
+      "ptsShort": "{n} pts",
+      "fewerPoints": "Fewer points",
+      "morePoints": "More points",
+      "removeOption": "Remove answer"
     },
     "draftIntro": "I drafted {n} parts for this lesson. Review them, then use Save course at the top to keep them.",
     "draftUnsaved": "{n} unsaved parts",
@@ -947,7 +956,9 @@
       "regenerateAffected": "Regenerate them",
       "confirmRegenerate": "Regenerate {n} lessons with the new settings? Each gets a new draft to review; the saved parts stay until you save that draft.",
       "regenerated": "Regeneration started for {n} lessons. Open each one to review its draft.",
-      "confirmRegenerateLesson": "These settings change how this lesson is taught. Regenerate it now? You'll review the new draft before it replaces the saved parts."
+      "confirmRegenerateLesson": "These settings change how this lesson is taught. Regenerate it now? You'll review the new draft before it replaces the saved parts.",
+      "suggestAll": "Suggest teaching style, logo and banner with AI",
+      "suggestPartial": "Some suggestions didn’t come through. Try again or set them yourself."
     },
     "cbuild": {
       "askTitle": "Let's build your course. What is it called?",
@@ -1034,7 +1045,22 @@
       "highlight": "Highlight on the diagram",
       "none": "None",
       "attachment": "Answer needs an attachment",
-      "savePart": "Save part"
+      "savePart": "Save part",
+      "discardChanges": "Discard your unsaved changes to this part?",
+      "previewLesson": "Preview whole lesson",
+      "prevPart": "Previous part",
+      "nextPart": "Next part",
+      "jumpTo": "Jump to a part",
+      "fromMaterial": "From lesson material",
+      "questionType": "Question type",
+      "questionBrief": "What to ask",
+      "questionBriefHint": "AI writes a new question from this each time",
+      "questionBriefPh": "e.g. Ask which force keeps a rider moving when the bus brakes",
+      "regeneratePart": "Regenerate this part",
+      "regenerateAll": "Regenerate all parts",
+      "regeneratePartConfirm": "Rewrite this part with AI? Its current text will be replaced.",
+      "regeneratingPart": "Rewriting this part…",
+      "selectedN": "{n} selected"
     },
     "saveSettings": "Save",
     "saveRegenHint": "Changing the accent regenerates the course lessons, as drafts for you to review, so their text and narration match it. Other changes just save.",
@@ -1073,7 +1099,6 @@
     "allCourses": "All courses",
     "grade": "Grade",
     "gradePh": "e.g. Grade 4 (optional)",
-    "lessonExams": "Exams for this lesson",
     "lessonDueAt": "Deadline (optional)",
     "lessonDueAtHint": "When learners should finish this lesson. The assistant uses it to plan their day.",
     "allLessons": "All lessons",
@@ -1108,6 +1133,75 @@
       "storyTitle": "Teaching story",
       "storyAi": "optional: AI writes one if empty",
       "upload": "Upload"
+    },
+    "actAddPart": "Add part",
+    "aiPart": {
+      "title": "Add a part with AI",
+      "description": "What should this part teach?",
+      "descriptionPh": "e.g. Explain why seat belts matter, using the bus scenario",
+      "type": "Part type",
+      "position": "Place it",
+      "afterPart": "After part {n}: {title}",
+      "atStart": "At the start",
+      "material": "Show from the lesson material",
+      "noMaterial": "Nothing",
+      "page": "Page",
+      "video": "Add a video (optional)",
+      "removeVideo": "Remove video",
+      "submit": "Write part",
+      "writing": "Writing the part…"
+    },
+    "examTab": {
+      "newExam": "New exam",
+      "pick": "Describe this lesson’s exam in the chat, e.g. “a 20-mark test on inertia with 5 multiple-choice and 2 matching questions”. The AI takes the details from your message and asks only for what is missing. You can also add questions by hand.",
+      "preview": "Preview test",
+      "notFound": "This exam belongs to another lesson."
+    },
+    "lessonTabs": {
+      "label": "Lesson sections",
+      "parts": "Parts",
+      "exam": "Exam",
+      "questionsN": "{n} q"
+    },
+    "certificate": {
+      "label": "Completion certificate",
+      "hint": "Learners who finish the course get this certificate.",
+      "templates": {
+        "none": "No certificate",
+        "classic": "Classic",
+        "modern": "Modern",
+        "minimal": "Minimal",
+        "playful": "Playful",
+        "bilingual": "Bilingual",
+        "heritage": "Heritage"
+      },
+      "desc": {
+        "classic": "Gold double border and a gold seal with your logo. Formal, for adult and university courses.",
+        "modern": "A blue side band with the course and lesson count.",
+        "minimal": "Light type and lots of white space: name, course, teacher, date and lessons.",
+        "playful": "Confetti, stars and 'Well done!'. For young learners.",
+        "bilingual": "English and Arabic side by side, with dates in both.",
+        "heritage": "A navy and gold patterned border with an Arabic title. Elegant and local."
+      },
+      "on": "On",
+      "off": "Off",
+      "after": "after finishing",
+      "given": "Given when a learner finishes the course. Signed by {name}.",
+      "none": "Learners who finish this course get no certificate.",
+      "change": "Change design",
+      "preview": "Preview",
+      "issued": "Issued",
+      "issuedHint": "so far",
+      "waiting": "Waiting",
+      "waitingHint": "still learning",
+      "designs": "Certificate designs",
+      "sampleLearner": "Sara Ahmed",
+      "close": "Close"
+    },
+    "assistant": {
+      "partAdded": "Done: the new part is open beside the chat.",
+      "questionsStarted": "Writing the questions now; they appear in the Exam tab.",
+      "notNow": "Accept or discard the draft first, then ask again."
     }
   },
   "learning": {
@@ -1307,7 +1401,24 @@
       "number": "Certificate no. {n}",
       "print": "Print or save as PDF",
       "back": "My learning",
-      "view": "View certificate"
+      "view": "View certificate",
+      "proudly": "Proudly awarded to",
+      "finishedAll": "for completing every lesson of the course.",
+      "courseWord": "Course",
+      "teacher": "Course teacher",
+      "date": "Date",
+      "issued": "Issued",
+      "idN": "ID {n}",
+      "word": "Certificate",
+      "completedShort": "completed",
+      "lessonsWord": "Lessons",
+      "wellDone": "Well done, {name}!",
+      "youFinished": "You finished",
+      "signedBy": "Signed by",
+      "achievement": "Certificate of Achievement",
+      "awardedTo": "awarded to",
+      "forCompleting": "for completing",
+      "withDistinction": "with distinction"
     }
   },
   "exercises": {
@@ -1875,6 +1986,21 @@
     "openResults": "Open results",
     "pool": "Pick at random from",
     "poolNone": "Keep all",
-    "references": "Base the questions on these documents"
+    "references": "Base the questions on these documents",
+    "askDescribe": "Describe the exam you want: topic, total marks, how many questions and which kinds (free text, matching, multiple choice). I’ll take the details from what you write and ask only if something is missing.",
+    "reading": "Reading your request…",
+    "onlyExams": "Here I build this lesson’s exams and parts. For other questions, open a new chat.",
+    "partAddedThere": "Added. You’ll find the new part in the Parts tab.",
+    "mic": {
+      "dictate": "Dictate",
+      "stop": "Stop",
+      "denied": "Microphone access was denied. Allow it in your browser settings, or type instead.",
+      "error": "Couldn't transcribe. Try again or type instead."
+    },
+    "backToLesson": "Back to the lesson",
+    "backToCourse": "Back to the course",
+    "selectedN": "{n} selected",
+    "duplicate": "Duplicate",
+    "openQuestion": "Open question"
   }
 }

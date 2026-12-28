@@ -1,3 +1,4 @@
+import { CERTIFICATE_TEMPLATES } from './certificate';
 import { z } from 'zod';
 
 export const PART_TYPES = [
@@ -74,6 +75,7 @@ export const courseSchema = z.object({
   status: z.string(),
   visibility: z.enum(['private', 'public']).catch('private'),
   profileVisible: z.boolean().catch(false),
+  certificate: z.enum(CERTIFICATE_TEMPLATES).catch('classic'),
   sourceCourseId: z.uuid().nullable().catch(null),
   /** The caller's standing: the creator, or a teacher an organization assigned (editor: may also edit). */
   access: z.enum(['owner', 'editor', 'teacher', 'viewer']).catch('owner'),
@@ -107,6 +109,7 @@ export const lessonSchema = z.object({
   targetAudience: z.string(),
   audienceOverride: audienceOverrideSchema.default({}),
   description: z.string(),
+  teacherStory: z.string().catch(''),
   sourceMode: z.string(),
   status: z.enum(['draft', 'generating', 'review', 'ready', 'failed']),
   summary: z.string(),

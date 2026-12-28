@@ -9,7 +9,7 @@ import { CourseSaveBar } from '@/features/courses/CourseSaveBar';
 import { CourseSettingsForm } from '@/features/courses/CourseForms';
 import { CourseReferences } from '@/features/courses/References';
 import { LessonList } from '@/features/courses/LessonForms';
-import { getCourse, getMembers, getVoice, listCourseAssessments } from '@/features/courses/server';
+import { getCertLabels, getCertStats, getCourse, getMembers, getVoice, listCourseAssessments } from '@/features/courses/server';
 import { CourseStaff } from '@/features/organizations/OrganizationActions';
 import { getCourseStaff } from '@/features/organizations/server';
 import { getUser } from '@/lib/session';
@@ -37,7 +37,7 @@ export default async function CourseBuilder({ params, searchParams }: PageProps<
   const tab: Tab = tabs.some((x) => x.key === sp.tab) ? (sp.tab as Tab) : 'lessons';
   const base = `/${lang}/teacher/courses/${course.id}`;
   const assessments = tab === 'assessments' ? (await listCourseAssessments(course.id)).items : [];
-  const voice = tab === 'settings' ? await getVoice() : null;
+  const [voice, cert] = tab === 'settings' ? await Promise.all([getVoice(), Promise.all([getCertStats(course.id), getCertLabels()]).then(([stats, labels]) => ({ stats, labels, lessons: lessons.length }))]) : [null, null];
   const [members, user] = tab === 'people' ? await Promise.all([getMembers(course.id), getUser()]) : [null, null];
   // The owning organization assigns its teachers here.
   const staff = tab === 'people' && course.access === 'owner' && user?.role === 'organization' ? await getCourseStaff(course.id) : null;
@@ -113,7 +113,7 @@ export default async function CourseBuilder({ params, searchParams }: PageProps<
           <CourseSharing t={community} inbox={inbox} lang={lang} course={course} initial={members} isAdmin={user?.role === 'admin'} canEdit={canEdit} />
         </div>
       ) : (
-        <CourseSettingsForm t={t} lang={lang} course={course} voice={voice} />
+        cert ? <CourseSettingsForm t={t} lang={lang} course={course} voice={voice} cert={cert} /> : null
       )}
     </Page>
   );

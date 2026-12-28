@@ -46,7 +46,8 @@ function OptionalText({ t, id, value, onChange, placeholders, disabled }: { t: T
     <details className="group rounded-xl border border-line px-3 py-2" open={!!(value.prerequisites || value.priorKnowledge)}>
       <summary className="cursor-pointer text-sm font-medium">{t.aud.optional}</summary>
       <div className="mt-3 flex flex-col gap-3">
-        {(['prerequisites', 'priorKnowledge'] as const).map((k) => (
+        {/* ponytail: "what learners already know" is no longer asked; a stored value still reaches the AI until it's cleared. */}
+        {(['prerequisites'] as const).map((k) => (
           <div key={k} className="flex flex-col gap-1.5">
             <Label htmlFor={`${id}-${k}`}>{t.aud[k]}</Label>
             <Textarea id={`${id}-${k}`} rows={2} maxLength={2000} value={value[k]} disabled={disabled} placeholder={placeholders?.[k] || t.aud[`${k}Ph`]} onChange={(e) => onChange(k, e.target.value)} className="min-h-[4rem] rounded-xl" />
@@ -110,8 +111,8 @@ export function CourseAudienceFields({
   }
   if (part === 'prereq') {
     return (
-      <div className="grid gap-3 sm:grid-cols-2">
-        {(['prerequisites', 'priorKnowledge'] as const).map((k) => (
+      <div className="flex flex-col gap-3">
+        {(['prerequisites'] as const).map((k) => (
           <div key={k} className="flex flex-col gap-1.5">
             <Label htmlFor={`${idPrefix}-${k}`}>{t.aud[k]}</Label>
             <Textarea id={`${idPrefix}-${k}`} rows={2} maxLength={2000} value={value[k]} disabled={disabled} placeholder={t.aud[`${k}Ph`]} onChange={(e) => onChange({ ...value, [k]: e.target.value })} className="min-h-[4rem] rounded-xl" />

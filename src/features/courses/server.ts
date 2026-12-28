@@ -1,4 +1,6 @@
 import 'server-only';
+import { CERTIFICATE_TEMPLATES, type CertLabels } from './certificate';
+import { getDictionary } from '@/i18n/get-dictionary';
 import { notFound } from 'next/navigation';
 import { z } from 'zod';
 import { ApiError } from '@/lib/api/server';
@@ -37,6 +39,13 @@ export const getMyLearning = () => authedFetch('/api/v1/me/learning', learningLi
 export const getMyInvites = () => authedFetch('/api/v1/me/invites', invitesSchema);
 export const getProfile = (id: string) => or404(authedFetch(`/api/v1/profiles/${encodeURIComponent(id)}`, profileSchema));
 
-const certificateSchema = z.object({ number: z.string(), learner: z.string(), course: z.string(), publisher: z.string(), lessons: z.number(), completedAt: z.coerce.date() });
+const certificateSchema = z.object({ template: z.enum(CERTIFICATE_TEMPLATES).catch('classic'), number: z.string(), learner: z.string(), course: z.string(), publisher: z.string(), lessons: z.number(), completedAt: z.coerce.date() });
+/** Learners who got the course's certificate and those still learning (course managers only), plus who signs it. */
+export const getCertStats = (courseId: string) => or404(authedFetch(`/api/v1/courses/${encodeURIComponent(courseId)}/certificate-stats`, z.object({ issued: z.number(), learning: z.number(), teacher: z.string() })));
+/** Certificate labels in both languages: some designs always show English and Arabic. */
+export const getCertLabels = async (): Promise<CertLabels> => {
+  const [en, ar] = await Promise.all([getDictionary('en'), getDictionary('ar')]);
+  return { en: en.community.certificate, ar: ar.community.certificate };
+};
 /** The caller's own completion certificate; 404 until they finish the course. */
 export const getCertificate = (courseId: string) => or404(authedFetch(`/api/v1/me/certificates/${encodeURIComponent(courseId)}`, certificateSchema));

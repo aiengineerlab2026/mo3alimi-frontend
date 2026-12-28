@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ClipboardList, GraduationCap, RefreshCw, Settings2 } from 'lucide-react';
+import { ClipboardList, GraduationCap, Plus, RefreshCw, Settings2 } from 'lucide-react';
 import { ChatPanel, type LessonChatTool } from '@/features/chat/ChatPanel';
 import { resetChat } from '@/features/chat/live-chat';
 import { LearningSession } from '@/features/courses/LearningSession';
@@ -11,7 +11,7 @@ import { ExerciseCreateChat } from '@/features/exercises/ExerciseCreateChat';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { LessonChatHeader, type LessonActions } from './PreviewPills';
 import { STUDENT_PREVIEW_EVENT, useLessonPartsOffer, type StudentPreviewRequest } from './lesson-parts-offer';
-import { teacherCourseHref, teacherCourseId, teacherLessonId } from './teacher-course-path';
+import { teacherCourseId, teacherLessonId } from './teacher-course-path';
 
 /** The lesson whose parts the chat last opened on; module state so a remounted panel does not clear again. */
 let clearedFor: string | null = null;
@@ -44,7 +44,9 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
   const creatingExercise = /\/teacher\/exercises\/new\/?$/.test(path);
   // Exams are built in the chat as well; the exam page beside it lists the questions.
   const examMatch = /\/teacher\/exams\/exam\/([^/]+)/.exec(path);
-  const examId = examMatch ? (examMatch[1] === 'new' ? null : (examMatch[1] ?? null)) : undefined;
+  // A lesson's Exam tab builds that lesson's exam: /teacher/courses/:c/lessons/:l/exam[/:examId].
+  const lessonExam = courseId && lessonId ? /\/lessons\/[^/]+\/exam(?:\/([^/]+))?\/?$/.exec(path) : null;
+  const examId = examMatch ? (examMatch[1] === 'new' ? null : (examMatch[1] ?? null)) : lessonExam ? (lessonExam[1] ?? null) : undefined;
   const buildingExam = examId !== undefined;
   useEffect(() => {
     if (creatingExercise || examId === null) window.dispatchEvent(new Event('m3:show-chat'));
@@ -65,13 +67,12 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
   }
   if (creatingExercise) return <ExerciseCreateChat key={path} t={exercises} chat={chat} lang={lang} />;
   // One builder across new → created (same key), so the conversation survives the navigation.
-  if (buildingExam) return <ExamBuilderChat key="exam-builder" t={exams} chat={chat} lang={lang} examId={examId} />;
+  if (buildingExam) return <ExamBuilderChat key={lessonExam ? `exam-builder:${lessonId}` : 'exam-builder'} t={exams} chat={chat} lang={lang} examId={examId} lesson={lessonExam && courseId && lessonId ? { courseId, lessonId, base: `/${lang}/teacher/courses/${courseId}/lessons/${lessonId}/exam` } : undefined} />;
   const toggle = (x: LessonChatTool) => setTool((cur) => (cur === x ? null : x));
   // Timeline design: one action card while a lesson is open; Add part sits at the end of the timeline.
   const header =
     editing && lessonParts ? (
       <LessonChatHeader
-        back={courseId ? { href: teacherCourseHref(path, courseId), label: courses.allLessons } : undefined}
         course={lessonParts.courseTitle}
         title={lessonParts.lessonTitle ?? lessonParts.settings.title}
         draft={
@@ -98,6 +99,7 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
             onClick: () => lessonId && setPreview({ lessonId, source: lessonParts.acceptDraft ? 'draft' : 'saved' }),
           },
           { label: courses.actRegenerate, icon: RefreshCw, disabled: !lessonParts.regenerate || lessonParts.busy, onClick: () => void lessonParts.regenerate?.() },
+          { label: courses.actAddPart, icon: Plus, disabled: !lessonParts.writePart, pressed: tool === 'part', onClick: () => toggle('part') },
           { label: courses.actAssessment, icon: ClipboardList, pressed: tool === 'assessment', onClick: () => toggle('assessment') },
           { label: courses.actSettings, icon: Settings2, pressed: tool === 'settings', onClick: () => toggle('settings') },
         ],

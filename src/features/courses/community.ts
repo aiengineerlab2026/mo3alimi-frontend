@@ -51,7 +51,7 @@ export const membersSchema = z.object({
 });
 export type Members = z.output<typeof membersSchema>;
 export const invitesSchema = z.object({ items: z.array(z.object({ id: z.uuid(), createdAt: date, course: courseCardSchema })) });
-export const learningListSchema = z.object({ items: z.array(courseCardSchema.extend({ profileVisible: z.boolean(), progress: progressSchema })) });
+export const learningListSchema = z.object({ items: z.array(courseCardSchema.extend({ profileVisible: z.boolean(), certificate: z.boolean().catch(true), progress: progressSchema })) });
 const profileCourse = courseCardSchema.extend({ profileVisible: z.boolean() });
 export const profileSchema = z.object({
   id: z.uuid(),

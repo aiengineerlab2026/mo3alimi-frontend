@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowUp, Check, Copy, Pencil, Play, Save, Scale, Send, Sparkles, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, Copy, Pencil, Play, Save, Scale, Send, Sparkles, Trash2, Undo2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition, type ReactNode } from 'react';
 import { z } from 'zod';
@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { bff, ClientApiError } from '@/features/courses/client-api';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { QuestionForm, type QuestionBody } from './QuestionForm';
-import { attemptSchema, examSchema, reviewSchema, type Exam, type TeacherQuestion } from './schemas';
+import { attemptSchema, examSchema, marks, reviewSchema, type Exam, type TeacherQuestion } from './schemas';
 import { Label } from '@/components/ui/label';
 
 type T = Dictionary['exams'];
@@ -164,6 +164,8 @@ export function ExamQuestions({ t, exam, lessons }: { t: T; exam: Exam; lessons:
   const { pending, error, act } = useAction(t);
   const [editing, setEditing] = useState<string | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
+  // Compact rows: one question open at a time (the first by default); the rest are one-line rows.
+  const [openId, setOpenId] = useState<string | null>(null);
   const locked = exam.status === 'published';
   const left = exam.totalMarks - exam.marksUsed;
   const ids = exam.questions.map((q) => q.id);
@@ -184,6 +186,25 @@ export function ExamQuestions({ t, exam, lessons }: { t: T; exam: Exam; lessons:
       for (const id of chosen) await bff(`/exams/${exam.id}/questions/${id}`, examSchema, { method: 'DELETE' });
       setPicked([]);
     });
+  /** Moves the ticked questions one place up or down together, keeping their order. */
+  const movePicked = (d: -1 | 1) => {
+    const next = [...ids];
+    const order = d === -1 ? next.map((_, i) => i) : next.map((_, i) => next.length - 1 - i);
+    for (const i of order) {
+      const id = next[i];
+      const j = i + d;
+      if (!id || !chosen.includes(id) || j < 0 || j >= next.length || chosen.includes(next[j] ?? '')) continue;
+      [next[i], next[j]] = [next[j] ?? '', id];
+    }
+    act(() => bff(`/exams/${exam.id}/order`, examSchema, { method: 'PUT', body: { ids: next } }));
+  };
+  const pickedMarks = exam.questions.filter((q) => chosen.includes(q.id)).reduce((n, q) => n + q.marks, 0);
+  const duplicatePicked = () =>
+    act(async () => {
+      for (const q of exam.questions.filter((x) => chosen.includes(x.id))) await bff(`/exams/${exam.id}/questions`, examSchema, { method: 'POST', body: bodyOf(q) });
+      setPicked([]);
+    });
+  const open = openId && ids.includes(openId) ? openId : ids[0];
   return (
     <div className="flex flex-col gap-2">
       {locked ? null : (
@@ -192,18 +213,24 @@ export function ExamQuestions({ t, exam, lessons }: { t: T; exam: Exam; lessons:
             <input type="checkbox" className="size-4 accent-brand" checked={all} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && !all; }} onChange={(e) => setPicked(e.target.checked ? ids : [])} disabled={pending} />
             {t.selectAll}
           </Label>
-          {chosen.length ? (
-            <Button type="button" size="sm" variant="outline" className="ms-auto rounded-full text-destructive" disabled={pending} onClick={removePicked}>
-              <Trash2 aria-hidden="true" />
-              {t.deleteSelected.replace('{n}', String(chosen.length))}
-            </Button>
-          ) : null}
         </div>
       )}
       <Err text={error} />
-      <ol className="flex flex-col gap-2.5">
+      <ol className="flex flex-col gap-1.5">
         {exam.questions.map((q, i) =>
-          editing === q.id ? (
+          q.id !== open && editing !== q.id ? (
+            <li key={q.id} className={`flex items-center gap-2.5 rounded-xl border bg-white px-3 py-2 dark:bg-panel ${chosen.includes(q.id) ? 'border-brand' : 'border-[#EFE6D4] dark:border-line'}`}>
+              {locked ? null : <input type="checkbox" className="size-[18px] flex-none accent-brand" checked={chosen.includes(q.id)} onChange={(e) => pick(q.id, e.target.checked)} disabled={pending} aria-label={t.selectQuestion.replace('{n}', String(i + 1))} />}
+              <button type="button" onClick={() => setOpenId(q.id)} aria-label={`${t.openQuestion} ${i + 1}`} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-start focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                <b className="w-6 flex-none text-[12.5px] tabular-nums">Q{i + 1}</b>
+                <span className="min-w-0 flex-1 truncate text-[13px]" dir="auto">
+                  {q.prompt}
+                </span>
+                <span className="inline-flex h-6 flex-none items-center rounded-lg bg-amber-soft px-2.5 text-[11.5px] font-semibold whitespace-nowrap text-[#7A4E06]">{t.marksN.replace('{n}', marks(q.marks))}</span>
+                <ChevronDown className="size-4 flex-none text-ink-muted" aria-hidden="true" />
+              </button>
+            </li>
+          ) : editing === q.id ? (
             <li key={q.id}>
               <QuestionForm
                 t={t}
@@ -249,12 +276,34 @@ export function ExamQuestions({ t, exam, lessons }: { t: T; exam: Exam; lessons:
           ),
         )}
       </ol>
+      {chosen.length && !locked ? (
+        <div role="toolbar" aria-label={t.selectedN.replace('{n}', String(chosen.length))} className="sticky bottom-2 z-20 flex flex-wrap items-center gap-1.5 rounded-xl bg-[#141A26] px-3.5 py-2 text-[12.5px] text-white shadow-card">
+          <b>{t.selectedN.replace('{n}', String(chosen.length))}</b>
+          <span className="flex-1" />
+          {(
+            [
+              { icon: ArrowUp, label: t.moveUp, run: () => movePicked(-1), off: chosen.includes(ids[0] ?? '') },
+              { icon: ArrowDown, label: t.moveDown, run: () => movePicked(1), off: chosen.includes(ids.at(-1) ?? '') },
+              { icon: Copy, label: t.duplicate, run: duplicatePicked, off: pickedMarks > left },
+            ] as const
+          ).map(({ icon: Icon, label, run, off }) => (
+            <Button key={label} type="button" variant="ghost" size="sm" disabled={pending || off} onClick={run} title={label === t.duplicate && off ? t.errors.MARKS_EXCEED : undefined} className="h-8 text-white hover:bg-white/10 hover:text-white">
+              <Icon aria-hidden="true" />
+              {label}
+            </Button>
+          ))}
+          <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={removePicked} className="h-8 text-[#FFB4A8] hover:bg-white/10 hover:text-[#FFB4A8]">
+            <Trash2 aria-hidden="true" />
+            {t.deleteSelected.replace('{n}', String(chosen.length))}
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /** Delete, or take a published exam without attempts back to draft. */
-export function ExamControls({ t, lang, exam }: { t: T; lang: string; exam: Exam }) {
+export function ExamControls({ t, lang, exam, afterDelete }: { t: T; lang: string; exam: Exam; afterDelete?: string }) {
   const { pending, error, act, router } = useAction(t);
   return (
     <div className="flex flex-col gap-1">
@@ -265,7 +314,7 @@ export function ExamControls({ t, lang, exam }: { t: T; lang: string; exam: Exam
             {t.unpublish}
           </Button>
         ) : null}
-        <Button type="button" size="icon" variant="outline" className="rounded-[10px] text-destructive" disabled={pending} aria-label={t.delete} title={t.delete} onClick={() => window.confirm(t.deleteConfirm) && act(() => bff(`/exams/${exam.id}`, z.undefined(), { method: 'DELETE' }), () => router.push(`/${lang}/teacher/exams`))}>
+        <Button type="button" size="icon" variant="outline" className="rounded-[10px] text-destructive" disabled={pending} aria-label={t.delete} title={t.delete} onClick={() => window.confirm(t.deleteConfirm) && act(() => bff(`/exams/${exam.id}`, z.undefined(), { method: 'DELETE' }), () => router.push(afterDelete ?? `/${lang}/teacher/exams`))}>
           <Trash2 aria-hidden="true" />
         </Button>
         {exam.status === 'draft' ? (

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bold, BookOpen, CalendarCheck, Check, ChevronDown, ChevronRight, CircleAlert, ClipboardCheck, CircleHelp, Eye, FileImage, GraduationCap, History, ImageOff, Italic, List, ListOrdered, ListChecks, MessageSquarePlus, Paperclip, Pencil, PenLine, Plus, Sparkles, TriangleAlert, Trash2, UserPlus, X } from 'lucide-react';
+import { CalendarCheck, Check, CircleAlert, History, MessageSquarePlus, Paperclip, Plus, Sparkles, TriangleAlert, UserPlus, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
@@ -8,9 +8,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { z } from 'zod';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ChatMessage } from '@/components/chat-message';
-import { NativeSwitch } from '@/components/native-switch';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,7 +16,7 @@ import { GrowingBook, Logo } from '@/components/brand/Logo';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { Icon } from '@/features/shell/icons';
 import { PreviewPills, LessonActionCard, type LessonActions } from '@/features/shell/PreviewPills';
-import { useLessonPartsOffer, type LessonExams } from '@/features/shell/lesson-parts-offer';
+import { useLessonPartsOffer} from '@/features/shell/lesson-parts-offer';
 import { ImprovementPills, suggestionSchema, type Suggestion } from '@/features/chat/ImprovementPills';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { useChatTitle } from '@/features/chat/ChatHistory';
@@ -28,14 +26,12 @@ import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { splitProgress, type ProgressBlock } from '@/features/chat/progress-blocks';
 import { Markdown } from '@/features/courses/Markdown';
 import { MicButton } from '@/features/courses/Dictation';
-import { AddToNotesButton } from '@/features/courses/LessonNotes';
-import { clipLessonNote, partClip } from '@/features/courses/lesson-notes';
+import { AddPartTool } from '@/features/chat/AddPartTool';
 import { LessonAudienceFields } from '@/features/courses/AudienceFields';
 import { VoiceSelect } from '@/features/courses/CourseForms';
-import { isImageKind, type DiagramFocus } from '@/features/courses/types';
 
 type Role = 'admin' | 'teacher' | 'student' | 'organization';
-export type LessonChatTool = 'settings' | 'assessment' | null;
+export type LessonChatTool = 'settings' | 'assessment' | 'part' | null;
 interface Msg {
   id: string;
   role: 'user' | 'assistant';
@@ -171,6 +167,7 @@ export function ChatPanel({
   }, [q]);
   const scroller = useStickChatToEnd(`${messages.at(-1)?.id ?? ''}|${messages.length}`);
 
+  const lessonParts = useLessonPartsOffer();
   const send = useCallback(
     async (text: string) => {
       const names = files.map((f) => f.name.replace(/[{}\n]/g, '')).filter(Boolean);
@@ -188,6 +185,11 @@ export function ChatPanel({
       const patch = (fn: (m: Msg) => Msg) => setMessages((all) => all.map((m) => (m.id === replyId ? fn(m) : m)));
 
       try {
+        // On a lesson page the lesson assistant goes first: it acts on requests and answers about the course.
+        if (lessonParts?.assist && !guest && !names.length) {
+          const history = [...messages.filter((m) => m.content && !m.error).slice(-10).map(({ role, content }) => ({ role, content })), { role: 'user' as const, content }];
+          if (await lessonParts.assist(history, (text) => patch((m) => ({ ...m, content: text })))) return;
+        }
         let res: Response;
         if (guest) {
           // Guest chat lives only in this tab: the history is sent along and never stored by the server.
@@ -238,14 +240,13 @@ export function ChatPanel({
         setBusy(false);
       }
     },
-    [busy, conversationId, router, guest, messages, outOfQuestions, files, t.attached, setBusy, setMessages, setConversationId, setAbort],
+    [busy, conversationId, router, guest, messages, outOfQuestions, files, lessonParts, t.attached, setBusy, setMessages, setConversationId, setAbort],
   );
 
   const placeholder = guest ? guest.t.placeholder : role === 'teacher' ? t.placeholderTeacher : role === 'student' ? t.placeholderStudent : t.placeholderAdmin;
   const empty = role === 'student' ? t.emptyStudent : t.emptyAdmin;
   const label = guest ? guest.t.guide : role === 'student' ? t.tutor : t.assistant;
-  const lessonParts = useLessonPartsOffer();
-  const quiet = messages.length === 0 && !lessonParts?.parts.length && !lessonParts?.exams?.items.length && !lessonTool && !intro;
+  const quiet = messages.length === 0 && !lessonTool && !intro;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -287,8 +288,6 @@ export function ChatPanel({
             <Assistant label={label}>{intro}</Assistant>
           </div>
         ) : null}
-        {lessonParts?.parts.length ? <LessonPartMessages offer={lessonParts} cancelLabel={t.cancel} /> : null}
-        {lessonParts?.exams?.items.length ? <LessonExamCards exams={lessonParts.exams} /> : null}
         {lessonParts && lessonTool ? (
           <LessonToolForm
             key={lessonTool}
@@ -488,457 +487,9 @@ export function ChatPanel({
   );
 }
 
-const FORMATS = [
-  { key: 'bold', icon: Bold, wrap: '**' },
-  { key: 'italic', icon: Italic, wrap: '_' },
-  { key: 'bullets', icon: List, wrap: '- ' },
-  { key: 'numbered', icon: ListOrdered, wrap: '1. ' },
-] as const;
 
 /** A date as the value of a datetime-local input, in the browser's time zone. */
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-
-/** The lesson's exams after its parts: each opens in the exam builder. */
-function LessonExamCards({ exams }: { exams: LessonExams }) {
-  return (
-    <section className="mb-4 flex flex-col gap-2" aria-label={exams.heading}>
-      <h2 className="px-1 text-xs font-semibold tracking-wide text-subtle uppercase">{exams.heading}</h2>
-      {exams.items.map((e) => (
-        <Link key={e.id} href={e.href} className="flex items-center gap-3 rounded-2xl border border-line bg-white px-3.5 py-3 hover:bg-field focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:bg-panel">
-          <span className={cn('flex size-9 flex-none items-center justify-center rounded-xl', e.published ? 'bg-success-soft text-success' : 'bg-amber-soft text-[#7A4E06] dark:text-amber')}>
-            <ClipboardCheck className="size-4.5" aria-hidden="true" />
-          </span>
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[14px] font-semibold" dir="auto">
-              {e.title}
-            </span>
-            <span className="truncate text-xs text-ink-muted">{e.meta}</span>
-          </span>
-          <ChevronRight className="size-4 flex-none text-subtle rtl:-scale-x-100" aria-hidden="true" />
-        </Link>
-      ))}
-    </section>
-  );
-}
-
-function LessonPartMessages({ offer, cancelLabel }: { offer: NonNullable<ReturnType<typeof useLessonPartsOffer>>; cancelLabel: string }) {
-  const [editing, setEditing] = useState<number | null>(null);
-  // Parts start collapsed; this holds the ones the teacher opened.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
-  const toggle = (key: string) =>
-    setExpanded((cur) => {
-      const next = new Set(cur);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-  const [draft, setDraft] = useState({ title: '', content: '', question: '', attachmentRequired: false, diagramId: '', nodes: [] as string[] });
-  // Parts ticked for bulk delete, by key; keys of removed parts simply stop matching.
-  const [picked, setPicked] = useState<readonly string[]>([]);
-  const chosen = offer.parts.flatMap((p, i) => (picked.includes(p.key) ? [i] : []));
-  const allPicked = offer.parts.length > 0 && chosen.length === offer.parts.length;
-  const removeParts = async (indexes: number[]) => {
-    await offer.remove(indexes);
-    setPicked([]);
-  };
-  const pe = offer.coursesT.partEdit;
-  const [contentMode, setContentMode] = useState<'write' | 'preview'>('write');
-  const contentRef = useRef<HTMLTextAreaElement>(null);
-  /** Wraps the selection in Markdown, or prefixes its lines for lists. */
-  const format = (wrap: string) => {
-    const el = contentRef.current;
-    if (!el) return;
-    const { selectionStart: from, selectionEnd: to, value } = el;
-    const picked = value.slice(from, to);
-    const next = wrap.endsWith(' ') ? picked.split('\n').map((l, n) => (wrap === '1. ' ? `${n + 1}. ` : wrap) + l).join('\n') : `${wrap}${picked}${wrap}`;
-    setDraft((d) => ({ ...d, content: (value.slice(0, from) + next + value.slice(to)).slice(0, 6000) }));
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(from, from + next.length);
-    });
-  };
-  const startEdit = (i: number) => {
-    const p = offer.parts[i];
-    if (!p) return;
-    setContentMode('write');
-    setDraft({
-      title: p.title,
-      content: p.content,
-      question: p.question ?? '',
-      attachmentRequired: p.attachmentRequired,
-      diagramId: p.diagramFocus?.diagramId ?? '',
-      nodes: p.diagramFocus?.nodes ?? [],
-    });
-    setEditing(i);
-    offer.showPart?.(i);
-  };
-  const save = async () => {
-    if (editing == null) return;
-    const p = offer.parts[editing];
-    const diagram = offer.diagrams.find((d) => d.id === draft.diagramId);
-    const diagramFocus: DiagramFocus | null = diagram
-      ? { diagramId: diagram.id, nodes: draft.nodes.filter((id) => diagram.nodes.some((n) => n.id === id)), edges: p?.diagramFocus?.edges ?? [], cues: p?.diagramFocus?.cues ?? [] }
-      : null;
-    await offer.save(editing, {
-      title: draft.title.trim().slice(0, 200),
-      content: draft.content.slice(0, 6000),
-      question: p?.question !== null ? draft.question.slice(0, 2000) : null,
-      attachmentRequired: p?.tone !== 'content' && draft.attachmentRequired,
-      diagramFocus,
-      // Parts with both a chart and an image show both (chart first); there is no pick any more.
-      material: null,
-    });
-    setEditing(null);
-  };
-  const field = 'min-h-11 rounded-xl border-[1.5px] border-[#D6DCE6] dark:border-line';
-  const iconBtn = 'flex size-8 items-center justify-center rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4';
-  return (
-    <div className="mb-4 flex flex-col gap-3.5">
-      {offer.acceptDraft ? (
-        <div className="flex gap-2.5">
-          <span className="flex size-7 flex-none items-center justify-center rounded-[9px] bg-amber-soft text-[#7A4E06]">
-            <Sparkles className="size-4" aria-hidden="true" />
-          </span>
-          <p className="mt-0.5 text-[15px] leading-relaxed text-ink-muted">{offer.labels.draftIntro.replace('{n}', String(offer.parts.length))}</p>
-        </div>
-      ) : null}
-      {offer.unusedVisuals.length ? (
-        <p role="note" className="flex gap-2 rounded-xl border border-amber/40 bg-amber-soft px-3 py-2 text-[13px] leading-relaxed text-[#7A4E06]">
-          <ImageOff className="mt-0.5 size-4 flex-none" aria-hidden="true" />
-          {offer.labels.unusedVisuals.replace('{names}', offer.unusedVisuals.join('، '))}
-        </p>
-      ) : null}
-      {offer.parts.length && editing == null ? (
-        <div className="flex flex-wrap items-center gap-3 px-1">
-          <Label className="leading-[inherit] select-auto inline-flex items-center gap-2 text-[13px] font-medium text-ink-muted">
-            <input type="checkbox" className="size-4 accent-brand" checked={allPicked} ref={(el) => { if (el) el.indeterminate = chosen.length > 0 && !allPicked; }} onChange={(e) => setPicked(e.target.checked ? offer.parts.map((p) => p.key) : [])} disabled={offer.busy} />
-            {offer.labels.selectAll}
-          </Label>
-          {chosen.length ? (
-            <Button type="button" variant="ghost" size="sm" disabled={offer.busy} onClick={() => void removeParts(chosen)} className="text-danger hover:bg-danger/10">
-              <Trash2 aria-hidden="true" />
-              {offer.labels.deleteSelected.replace('{n}', String(chosen.length))}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {/* Tinted blocks: the whole part sits on its type colour; the content is on a white inner card. */}
-      <ol className="flex flex-col gap-3.5">
-      {offer.parts.map((p, i) => {
-        // Editing keeps a part open.
-        const open = expanded.has(p.key) || editing === i;
-        const tone = TONES[p.tone];
-        const ToneIcon = tone.icon;
-        return (
-          <li
-            key={p.key}
-            // Selecting a part (a click on the card itself, not on its controls) shows it in the material panel.
-            onClick={(e) => {
-              if (!(e.target as HTMLElement).closest('button, a, input, textarea, select, label, form')) offer.showPart?.(i);
-            }}
-            className={cn('flex flex-col gap-2.5 rounded-[18px] p-3', editing === i ? 'bg-[#FCF1DE] ring-2 ring-[#E9A23B] dark:bg-amber/10' : tone.block)}>
-            <div className="flex items-center gap-2 px-1">
-              {editing == null ? (
-                <input type="checkbox" className="size-4 flex-none accent-brand" checked={picked.includes(p.key)} onChange={(e) => setPicked((cur) => (e.target.checked ? [...cur, p.key] : cur.filter((k) => k !== p.key)))} disabled={offer.busy} aria-label={offer.labels.selectPart.replace('{n}', String(i + 1))} />
-              ) : null}
-              <span className={cn('inline-flex h-6 flex-none items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-white', tone.pill)}>
-                <ToneIcon className="size-3.5" aria-hidden="true" />
-                {p.typeLabel}
-              </span>
-              <span className={cn('min-w-0 truncate text-[13px] font-semibold', tone.text)}>
-                {offer.labels.partOf.replace('{n}', String(i + 1)).replace('{total}', String(offer.parts.length))}
-              </span>
-              <span className="flex-1" />
-              {editing === i ? (
-                <span className="inline-flex flex-none items-center gap-1 text-[13px] font-semibold text-brand">
-                  <Pencil className="size-3.5" aria-hidden="true" />
-                  {pe.editing}
-                </span>
-              ) : (
-                <span className="flex flex-none gap-0.5">
-                  <Button variant="ghost"
-                    type="button"
-                    disabled={offer.busy || !offer.previewPart}
-                    aria-label={offer.labels.preview}
-                    title={offer.labels.preview}
-                    onClick={() => offer.previewPart?.(i)}
-                    className={cn(iconBtn, 'text-ink-muted hover:bg-white/70')}
-                  >
-                    <GraduationCap aria-hidden="true" />
-                  </Button>
-                  <Button variant="ghost" type="button" disabled={offer.busy} aria-label={offer.labels.edit} title={offer.labels.edit} onClick={() => startEdit(i)} className={cn(iconBtn, 'text-ink-muted hover:bg-white/70')}>
-                    <Pencil aria-hidden="true" />
-                  </Button>
-                  <Button variant="ghost"
-                    type="button"
-                    disabled={offer.busy}
-                    aria-label={offer.labels.delete}
-                    title={offer.labels.delete}
-                    onClick={() => void removeParts([i])}
-                    className={cn(iconBtn, 'text-danger hover:bg-white/70')}
-                  >
-                    <Trash2 aria-hidden="true" />
-                  </Button>
-                </span>
-              )}
-            </div>
-            <div className="flex flex-col gap-2.5 rounded-xl bg-white px-4 py-3.5 dark:bg-panel">
-          {editing === i ? (
-            <form
-              className="flex flex-col gap-3.5"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void save();
-              }}
-            >
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`part-${p.key}-title`} className="text-[13px] font-semibold">
-                  {offer.labels.title}
-                </Label>
-                <Input id={`part-${p.key}-title`} dir="auto" value={draft.title} maxLength={200} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} className={field} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor={`part-${p.key}-content`} className="text-[13px] font-semibold">
-                  {pe.contentLabel}
-                </Label>
-                <div className="overflow-hidden rounded-xl border-[1.5px] border-[#D6DCE6] focus-within:border-brand dark:border-line">
-                  <div className="flex items-center gap-0.5 border-b border-[#F0F2F6] px-1.5 py-1 dark:border-line">
-                    {FORMATS.map(({ key, icon: FIcon, wrap }) => (
-                      <Button key={key} variant="ghost" type="button" size="icon-sm" disabled={contentMode === 'preview'} aria-label={pe[key]} title={pe[key]} onClick={() => format(wrap)} className="size-7 rounded-lg text-ink-muted">
-                        <FIcon aria-hidden="true" />
-                      </Button>
-                    ))}
-                    <span className="flex-1" />
-                    <span role="group" className="flex rounded-lg bg-[#F3F5F9] p-0.5 dark:bg-surface">
-                      {(['write', 'preview'] as const).map((m) => (
-                        <Button
-                          key={m}
-                          variant="ghost"
-                          type="button"
-                          aria-pressed={contentMode === m}
-                          onClick={() => setContentMode(m)}
-                          className={cn('h-6 gap-1 rounded-md px-2 text-xs font-medium text-ink-muted [&_svg]:size-3.5', contentMode === m && 'bg-white text-ink shadow-xs dark:bg-panel')}
-                        >
-                          {m === 'write' ? <PenLine aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                          {pe[m]}
-                        </Button>
-                      ))}
-                    </span>
-                  </div>
-                  {contentMode === 'write' ? (
-                    <Textarea
-                      ref={contentRef}
-                      id={`part-${p.key}-content`}
-                      dir="auto"
-                      rows={6}
-                      value={draft.content}
-                      maxLength={6000}
-                      onChange={(e) => setDraft((d) => ({ ...d, content: e.target.value }))}
-                      className="min-h-32 rounded-none border-0 shadow-none focus-visible:ring-0"
-                    />
-                  ) : (
-                    <div id={`part-${p.key}-content`} className="min-h-32 px-3 py-2">
-                      {draft.content.trim() ? <Markdown>{draft.content}</Markdown> : <p className="text-sm text-subtle">{pe.emptyPreview}</p>}
-                    </div>
-                  )}
-                </div>
-              </div>
-              {p.question !== null ? (
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor={`part-${p.key}-question`} className="text-[13px] font-semibold">
-                    {offer.labels.question}
-                    <span className="font-normal text-subtle">· {pe.questionHint}</span>
-                  </Label>
-                  <Textarea id={`part-${p.key}-question`} dir="auto" rows={2} value={draft.question} maxLength={2000} onChange={(e) => setDraft((d) => ({ ...d, question: e.target.value }))} className={cn(field, 'min-h-[60px]')} />
-                </div>
-              ) : null}
-              {offer.diagrams.length ? (
-                <fieldset className="flex flex-col gap-2">
-                  <legend className="mb-1.5 text-[13px] font-semibold">{pe.highlight}</legend>
-                  {offer.diagrams.length > 1 || !draft.diagramId ? (
-                    <NativeSelect
-                      aria-label={offer.coursesT.material.focus}
-                      value={draft.diagramId}
-                      onChange={(e) => setDraft((d) => ({ ...d, diagramId: e.target.value, nodes: [] }))}
-                      className="w-full [&_select]:h-9 [&_select]:rounded-xl [&_select]:border-[1.5px] [&_select]:border-[#D6DCE6] [&_select]:bg-white dark:[&_select]:border-line dark:[&_select]:bg-field"
-                    >
-                      <NativeSelectOption value="">{offer.coursesT.material.none}</NativeSelectOption>
-                      {offer.diagrams.map((d) => (
-                        <NativeSelectOption key={d.id} value={d.id}>
-                          {d.title}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                  ) : null}
-                  {draft.diagramId ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {offer.diagrams
-                        .find((d) => d.id === draft.diagramId)
-                        ?.nodes.map((n, ni) => {
-                          const on = draft.nodes.includes(n.id);
-                          return (
-                            <Button
-                              key={n.id}
-                              variant="ghost"
-                              type="button"
-                              aria-pressed={on}
-                              onClick={() => setDraft((d) => ({ ...d, nodes: on ? d.nodes.filter((id) => id !== n.id) : [...d.nodes, n.id] }))}
-                              className={cn(
-                                'h-8 max-w-full gap-1.5 rounded-full border-[1.5px] px-2.5 ps-1 text-[13px] font-medium',
-                                on ? 'border-brand bg-[#E7EEFC] text-brand-strong hover:bg-[#E7EEFC]' : 'border-[#E2E6EC] bg-white text-ink-muted dark:border-line dark:bg-panel',
-                              )}
-                            >
-                              <span className={cn('flex size-5 flex-none items-center justify-center rounded-full text-[11px] font-semibold tabular-nums', on ? 'bg-brand text-white' : 'bg-[#F3F5F9] dark:bg-surface')}>{ni + 1}</span>
-                              <span className="truncate" dir="auto">
-                                {n.label}
-                              </span>
-                            </Button>
-                          );
-                        })}
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        aria-pressed={!draft.nodes.length}
-                        onClick={() => setDraft((d) => ({ ...d, nodes: [] }))}
-                        className="h-8 gap-1 rounded-full border-[1.5px] border-dashed border-[#D6DCE6] px-2.5 text-[13px] text-subtle dark:border-line"
-                      >
-                        <X aria-hidden="true" />
-                        {pe.none}
-                      </Button>
-                    </div>
-                  ) : null}
-                </fieldset>
-              ) : null}
-              {p.tone !== 'content' ? (
-                <Label className="font-normal leading-[inherit] select-auto flex cursor-pointer items-center gap-2.5 text-sm">
-                  <NativeSwitch checked={draft.attachmentRequired} onChange={(e) => setDraft((d) => ({ ...d, attachmentRequired: e.target.checked }))} />
-                  {pe.attachment}
-                </Label>
-              ) : null}
-              <div className="-mx-4 -mb-3.5 flex items-center gap-2 border-t border-[#F0F2F6] px-4 py-3 dark:border-line">
-                <span className="flex-1" />
-                <Button type="button" variant="outline" onClick={() => setEditing(null)} className="h-[38px] rounded-[11px]">
-                  <X aria-hidden="true" />
-                  {cancelLabel}
-                </Button>
-                <Button type="submit" disabled={offer.busy || !draft.title.trim() || !draft.content.trim()} className="h-[38px] rounded-[11px]">
-                  <Check aria-hidden="true" />
-                  {pe.savePart}
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <>
-              {/* The title toggles the part's body. */}
-              <div className="flex items-start gap-0.5">
-                <Button variant="ghost"
-                  type="button"
-                  aria-expanded={open}
-                  aria-controls={`part-${p.key}-body`}
-                  onClick={() => {
-                    if (!open) offer.showPart?.(i);
-                    toggle(p.key);
-                  }}
-                  className="-m-1 flex h-auto min-w-0 flex-1 items-start justify-start gap-2 rounded-lg p-1 text-start whitespace-normal hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  <span className="min-w-0 flex-1 text-[17px] font-semibold break-words">{p.title}</span>
-                  <ChevronDown className={cn('mt-1 size-4 flex-none text-subtle transition-transform', open && 'rotate-180')} aria-hidden="true" />
-                </Button>
-                <AddToNotesButton
-                  t={offer.coursesT.notes}
-                  onClick={() =>
-                    clipLessonNote(
-                      partClip({ title: p.title, content: p.content, question: p.question, options: p.options }),
-                      offer.coursesT.notes.added,
-                    )
-                  }
-                  className="mt-0.5 rounded-lg text-ink-muted"
-                />
-              </div>
-              {open ? (
-                <div id={`part-${p.key}-body`} className="flex flex-col gap-2.5">
-                  {p.content ? <Markdown>{p.content}</Markdown> : null}
-                  {p.question ? <p className="font-medium break-words">{p.question}</p> : null}
-                  {p.visuals.map((v) => (
-                    <p key={`${v.documentId}:${v.unit}`} className="flex flex-col gap-0.5 rounded-lg bg-surface px-2.5 py-1.5 text-[13px]">
-                      <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                        <FileImage className="size-3.5 flex-none" aria-hidden="true" />
-                        <span className="flex-none">{offer.labels.companionTitle}:</span>
-                        <span className="truncate" dir="auto">
-                          {v.fileName}
-                        </span>
-                        {isImageKind(v.kind) ? null : (
-                          <span className="flex-none text-subtle">
-                            · {offer.labels.unitNames[v.kind]} {v.unit}
-                          </span>
-                        )}
-                      </span>
-                      {v.caption ? (
-                        <span className="block text-subtle break-words" dir="auto">
-                          {v.caption}
-                        </span>
-                      ) : null}
-                    </p>
-                  ))}
-                  {p.attachmentRequired ? (
-                    <p className={cn('flex items-center gap-1.5 text-[13px] font-medium', tone.text)}>
-                      <Paperclip className="size-3.5 flex-none" aria-hidden="true" />
-                      {offer.labels.attachmentNote}
-                    </p>
-                  ) : null}
-                  {p.options?.length ? (
-                    <ul className="flex flex-col gap-1.5">
-                      {p.options.map((o, j) => {
-                        const correct = o.id === p.correctOptionId;
-                        const text = (
-                          <>
-                            {correct ? <Check className={cn('size-4 flex-none', tone.text)} aria-label={offer.labels.correct} /> : <span className="w-4 flex-none" aria-hidden="true" />}
-                            <span className="min-w-0 flex-1">
-                              {String.fromCharCode(65 + j)} · {o.text}
-                            </span>
-                          </>
-                        );
-                        const row = cn('flex items-center gap-2.5 rounded-[10px] border-[1.5px] px-3 py-2 text-sm break-words', correct ? tone.correct : 'border-line bg-white dark:bg-panel');
-                        return (
-                          <li key={o.id}>
-                            <div className={row}>{text}</div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : null}
-                </div>
-              ) : null}
-              {offer.renderVideo?.(i)}
-            </>
-          )}
-            </div>
-          </li>
-        );
-      })}
-      {offer.add ? (
-        <li>
-          <Button variant="ghost"
-            type="button"
-            disabled={offer.busy}
-            onClick={() => void offer.add?.()}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-[18px] border-2 border-dashed border-line text-sm font-medium text-ink-muted hover:bg-surface focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            {offer.labels.addPart}
-          </Button>
-        </li>
-      ) : null}
-      </ol>
-    </div>
-  );
-}
-
-/** Part colours: questions saffron, multiple choice violet, teaching content the accent blue. */
-const TONES = {
-  question: { icon: CircleHelp, block: 'bg-amber-soft', pill: 'bg-amber', text: 'text-[#7A4E06]', correct: 'border-amber bg-amber-soft/60' },
-  choice: { icon: ListChecks, block: 'bg-violet-soft', pill: 'bg-[#7C5CD6]', text: 'text-violet', correct: 'border-[#7C5CD6] bg-[#F7F4FD]' },
-  content: { icon: BookOpen, block: 'bg-brand-soft', pill: 'bg-brand', text: 'text-brand-strong', correct: 'border-brand bg-brand-soft/60' },
-} as const;
 
 function LessonToolForm({
   offer,
@@ -983,6 +534,13 @@ function LessonToolForm({
       /* workspace shows the error */
     }
   };
+  if (tool === 'part') {
+    return (
+      <div className="mb-4">
+        <AddPartTool offer={offer} cancelLabel={cancelLabel} onClose={onClose} />
+      </div>
+    );
+  }
   return (
     <div className="mb-4">
       {tool === 'settings' ? (

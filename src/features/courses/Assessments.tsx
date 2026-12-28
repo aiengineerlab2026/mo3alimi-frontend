@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, CheckCircle2, ClipboardList, Loader2, Lock, PenLine, Plus, Send, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ClipboardList, Loader2, Lock, Minus, PenLine, Plus, Send, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import type { Dictionary } from '@/i18n/get-dictionary';
+import { cn } from '@/lib/utils';
 import { bff, ClientApiError } from './client-api';
 import { errText, SaveState, useAutosave } from './CourseForms';
 import {
@@ -265,7 +266,6 @@ export function AssessmentEditor({ t, backHref, initial }: { t: T; backHref: str
   const [data, setData] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [newType, setNewType] = useState<AssessmentQType>('multiple_choice');
   const { assessment, questions } = data;
   const [meta, setMeta] = useState({ title: assessment.title, instructions: assessment.instructions });
   const reload = useCallback(async () => setData(await bff(`/assessments/${assessment.id}`, assessmentDetailSchema)), [assessment.id]);
@@ -289,18 +289,26 @@ export function AssessmentEditor({ t, backHref, initial }: { t: T; backHref: str
   }
   const published = assessment.status === 'published';
 
+  const [sel, setSel] = useState(0);
+  const current = Math.min(sel, questions.length - 1);
+  const addQuestion = () =>
+    run(async () => {
+      await bff(`/assessments/${assessment.id}/questions`, assessmentQuestionSchema, { method: 'POST', body: { type: 'multiple_choice' } });
+      setSel(questions.length);
+    });
+
   return (
-    <div className="flex flex-col gap-4">
-      <Link href={backHref} className="flex items-center gap-1 self-start text-sm text-subtle hover:underline">
+    <div className="@container flex flex-col gap-4">
+      <Link href={backHref} className="flex items-center gap-1.5 self-start text-[13px] text-brand hover:underline">
         <ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden="true" />
         {a.backToLesson}
       </Link>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-card">
+      <div className="flex flex-col gap-2.5 rounded-2xl border border-[#EFE6D4] bg-white p-4 dark:border-line dark:bg-panel">
         <div className="flex flex-wrap items-center gap-2">
           <Badge className={assessment.source === 'ai' ? 'bg-violet-soft text-violet' : 'bg-field text-ink-muted'}>{a.source[assessment.source]}</Badge>
           <Badge className={STATUS_TONE[assessment.status]}>{a.status[assessment.status]}</Badge>
-          <span className="text-xs text-subtle">
+          <span className="text-[12.5px] text-subtle">
             {questions.length} {a.questions} · {questions.reduce((n, q) => n + q.points, 0)} {a.points}
           </span>
           <span className="ms-auto">
@@ -311,20 +319,16 @@ export function AssessmentEditor({ t, backHref, initial }: { t: T; backHref: str
             disabled={busy}
             variant={published ? 'outline' : 'default'}
             onClick={() => void run(() => bff(`/assessments/${assessment.id}`, assessmentSchema, { method: 'PATCH', body: { status: published ? 'draft' : 'published' } }))}
-            className="rounded-xl"
+            className="h-9 rounded-[10px]"
           >
             {published ? <Undo2 aria-hidden="true" /> : <Send className="rtl:-scale-x-100" aria-hidden="true" />}
             {published ? a.unpublish : a.publish}
           </Button>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="as-title">{a.titleLabel}</Label>
-          <Input id="as-title" maxLength={200} value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} className={field} />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="as-ins">{a.instructions}</Label>
-          <Textarea id="as-ins" rows={2} maxLength={4000} value={meta.instructions} onChange={(e) => setMeta((m) => ({ ...m, instructions: e.target.value }))} className={field} />
-        </div>
+        <Label htmlFor="as-title" className="sr-only">{a.titleLabel}</Label>
+        <Input id="as-title" maxLength={200} value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} className="-mx-2 h-auto border-transparent px-2 py-1 text-[17px] leading-snug font-bold shadow-none hover:border-line focus-visible:border-ring md:text-[17px] dark:bg-transparent" dir="auto" />
+        <Label htmlFor="as-ins" className="sr-only">{a.instructions}</Label>
+        <Textarea id="as-ins" rows={1} maxLength={4000} value={meta.instructions} placeholder={a.instructions} onChange={(e) => setMeta((m) => ({ ...m, instructions: e.target.value }))} className="-mx-2 min-h-0 border-transparent px-2 py-1 text-[13px] text-ink-muted shadow-none hover:border-line focus-visible:border-ring dark:bg-transparent" dir="auto" />
         <p className="flex items-center gap-1.5 text-xs text-subtle">
           <Lock className="size-3.5" aria-hidden="true" />
           {a.privateNote}
@@ -337,34 +341,63 @@ export function AssessmentEditor({ t, backHref, initial }: { t: T; backHref: str
         </p>
       ) : null}
 
-      {questions.length ? (
-        <ol className="flex flex-col gap-3">
+      {/* Outline + editor: every question in a short list, the picked one in its editor. */}
+      <div className="grid items-start gap-3 @[34rem]:grid-cols-[176px_minmax(0,1fr)]">
+        <ol className="flex flex-col gap-0.5 rounded-[14px] bg-[#F3ECDF] p-1.5 dark:bg-surface">
           {questions.map((q, i) => (
-            <QuestionCard key={q.id} t={t} index={i} question={q} onDelete={() => void run(() => bff(`/assessment-questions/${q.id}`, z.unknown(), { method: 'DELETE' }))} onSaved={(next) => setData((d) => ({ ...d, questions: d.questions.map((x) => (x.id === next.id ? next : x)), assessment: { ...d.assessment, status: d.assessment.status === 'published' ? 'draft' : d.assessment.status } }))} />
+            <li key={q.id}>
+              <button
+                type="button"
+                aria-current={i === current ? 'true' : undefined}
+                onClick={() => setSel(i)}
+                className={cn('flex w-full items-center gap-2 rounded-[11px] px-2.5 py-2 text-start focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none', i === current ? 'bg-white ring-[1.5px] ring-brand dark:bg-panel' : 'hover:bg-white/50')}
+              >
+                <span className={cn('w-[5px] self-stretch rounded-[3px]', STRIPES[i % STRIPES.length])} aria-hidden="true" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <strong className="truncate text-[12.5px] font-semibold" dir="auto">
+                    Q{i + 1} · {q.prompt || a.qtype[q.type]}
+                  </strong>
+                  <span className="truncate text-[11px] text-subtle">
+                    {a.qtype[q.type]} · {a.ptsShort.replace('{n}', String(q.points))}
+                  </span>
+                </span>
+              </button>
+            </li>
           ))}
+          <li>
+            <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void addQuestion()} className="h-9 w-full justify-start px-2.5 text-xs text-brand hover:bg-white/60">
+              <Plus aria-hidden="true" />
+              {a.addQuestion}
+            </Button>
+          </li>
         </ol>
-      ) : (
-        <p className="rounded-2xl border border-dashed border-line p-6 text-center text-sm text-subtle">{a.noQuestions}</p>
-      )}
-
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-line p-3">
-        <NativeSelect aria-label={a.types} value={newType} onChange={(e) => setNewType(e.target.value as AssessmentQType)} className="rounded-lg">
-          {ASSESSMENT_Q_TYPES.map((ty) => (
-            <NativeSelectOption key={ty} value={ty}>
-              {a.qtype[ty]}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void run(() => bff(`/assessments/${assessment.id}/questions`, assessmentQuestionSchema, { method: 'POST', body: { type: newType } }))} className="rounded-xl">
-          <Plus aria-hidden="true" />
-          {a.addQuestion}
-        </Button>
+        {questions.length ? (
+          // All stay mounted (only the picked one shows) so a question left mid-edit still autosaves.
+          questions.map((q, i) => (
+            <QuestionCard
+              key={q.id}
+              t={t}
+              index={i}
+              total={questions.length}
+              hidden={i !== current}
+              question={q}
+              onNext={i < questions.length - 1 ? () => setSel(i + 1) : undefined}
+              onDelete={() => void run(() => bff(`/assessment-questions/${q.id}`, z.unknown(), { method: 'DELETE' }))}
+              onSaved={(next) => setData((d) => ({ ...d, questions: d.questions.map((x) => (x.id === next.id ? next : x)), assessment: { ...d.assessment, status: d.assessment.status === 'published' ? 'draft' : d.assessment.status } }))}
+            />
+          ))
+        ) : (
+          <p className="rounded-2xl border border-dashed border-line p-6 text-center text-sm text-subtle">{a.noQuestions}</p>
+        )}
       </div>
     </div>
   );
 }
 
-function QuestionCard({ t, index, question, onDelete, onSaved }: { t: T; index: number; question: AssessmentQuestion; onDelete: () => void; onSaved: (q: AssessmentQuestion) => void }) {
+/** Outline stripe colours, in turn. */
+const STRIPES = ['bg-brand', 'bg-[#7C5CD6]', 'bg-amber', 'bg-[#2E7D4F]', 'bg-[#C23B2E]', 'bg-[#1A8FA0]'];
+
+function QuestionCard({ t, index, total, hidden, question, onDelete, onSaved, onNext }: { t: T; index: number; total: number; hidden: boolean; question: AssessmentQuestion; onDelete: () => void; onSaved: (q: AssessmentQuestion) => void; onNext?: () => void }) {
   const a = t.assess;
   const [q, setQ] = useState(question);
   const state = useAutosave(q, async (v) => {
@@ -380,83 +413,102 @@ function QuestionCard({ t, index, question, onDelete, onSaved }: { t: T; index: 
       ...(type === 'multiple_choice' && x.type !== 'multiple_choice' && { options: [{ id: 'a', text: '' }, { id: 'b', text: '' }], correctOptionId: null }),
       ...((type === 'short_answer' || type === 'essay') && { options: null, correctOptionId: null }),
     }));
+  const setPoints = (n: number) => setQ((x) => ({ ...x, points: Math.min(100, Math.max(0, n)) }));
   const uid = `q-${q.id}`;
+  const keyBox = 'flex flex-col gap-1.5 rounded-xl border border-dashed border-[#E9D8B4] bg-[#FBF6EC] px-3 py-2.5 dark:border-amber/40 dark:bg-amber/10';
+  const keyLabel = 'flex items-center gap-1.5 text-xs font-semibold text-[#7A4E06] dark:text-amber';
+  const keyText = 'min-h-0 rounded-lg border-transparent bg-transparent px-0 py-0 text-[13px] leading-normal shadow-none focus-visible:ring-0 dark:bg-transparent';
 
   return (
-    <li className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 shadow-card">
+    <section hidden={hidden} aria-label={`Q${index + 1}`} className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-[#EFE6D4] bg-white p-3.5 dark:border-line dark:bg-panel">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="flex size-7 items-center justify-center rounded-lg bg-brand-soft text-sm font-semibold text-brand">{index + 1}</span>
-        <NativeSelect aria-label={a.types} value={q.type} onChange={(e) => setType(e.target.value as AssessmentQType)} size="sm" className="rounded-lg">
+        <span className="flex size-7 flex-none items-center justify-center rounded-[9px] bg-[#E7EEFC] text-[13px] font-bold text-[#1A45AA] tabular-nums dark:bg-brand/20 dark:text-brand">{index + 1}</span>
+        <NativeSelect aria-label={a.types} value={q.type} onChange={(e) => setType(e.target.value as AssessmentQType)} size="sm" className="[&_select]:rounded-[9px]">
           {ASSESSMENT_Q_TYPES.map((ty) => (
             <NativeSelectOption key={ty} value={ty}>
               {a.qtype[ty]}
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        <Label className="font-normal leading-[inherit] select-auto flex items-center gap-1.5 text-sm">
-          {a.points}
-          <Input type="number" min={0} max={100} value={q.points} onChange={(e) => setQ((x) => ({ ...x, points: Math.min(100, Math.max(0, Number(e.target.value) || 0)) }))} className="h-8 w-16 rounded-lg" />
-        </Label>
+        <span role="group" aria-label={a.points} className="inline-flex h-[30px] items-center overflow-hidden rounded-[9px] border border-[#DFE4EC] dark:border-line">
+          <Button type="button" variant="ghost" size="icon-xs" aria-label={a.fewerPoints} title={a.fewerPoints} disabled={q.points <= 0} onClick={() => setPoints(q.points - 1)} className="h-full w-[26px] rounded-none text-ink-muted">
+            <Minus aria-hidden="true" />
+          </Button>
+          <Input type="number" min={0} max={100} value={q.points} aria-label={a.points} onChange={(e) => setPoints(Number(e.target.value) || 0)} className="h-full w-10 rounded-none border-y-0 border-[#EEF0F4] px-1 text-center text-[13px] font-semibold shadow-none [appearance:textfield] focus-visible:ring-0 md:text-[13px] dark:border-line [&::-webkit-inner-spin-button]:appearance-none" />
+          <Button type="button" variant="ghost" size="icon-xs" aria-label={a.morePoints} title={a.morePoints} disabled={q.points >= 100} onClick={() => setPoints(q.points + 1)} className="h-full w-[26px] rounded-none text-ink-muted">
+            <Plus aria-hidden="true" />
+          </Button>
+        </span>
         <span className="ms-auto">
           <SaveState t={t} state={state} />
         </span>
-        <Button type="button" variant="ghost" size="icon-sm" onClick={() => confirm(a.deleteQuestion) && onDelete()} aria-label={a.deleteQuestion} title={a.deleteQuestion} className="text-danger hover:bg-danger-soft hover:text-danger">
+        <Button type="button" variant="ghost" size="icon-sm" onClick={() => confirm(a.deleteQuestion) && onDelete()} aria-label={a.deleteQuestion} title={a.deleteQuestion} className="size-[30px] rounded-lg text-danger hover:bg-danger-soft hover:text-danger">
           <Trash2 aria-hidden="true" />
         </Button>
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${uid}-p`}>{a.prompt}</Label>
-        <Textarea id={`${uid}-p`} rows={2} maxLength={4000} value={q.prompt} onChange={(e) => setQ((x) => ({ ...x, prompt: e.target.value }))} className={field} dir="auto" />
-      </div>
+      <Label htmlFor={`${uid}-p`} className="sr-only">{a.prompt}</Label>
+      <Textarea id={`${uid}-p`} rows={2} maxLength={4000} value={q.prompt} placeholder={a.prompt} onChange={(e) => setQ((x) => ({ ...x, prompt: e.target.value }))} className="rounded-[11px] border-[#E3DCCD] text-sm leading-normal font-medium dark:border-line" dir="auto" />
       {choice ? (
-        <fieldset className="flex flex-col gap-2 rounded-xl border border-amber/40 bg-amber-soft/40 p-3">
-          <legend className="px-1 text-sm font-medium">{a.correct}</legend>
-          {(q.options ?? []).map((o, i) => (
-            <div key={o.id} className="flex items-center gap-2">
-              <input type="radio" name={`${uid}-c`} className="size-4 accent-[var(--color-success)]" checked={q.correctOptionId === o.id} onChange={() => setQ((x) => ({ ...x, correctOptionId: o.id }))} aria-label={`${a.correct}: ${q.type === 'true_false' ? (o.id === 'true' ? a.true : a.false) : o.text || i + 1}`} />
-              {q.type === 'true_false' ? (
-                <span className="text-sm">{o.id === 'true' ? a.true : a.false}</span>
-              ) : (
-                <>
-                  <Input value={o.text} maxLength={500} onChange={(e) => setQ((x) => ({ ...x, options: (x.options ?? []).map((y) => (y.id === o.id ? { ...y, text: e.target.value } : y)) }))} className="h-9 flex-1 rounded-lg bg-white" dir="auto" aria-label={`${a.qtype.multiple_choice} ${i + 1}`} />
-                  <Button type="button" variant="ghost" size="icon-xs" disabled={(q.options?.length ?? 0) <= 2} onClick={() => setQ((x) => ({ ...x, options: (x.options ?? []).filter((y) => y.id !== o.id), correctOptionId: x.correctOptionId === o.id ? null : x.correctOptionId }))} aria-label={a.deleteQuestion}>
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-[11.5px] font-semibold tracking-[.06em] text-subtle">
+            <span className="uppercase">{a.answers}</span> · {a.tapToMark}
+          </legend>
+          {(q.options ?? []).map((o, i) => {
+            const on = q.correctOptionId === o.id;
+            const name = q.type === 'true_false' ? (o.id === 'true' ? a.true : a.false) : o.text || String(i + 1);
+            return (
+              <Label key={o.id} className={cn('flex cursor-pointer items-center gap-2.5 rounded-[11px] px-2.5 py-1.5 font-normal', on ? 'bg-[#E4F4E9] shadow-[inset_0_0_0_1.5px_#9FD2B1] dark:bg-success/15' : 'border border-[#E6E9EF] bg-white dark:border-line dark:bg-panel')}>
+                {/* Native radio, drawn as the design's ring: tapping the row marks the right answer. */}
+                <input type="radio" name={`${uid}-c`} checked={on} onChange={() => setQ((x) => ({ ...x, correctOptionId: o.id }))} aria-label={`${a.correct}: ${name}`} className="size-[18px] flex-none cursor-pointer appearance-none rounded-full border-[1.5px] border-[#B8C0CC] checked:border-0 checked:bg-[#2E7D4F] checked:shadow-[inset_0_0_0_4px_#E4F4E9] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" />
+                {q.type === 'true_false' ? (
+                  <span className={cn('flex-1 text-[13px]', on && 'font-semibold text-[#134D29] dark:text-success')}>{name}</span>
+                ) : (
+                  <Input value={o.text} maxLength={500} onChange={(e) => setQ((x) => ({ ...x, options: (x.options ?? []).map((y) => (y.id === o.id ? { ...y, text: e.target.value } : y)) }))} className={cn('h-8 flex-1 border-transparent bg-transparent px-1 text-[13px] shadow-none focus-visible:border-ring md:text-[13px] dark:bg-transparent', on && 'font-semibold text-[#134D29] dark:text-success')} dir="auto" aria-label={`${a.qtype.multiple_choice} ${i + 1}`} />
+                )}
+                {on ? (
+                  <span className="flex-none text-[11px] font-bold tracking-[.04em] text-[#1C6B3A] uppercase dark:text-success">{a.correctTag}</span>
+                ) : q.type === 'multiple_choice' ? (
+                  <Button type="button" variant="ghost" size="icon-xs" disabled={(q.options?.length ?? 0) <= 2} onClick={() => setQ((x) => ({ ...x, options: (x.options ?? []).filter((y) => y.id !== o.id), correctOptionId: x.correctOptionId === o.id ? null : x.correctOptionId }))} aria-label={`${a.removeOption}: ${name}`} title={a.removeOption} className="text-subtle">
                     <X aria-hidden="true" />
                   </Button>
-                </>
-              )}
-              {q.correctOptionId === o.id ? <CheckCircle2 className="size-4 text-success" aria-hidden="true" /> : null}
-            </div>
-          ))}
+                ) : null}
+              </Label>
+            );
+          })}
           {q.type === 'multiple_choice' && (q.options?.length ?? 0) < 8 ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="self-start rounded-lg"
-              onClick={() => setQ((x) => ({ ...x, options: [...(x.options ?? []), { id: crypto.randomUUID().slice(0, 8), text: '' }] }))}
-            >
+            <Button type="button" variant="ghost" size="sm" className="self-start px-1.5 text-xs text-brand" onClick={() => setQ((x) => ({ ...x, options: [...(x.options ?? []), { id: crypto.randomUUID().slice(0, 8), text: '' }] }))}>
               <Plus aria-hidden="true" />
               {a.addOption}
             </Button>
           ) : null}
         </fieldset>
       ) : null}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${uid}-e`} className="flex items-center gap-1.5">
+      <div className={keyBox}>
+        <Label htmlFor={`${uid}-e`} className={keyLabel}>
           <Lock className="size-3.5" aria-hidden="true" />
-          {a.expected}
+          {a.expected} · {a.teachersOnly}
         </Label>
-        <Textarea id={`${uid}-e`} rows={2} maxLength={4000} value={q.expectedAnswer ?? ''} onChange={(e) => setQ((x) => ({ ...x, expectedAnswer: e.target.value || null }))} className={`${field} border-amber/40 bg-amber-soft/30`} dir="auto" />
+        <Textarea id={`${uid}-e`} rows={2} maxLength={4000} value={q.expectedAnswer ?? ''} onChange={(e) => setQ((x) => ({ ...x, expectedAnswer: e.target.value || null }))} className={keyText} dir="auto" />
       </div>
       {!choice ? (
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={`${uid}-r`} className="flex items-center gap-1.5">
+        <div className={keyBox}>
+          <Label htmlFor={`${uid}-r`} className={keyLabel}>
             <Lock className="size-3.5" aria-hidden="true" />
-            {a.rubric}
+            {a.rubric} · {a.teachersOnly}
           </Label>
-          <Textarea id={`${uid}-r`} rows={2} maxLength={4000} value={q.rubric ?? ''} onChange={(e) => setQ((x) => ({ ...x, rubric: e.target.value || null }))} className={`${field} border-amber/40 bg-amber-soft/30`} dir="auto" />
+          <Textarea id={`${uid}-r`} rows={2} maxLength={4000} value={q.rubric ?? ''} onChange={(e) => setQ((x) => ({ ...x, rubric: e.target.value || null }))} className={keyText} dir="auto" />
         </div>
       ) : null}
-    </li>
+      <div className="flex items-center gap-2">
+        <span className="flex-1" />
+        <span className="text-[12.5px] text-subtle tabular-nums">{a.position.replace('{n}', String(index + 1)).replace('{total}', String(total))}</span>
+        {onNext ? (
+          <Button type="button" onClick={onNext} className="h-8 rounded-[10px]">
+            <ChevronRight className="rtl:-scale-x-100" aria-hidden="true" />
+            {t.next}
+          </Button>
+        ) : null}
+      </div>
+    </section>
   );
 }

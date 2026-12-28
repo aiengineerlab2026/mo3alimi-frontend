@@ -41,3 +41,11 @@ export async function bff<S extends z.ZodType>(path: `/${string}`, schema: S, in
   const text = await res.text();
   return schema.parse(text ? JSON.parse(text) : undefined);
 }
+
+/** POSTs JSON and returns the image the backend sent back as a File (the caller checks its type and size). */
+export async function bffImage(path: `/${string}`, body: unknown, name: string): Promise<File> {
+  const res = await fetch(`/api/v1${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+  if (!res.ok) return fail(res);
+  const blob = await res.blob();
+  return new File([blob], name, { type: blob.type });
+}
