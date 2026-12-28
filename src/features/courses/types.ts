@@ -82,6 +82,10 @@ export const courseSchema = z.object({
   /** Whose recorded voice narrates the course for every listener; null = a server voice. */
   narrator: z.string().nullable().catch(null),
   lessonCount: z.number(),
+  /** Course list only (card numbers); absent elsewhere. */
+  partCount: z.number().catch(0),
+  learnerCount: z.number().catch(0),
+  avgProgress: z.number().nullable().catch(null),
   /** When the logo last changed (its cache key), or null without one. */
   logoAt: z.string().nullable().catch(null),
   bannerAt: z.string().nullable().catch(null),

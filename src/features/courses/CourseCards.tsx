@@ -1,4 +1,5 @@
-import { ArrowRight, BookOpen, Globe, GraduationCap, Layers, Loader2, Plus } from 'lucide-react';
+import { ArrowRight, BookOpen, Loader2, Plus } from 'lucide-react';
+import { buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
 import { cn } from 'cn';
 import { EmptyState } from '@/components/page-layout';
@@ -7,11 +8,11 @@ import { DeleteCourseButton } from './DeleteCourseButton';
 import { RefreshWhileImagesPending } from './RefreshWhileImagesPending';
 import { courseImageSrc, type Course } from './types';
 
-// Cover cards: each course gets a tinted cover; colours rotate so neighbours differ.
+// "Big covers + numbers": a gradient cover (or the banner) per course; colours rotate so neighbours differ.
 const COVERS = [
-  { cover: 'bg-brand-soft', badge: 'bg-brand' },
-  { cover: 'bg-amber-soft', badge: 'bg-amber' },
-  { cover: 'bg-success-soft', badge: 'bg-success' },
+  { cover: 'bg-linear-135 from-[#0F2A5E] to-[#2456D6]', badge: 'bg-brand' },
+  { cover: 'bg-linear-135 from-[#8B6A4A] to-[#E8D3B0]', badge: 'bg-amber' },
+  { cover: 'bg-linear-135 from-[#1C6B3A] to-[#7CC49A]', badge: 'bg-success' },
 ] as const;
 
 /** `newCourse` adds a dashed "New course" tile at the end (and replaces the empty state). */
@@ -25,7 +26,7 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
   return (
     <>
     <RefreshWhileImagesPending pending={pending} />
-    <ul className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+    <ul className="grid gap-3.5 sm:grid-cols-2">
       {courses.map((c, i) => {
         const tone = COVERS[i % COVERS.length] ?? COVERS[0];
         const published = c.status === 'published';
@@ -37,9 +38,9 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
           <li key={c.id} className="relative">
             <Link
               href={`/${lang}/teacher/courses/${c.id}`}
-              className="group flex h-full flex-col overflow-hidden rounded-[18px] border border-line bg-white shadow-card transition-[box-shadow,translate] hover:shadow-lift focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-safe:hover:-translate-y-0.5 dark:bg-panel"
+              className="group flex h-full flex-col overflow-hidden rounded-[20px] border border-[#EFE6D4] bg-white shadow-[0_14px_28px_-24px_rgba(20,26,38,.5)] transition-[box-shadow,translate] hover:shadow-lift focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-safe:hover:-translate-y-0.5 dark:bg-panel"
             >
-              <div className={cn('relative h-[120px] flex-none', tone.cover)}>
+              <div className={cn('relative h-[170px] flex-none', tone.cover)}>
                 {banner || drawing.banner ? <span className="absolute inset-0 animate-pulse bg-ink/5" aria-hidden="true" /> : null}
                 {banner ? (
                   // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated image
@@ -50,7 +51,7 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
                     <span className="sr-only">{t.creatingImages}</span>
                   </span>
                 ) : null}
-                <span className={cn('absolute start-4 -bottom-5 flex size-12 items-center justify-center overflow-hidden rounded-[14px] text-white ring-4 ring-white dark:ring-panel', tone.badge)}>
+                <span className={cn('absolute start-3.5 -bottom-[22px] flex size-12 items-center justify-center overflow-hidden rounded-[14px] text-white shadow-[0_4px_10px_rgba(20,26,38,.15)] ring-[3px] ring-white dark:ring-panel', tone.badge)}>
                   {logo ? (
                     // The pulse shows until the image has loaded over it.
                     <span className="relative size-full bg-white">
@@ -71,33 +72,41 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
                   )}
                 >
                   <span className={cn('size-1.5 rounded-full', published ? 'bg-success' : 'bg-amber')} aria-hidden="true" />
-                  {c.access !== 'owner' ? t.assignedAs[c.access] : published ? t.published : t.draft}
+                  {published ? t.published : t.draft}
                 </span>
               </div>
-              <div className="flex flex-1 flex-col gap-2 px-4 pt-[30px] pb-4">
-                <p className="font-semibold break-words">{c.title}</p>
-                {c.description ? <p className="line-clamp-2 text-[13px] leading-normal text-subtle">{c.description}</p> : null}
-                <div className="mt-auto flex flex-wrap gap-x-3.5 gap-y-1.5 pt-1.5 text-[13px] text-subtle">
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <Layers className="size-3.5" aria-hidden="true" />
-                    {c.lessonCount} {t.lessons}
-                  </span>
-                  {c.grade ? (
-                    <span className="inline-flex min-w-0 items-center gap-1.5">
-                      <GraduationCap className="size-3.5 flex-none" aria-hidden="true" />
-                      <span className="sr-only">{t.grade}: </span>
-                      <span className="truncate" dir="auto">{c.grade}</span>
-                    </span>
-                  ) : null}
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <Globe className="size-3.5" aria-hidden="true" />
-                    {c.language === 'ar' ? t.arabic : t.english}
+              <div className="flex flex-1 flex-col gap-2 px-4 pt-[30px] pb-3.5">
+                <span className="flex items-start gap-2">
+                  <strong className="flex-1 text-lg font-bold break-words" dir="auto">
+                    {c.title}
+                  </strong>
+                  <span className="inline-flex h-[22px] flex-none items-center rounded-md bg-[#F3F5F9] px-2 text-[11.5px] font-medium whitespace-nowrap text-ink-muted dark:bg-field">{c.access === 'owner' ? t.cardOwner : t.assignedAs[c.access]}</span>
+                </span>
+                {c.description ? (
+                  <p className="line-clamp-2 text-[13px] leading-normal text-subtle" dir="auto">
+                    {c.description}
+                  </p>
+                ) : null}
+                <dl className="mt-auto flex border-y border-[#F3EEE4] py-2.5 dark:border-line">
+                  {[
+                    [t.lessons, c.lessonCount],
+                    [t.parts, c.partCount],
+                    [t.cardLearners, c.learnerCount],
+                    [t.cardAvgProgress, c.avgProgress === null ? '—' : `${c.avgProgress}%`],
+                  ].map(([k, v]) => (
+                    <div key={String(k)} className="flex flex-1 flex-col-reverse gap-0.5">
+                      <dt className="text-[11.5px] text-subtle">{k}</dt>
+                      <dd className="text-base font-bold tabular-nums">{typeof v === 'number' ? new Intl.NumberFormat(lang).format(v) : v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                {/* The action sits at the end; Delete (a sibling of the link) is placed over the start of this row. */}
+                <div className="flex justify-end pt-0.5">
+                  <span className={cn(buttonVariants({ size: 'sm' }), 'pointer-events-none h-[34px] rounded-[10px] px-3.5')}>
+                    {published ? t.open : t.continue}
+                    <ArrowRight className="rtl:-scale-x-100" aria-hidden="true" />
                   </span>
                 </div>
-              </div>
-              <div className="flex items-center justify-end gap-1.5 border-t border-line-soft px-4 py-3 text-[13px] font-medium text-brand">
-                {published ? t.open : t.continue}
-                <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" aria-hidden="true" />
               </div>
             </Link>
             {/* A sibling of the card link (a button can't sit inside a link), placed over its footer. Creators only. */}
@@ -107,7 +116,7 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
               label={`${t.deleteCourse}: ${c.title}`}
               confirmText={t.confirmDelete}
               failed={t.errors.UNKNOWN}
-              className="absolute start-2.5 bottom-2 rounded-lg text-subtle hover:bg-danger-soft hover:text-danger"
+              className="absolute start-3 bottom-3.5 rounded-lg text-subtle hover:bg-danger-soft hover:text-danger"
             />
             ) : null}
           </li>

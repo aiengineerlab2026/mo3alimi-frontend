@@ -1205,7 +1205,10 @@
       "partAdded": "Done: the new part is open beside the chat.",
       "questionsStarted": "Writing the questions now; they appear in the Exam tab.",
       "notNow": "Accept or discard the draft first, then ask again."
-    }
+    },
+    "cardOwner": "Owner",
+    "cardLearners": "learners",
+    "cardAvgProgress": "avg progress"
   },
   "learning": {
     "badge": "Student preview",
