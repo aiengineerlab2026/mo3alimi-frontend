@@ -26,7 +26,8 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
   return (
     <>
     <RefreshWhileImagesPending pending={pending} />
-    <ul className="grid gap-3.5 sm:grid-cols-2">
+    {/* Fixed-width cards (shrinking only on narrow screens): a wider panel, e.g. with the side nav collapsed, fits more of them. */}
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),20rem))] gap-3.5">
       {courses.map((c, i) => {
         const tone = COVERS[i % COVERS.length] ?? COVERS[0];
         const published = c.status === 'published';
