@@ -267,7 +267,7 @@ export function OrganizationTeachers({ t, lang, initial, overview }: { t: T; lan
           </div>
         )}
       </section>
-      <dialog ref={linkDlg} aria-labelledby="linkDlg-h" className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card backdrop:bg-black/40">
+      <dialog ref={linkDlg} aria-labelledby="linkDlg-h" className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card">
         <form onSubmit={link} className="flex flex-col gap-3 p-5">
           <div className="flex items-start gap-2">
             <h2 id="linkDlg-h" className="flex-1 text-lg font-semibold">{t.linkTitle}</h2>
@@ -311,7 +311,7 @@ export function OrganizationTeachers({ t, lang, initial, overview }: { t: T; lan
           )}
         </form>
       </dialog>
-      <dialog ref={createDlg} aria-labelledby="createDlg-h" className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card backdrop:bg-black/40">
+      <dialog ref={createDlg} aria-labelledby="createDlg-h" className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card">
         <form onSubmit={create} className="flex flex-col gap-3 p-5">
           <div className="flex items-start gap-2">
             <h2 id="createDlg-h" className="flex-1 text-lg font-semibold">{t.createTitle}</h2>

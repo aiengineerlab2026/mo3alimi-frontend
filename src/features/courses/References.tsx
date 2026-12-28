@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, CheckCircle2, FileText, ImageIcon, Loader2, Presentation, Trash2, Upload, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileText, ImageIcon, Loader2, Presentation, Sparkles, Trash2, Upload, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Badge } from '@/components/ui/badge';
@@ -154,8 +154,23 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
       ) : docs.length === 0 ? (
         <p className="text-sm text-subtle">{t.refs.empty}</p>
       ) : (
+        // The teacher's references first; illustrations AI drew for lesson parts apart, under their own heading.
+        <div className="flex flex-col gap-4">
+          {([false, true] as const).map((ai) => {
+            const list = docs.filter((d) => d.aiGenerated === ai);
+            return list.length ? (
+        <section key={String(ai)} className="flex flex-col gap-2" aria-label={ai ? t.refs.aiImages : t.refs.yourFiles}>
+          {ai ? (
+            <div className="flex flex-col gap-0.5 pt-1">
+              <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+                <Sparkles className="size-4 text-brand" aria-hidden="true" />
+                {t.refs.aiImages}
+              </h3>
+              <p className="text-xs text-subtle">{t.refs.aiImagesHint}</p>
+            </div>
+          ) : null}
         <ul className="flex flex-col gap-2">
-          {docs.map((d) => {
+          {list.map((d) => {
             const ref = selected(d.id);
             return (
               <li key={d.id} className={`flex flex-col gap-2 rounded-xl border p-3 ${ref ? 'border-brand-line bg-brand-soft/40' : 'border-line bg-white'}`}>
@@ -234,6 +249,10 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
             );
           })}
         </ul>
+        </section>
+            ) : null;
+          })}
+        </div>
       )}
 
       {selection ? (

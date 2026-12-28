@@ -742,7 +742,10 @@
       "saved": "References saved",
       "needsTopicOrRefs": "Add a reference file or describe what to teach.",
       "showDuring": "Show during explanation",
-      "showDuringHint": "Students see it while the related part is explained. Unchecked: used only as AI knowledge."
+      "showDuringHint": "Students see it while the related part is explained. Unchecked: used only as AI knowledge.",
+      "aiImages": "AI-generated images",
+      "aiImagesHint": "Illustrations AI drew for lesson parts, kept apart from the files you uploaded.",
+      "yourFiles": "Your files"
     },
     "indexing": "Reading your references…",
     "indexingBody": "Indexing the selected ranges so the lesson follows your material.",

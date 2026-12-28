@@ -230,6 +230,7 @@ export const documentSchema = z.object({
   unitCount: z.number(),
   unitLabels: z.array(z.string()).nullable(),
   flagged: z.boolean(),
+  aiGenerated: z.boolean().catch(false),
 });
 export const documentListSchema = z.object({ items: z.array(documentSchema) });
 export const jobSchema = z.object({ id: z.uuid(), status: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']), errorCode: z.string().nullable(), phase: z.string().nullable() });

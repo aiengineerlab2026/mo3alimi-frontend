@@ -22,6 +22,8 @@
   --color-field: var(--field);
   --color-chat: var(--chat-bg);
   --color-page: var(--page-bg);
+  /* Design system: the dimmed layer under every popup, covering the whole screen. */
+  --color-overlay: rgb(15 23 42 / 0.45);
   --color-panel-line: var(--panel-line);
   --color-amber: #e9a23b;
   --color-amber-soft: #fcf1de;
@@ -155,6 +157,12 @@ textarea {
 }
 
 /* Use logical properties (ms-/me-/ps-/pe-, start/end) so layouts flip correctly in RTL. */
+/* Every native <dialog> popup gets the same full-screen overlay (::backdrop spans the viewport). Literal colour: older
+   browsers don't pass custom properties into ::backdrop. */
+dialog::backdrop {
+  background: rgb(15 23 42 / 0.45);
+}
+
 @layer base {
   :focus-visible {
     outline: 2px solid var(--color-brand);

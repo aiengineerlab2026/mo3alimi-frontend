@@ -68,12 +68,14 @@ function Notes({ t }: { t: T }) {
           {notice}
         </p>
       ) : null}
+      {/* The design system's full-screen overlay; a click on it closes the notes. */}
+      {open ? <div aria-hidden="true" onClick={close} className="fixed inset-0 z-40 bg-overlay" /> : null}
       {open ? (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
-          className="absolute inset-3 z-40 flex min-h-0 flex-col gap-3.5 rounded-3xl border border-[#EFE6D4] bg-[#FFFDF8] p-5 shadow-card dark:border-line dark:bg-panel"
+          className="absolute inset-3 z-50 flex min-h-0 flex-col gap-3.5 rounded-3xl border border-[#EFE6D4] bg-[#FFFDF8] p-5 shadow-card dark:border-line dark:bg-panel"
         >
           <div className="flex items-center gap-2.5">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-soft text-amber dark:bg-amber/15">

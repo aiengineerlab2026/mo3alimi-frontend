@@ -217,7 +217,7 @@ export function CourseCreateForm({ t, lang, cert }: { t: T; lang: 'ar' | 'en'; c
       </div>
       {voice?.available && !voice.voice ? (
         // Native modal dialog: focus trap, Escape and backdrop for free.
-        <dialog ref={recorder} aria-labelledby="nc-voice-title" className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card backdrop:bg-black/40">
+        <dialog ref={recorder} aria-labelledby="nc-voice-title" className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card">
           <div className="flex max-h-[90vh] flex-col gap-3 overflow-y-auto p-5">
             <div className="flex items-center gap-2">
               <h3 id="nc-voice-title" className="flex-1 text-lg font-semibold">

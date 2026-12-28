@@ -257,7 +257,7 @@ export function CourseSettingsForm({ t, lang, course, voice, cert }: { t: T; lan
       </div>
       {voiceNow?.available ? (
         // Native modal dialog: focus trap, Escape and backdrop for free; the panel itself doesn't grow.
-        <dialog ref={recorder} aria-labelledby="s-voice-title" className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card backdrop:bg-black/40">
+        <dialog ref={recorder} aria-labelledby="s-voice-title" className="m-auto w-[min(40rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card">
           <div className="flex max-h-[90vh] flex-col gap-3 overflow-y-auto p-5">
             <div className="flex items-center gap-2">
               <h3 id="s-voice-title" className="flex-1 text-lg font-semibold">
@@ -368,7 +368,7 @@ function CourseImageField({ slot, label, src, busy, disabled, upload, generate, 
 /** One folding settings group: a header with icon, title and a one-line summary (shown while closed). */
 /** "Summary + numbers": the chosen design, when it's given, how many got it, and the designs to change to. */
 function CertificateSummary({ t, lang, title, cert, value, disabled, onChange }: { t: T['certificate']; lang: 'ar' | 'en'; title: string; cert: CertInfo; value: CertificateTemplate; disabled: boolean; onChange: (v: CertificateTemplate) => void }) {
-  const [picking, setPicking] = useState(false);
+  const pickRef = useRef<HTMLDialogElement>(null);
   const previewRef = useRef<HTMLDialogElement>(null);
   const [shown, setShown] = useState<CertDesign>('classic');
   const design: CertDesign | null = value === 'none' ? null : value;
@@ -393,7 +393,7 @@ function CertificateSummary({ t, lang, title, cert, value, disabled, onChange }:
           </div>
           <p className="text-[13px] leading-relaxed text-subtle">{design ? `${t.desc[design]} ${t.given.replace('{name}', cert.stats.teacher)}` : t.none}</p>
           <div className="mt-auto flex flex-wrap gap-2">
-            <Button type="button" variant="outline" size="sm" disabled={!design} aria-expanded={picking} onClick={() => setPicking(!picking)} className="h-8 rounded-[10px] border-[#DFE4EC] bg-white dark:bg-panel">
+            <Button type="button" variant="outline" size="sm" disabled={!design} aria-haspopup="dialog" onClick={() => pickRef.current?.showModal()} className="h-8 rounded-[10px] border-[#DFE4EC] bg-white dark:bg-panel">
               <Palette aria-hidden="true" />
               {t.change}
             </Button>
@@ -427,7 +427,35 @@ function CertificateSummary({ t, lang, title, cert, value, disabled, onChange }:
           ))}
         </div>
       ) : null}
-      {picking && design ? <CertificatePicker t={t} name="s-certificate" value={value} disabled={disabled} onChange={onChange} art={art} /> : null}
+      {/* The designs in a popup; picking one applies it and closes. */}
+      <dialog
+        ref={pickRef}
+        aria-label={t.change}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) e.currentTarget.close();
+        }}
+        className="m-auto max-h-[90vh] w-[min(64rem,90vw)] max-w-none flex-col gap-3 rounded-2xl bg-page p-4 text-ink shadow-[0_24px_80px_rgba(15,23,42,.35)] open:flex"
+      >
+        <div className="flex items-center gap-2">
+          <h3 className="flex-1 text-base font-semibold">{t.change}</h3>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t.close} title={t.close} onClick={() => pickRef.current?.close()} className="rounded-lg">
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="min-h-0 overflow-y-auto">
+          <CertificatePicker
+            t={t}
+            name="s-certificate"
+            value={value}
+            disabled={disabled}
+            onChange={(k) => {
+              onChange(k);
+              pickRef.current?.close();
+            }}
+            art={art}
+          />
+        </div>
+      </dialog>
       {/* The full certificate, fitted to 90% of the window; Esc, the close button or a click outside dismisses it. */}
       <dialog
         ref={previewRef}
@@ -435,7 +463,7 @@ function CertificateSummary({ t, lang, title, cert, value, disabled, onChange }:
         onClick={(e) => {
           if (e.target === e.currentTarget) e.currentTarget.close();
         }}
-        className="m-auto h-[90vh] max-h-none w-[90vw] max-w-none flex-col gap-3 rounded-2xl bg-page p-4 text-ink shadow-[0_24px_80px_rgba(15,23,42,.35)] backdrop:bg-black/50 open:flex"
+        className="m-auto h-[90vh] max-h-none w-[90vw] max-w-none flex-col gap-3 rounded-2xl bg-page p-4 text-ink shadow-[0_24px_80px_rgba(15,23,42,.35)] open:flex"
       >
         <div className="flex flex-wrap items-center gap-1">
           {CERT_DESIGNS.map((k) => (

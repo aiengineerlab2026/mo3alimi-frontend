@@ -14,7 +14,7 @@ import { classesSchema, createdStudentSchema, myClassesSchema, studentDirectoryS
 type T = Dictionary['organizations'];
 const tile = 'flex flex-col rounded-[18px] border border-line bg-white shadow-card dark:bg-panel';
 const tints = ['bg-brand-soft text-brand', 'bg-amber-soft text-[#7A4E06]', 'bg-success-soft text-success', 'bg-violet-soft text-violet'];
-const dlg = 'm-auto w-[min(34rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card backdrop:bg-black/40';
+const dlg = 'm-auto w-[min(34rem,calc(100vw-2rem))] rounded-2xl bg-page p-0 text-ink shadow-card';
 
 function useRun(t: T) {
   const [busy, setBusy] = useState(false);

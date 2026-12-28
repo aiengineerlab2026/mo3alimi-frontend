@@ -243,8 +243,6 @@ export function CertificateArt({ design, lang, labels, d }: { design: CertDesign
   );
 }
 
-// The 1000×700 art scaled from the start corner (logical, so RTL anchors on the right).
-const anchor = 'absolute top-0 start-0 ltr:origin-top-left rtl:origin-top-right';
 
 /**
  * The art scaled to fit its box in both directions, keeping 10:7: an SVG viewBox scales the HTML inside its foreignObject,
@@ -260,9 +258,6 @@ export function CertFrame({ className, ...props }: Parameters<typeof Certificate
   );
 }
 
-// Thumbnail scale steps by card width (container queries; no inline styles under the CSP).
-const fitScale = 'scale-15 @[170px]:scale-17 @[200px]:scale-20 @[230px]:scale-23 @[260px]:scale-26 @[300px]:scale-30';
-
 /** Radio cards, three a row: each design drawn small with sample details (native radios: Base UI's inline styles break the CSP). Turning the certificate off is the summary's switch. */
 export function CertificatePicker({ t, name, value, disabled, onChange, art }: { t: Dictionary['courses']['certificate']; name: string; value: CertificateTemplate; disabled?: boolean; onChange: (v: CertificateTemplate) => void; art: Omit<Parameters<typeof CertificateArt>[0], 'design'> }) {
   return (
@@ -271,10 +266,8 @@ export function CertificatePicker({ t, name, value, disabled, onChange, art }: {
       {CERT_DESIGNS.map((k) => (
         <label key={k} className="flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-xl border border-line p-2 text-[12.5px] has-checked:border-brand has-checked:ring-2 has-checked:ring-brand/30 has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
           <input type="radio" name={name} value={k} checked={value === k} onChange={() => onChange(k)} className="sr-only" />
-          <span aria-hidden="true" className="@container relative block aspect-[10/7] w-full overflow-hidden rounded-lg border border-line">
-            <span className={cn(anchor, fitScale)}>
-              <CertificateArt design={k} {...art} />
-            </span>
+          <span aria-hidden="true" className="block overflow-hidden rounded-lg border border-line">
+            <CertFrame design={k} {...art} className="h-auto w-full" />
           </span>
           <span className="font-medium">{t.templates[k]}</span>
           <span className="text-[11.5px] leading-snug text-subtle">{t.desc[k]}</span>
@@ -284,13 +277,11 @@ export function CertificatePicker({ t, name, value, disabled, onChange, art }: {
   );
 }
 
-/** The art at a fixed 250×175 (scale 0.25). */
+/** The art at a fixed 250×175. */
 export function CertThumb(props: Parameters<typeof CertificateArt>[0]) {
   return (
-    <span aria-hidden="true" className="relative block h-[175px] w-[250px] flex-none overflow-hidden rounded-lg border border-line">
-      <span className={cn(anchor, 'scale-25')}>
-        <CertificateArt {...props} />
-      </span>
+    <span aria-hidden="true" className="block h-[175px] w-[250px] flex-none overflow-hidden rounded-lg border border-line">
+      <CertFrame {...props} />
     </span>
   );
 }
