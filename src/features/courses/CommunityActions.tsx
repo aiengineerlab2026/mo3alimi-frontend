@@ -386,12 +386,12 @@ export function CourseSharing({ t, inbox, lang, course, initial, isAdmin, canEdi
 }
 
 /** Chat panel of a joined course: the learner's own lesson, resumed where they stopped. */
-export function CourseLesson({ t, lang, courseId }: { t: Dictionary['learning']; lang: string; courseId: string }) {
+export function CourseLesson({ t, lang, courseId, tutor }: { t: Dictionary['learning']; lang: string; courseId: string; tutor?: string }) {
   const router = useRouter();
   useEffect(() => {
     window.dispatchEvent(new Event('m3:show-chat'));
   }, []);
-  return <LearningSession t={t} courseId={courseId} onLesson={(id) => void loadLessonNotes(id)} onExit={() => router.push(`/${lang}/explore/${courseId}`)} />;
+  return <LearningSession t={t} courseId={courseId} tutor={tutor} onLesson={(id) => void loadLessonNotes(id)} onExit={() => router.push(`/${lang}/explore/${courseId}`)} />;
 }
 
 /** Main panel of a joined course: the lesson material, read-only. */

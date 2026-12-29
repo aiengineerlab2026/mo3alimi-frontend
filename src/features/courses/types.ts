@@ -85,7 +85,8 @@ export const courseSchema = z.object({
   /** Course list only (card numbers); absent elsewhere. */
   partCount: z.number().catch(0),
   learnerCount: z.number().catch(0),
-  avgProgress: z.number().nullable().catch(null),
+  /** Lesson titles in order (course list only). */
+  lessons: z.array(z.string()).catch([]),
   /** When the logo last changed (its cache key), or null without one. */
   logoAt: z.string().nullable().catch(null),
   bannerAt: z.string().nullable().catch(null),
@@ -96,9 +97,10 @@ export const courseSchema = z.object({
 /** A course's two images: a square logo and a wide banner (the course card's cover). */
 export type CourseImageSlot = 'logo' | 'banner';
 /** Same-origin URL of a course image; its timestamp makes each new image a new URL. */
-export function courseImageSrc(c: { id: string; logoAt: string | null; bannerAt: string | null }, slot: CourseImageSlot) {
+/** `visitor`: the signed-out home page, served for listed courses only. */
+export function courseImageSrc(c: { id: string; logoAt: string | null; bannerAt: string | null }, slot: CourseImageSlot, visitor = false) {
   const at = slot === 'logo' ? c.logoAt : c.bannerAt;
-  return at ? `/api/v1/courses/${c.id}/images/${slot}?v=${encodeURIComponent(at)}` : null;
+  return at ? `/api/v1/${visitor ? 'public/' : ''}courses/${c.id}/images/${slot}?v=${encodeURIComponent(at)}` : null;
 }
 export const COURSE_IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp';
 export const COURSE_IMAGE_MAX_BYTES = 4 * 1024 * 1024;

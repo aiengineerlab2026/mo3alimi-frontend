@@ -2,6 +2,7 @@ import 'server-only';
 import { CERTIFICATE_TEMPLATES, type CertLabels } from './certificate';
 import { getDictionary } from '@/i18n/get-dictionary';
 import { notFound } from 'next/navigation';
+import { cache } from 'react';
 import { z } from 'zod';
 import { ApiError } from '@/lib/api/server';
 import { authedFetch } from '@/lib/session';
@@ -33,7 +34,8 @@ export const getCatalog = (opts: { cursor?: string; templates?: boolean }) => {
   if (opts.templates) q.set('templates', '1');
   return or404(authedFetch(`/api/v1/catalog?${q.toString()}`, catalogSchema));
 };
-export const getOverview = (id: string) => or404(authedFetch(`/api/v1/courses/${encodeURIComponent(id)}/overview`, overviewSchema));
+// Per request (React cache): a course's layout and page share one call; never across users or requests.
+export const getOverview = cache((id: string) => or404(authedFetch(`/api/v1/courses/${encodeURIComponent(id)}/overview`, overviewSchema)));
 export const getMembers = (id: string) => or404(authedFetch(`/api/v1/courses/${encodeURIComponent(id)}/members`, membersSchema));
 export const getMyLearning = () => authedFetch('/api/v1/me/learning', learningListSchema);
 export const getMyInvites = () => authedFetch('/api/v1/me/invites', invitesSchema);

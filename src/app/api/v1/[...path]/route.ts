@@ -9,10 +9,12 @@ import { serverEnv } from '@/lib/server-env';
  * - State-changing requests must be same-origin (CSRF defence for cookie auth).
  * - The backend still authorizes every request.
  */
-const ALLOWED = /^(conversations|admin|guest|courses|lessons|parts|jobs|documents|assessments|assessment-questions|prompts|learning-sessions|videos|voice|me|exercises|exercise-assignments|exams|exam-attempts|messages|organization)(\/|$)/;
+const ALLOWED = /^(public|conversations|admin|guest|courses|lessons|parts|jobs|documents|assessments|assessment-questions|prompts|learning-sessions|videos|voice|me|exercises|exercise-assignments|exams|exam-attempts|messages|organization)(\/|$)/;
 const FILE_NAME = /^[A-Za-z0-9%._~()'!*-]{1,600}$/; // encodeURIComponent output only
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
 const GUEST = /^guest(\/|$)/;
+// Signed-out reads (the visitors' catalog images): no session sent, GET only.
+const PUBLIC = /^public\//;
 const SAFE_SEGMENT = /^[A-Za-z0-9._-]+$/;
 // A single byte range, as <video> sends it for seeking.
 const RANGE = /^bytes=\d{0,15}-\d{0,15}$/;
@@ -36,6 +38,8 @@ async function handle(req: NextRequest, ctx: RouteContext<'/api/v1/[...path]'>) 
     headers.set('x-guest-id', guestId);
     const fwd = req.headers.get('x-forwarded-for');
     if (fwd) headers.set('x-forwarded-for', fwd); // honoured only when the backend sets TRUST_PROXY
+  } else if (PUBLIC.test(path.join('/'))) {
+    if (req.method !== 'GET') return Response.json({ error: { code: 'NOT_FOUND', message: 'Not found' } }, { status: 404 });
   } else {
     const token = req.cookies.get(SESSION_COOKIE)?.value;
     if (!token) return Response.json({ error: { code: 'UNAUTHENTICATED', message: 'Authentication required' } }, { status: 401 });

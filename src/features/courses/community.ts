@@ -13,6 +13,7 @@ export const courseCardSchema = z.object({
   logoAt: z.string().nullable(),
   bannerAt: z.string().nullable(),
   lessonCount: z.number(),
+  lessons: z.array(z.string()).catch([]),
   grade: z.string().catch(''),
   owner: z.object({ id: z.uuid(), displayName: z.string(), role }),
 });

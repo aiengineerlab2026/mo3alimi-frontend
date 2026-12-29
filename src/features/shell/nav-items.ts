@@ -6,6 +6,8 @@ export interface NavItem {
   href: string;
   label: string;
   icon: IconName;
+  /** A small number after the label (e.g. how many courses). */
+  count?: number;
 }
 
 export interface NavGroup {

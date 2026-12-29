@@ -23,7 +23,6 @@
     "password": "Password",
     "signIn": "Sign in",
     "signingIn": "Signing in…",
-    "noAccount": "New to Mo3alimi?",
     "createAccount": "Create an account",
     "forgot": "Forgot password?",
     "registerTitle": "Create your account",
@@ -69,7 +68,7 @@
     "switchLang": "English · عربي",
     "switchLangLabel": "النسخة العربية",
     "language": "Language",
-    "bannerTitle": "Your AI teaching assistant, built for Arabic classrooms",
+    "bannerTitle": "Your AI teaching assistant",
     "bannerSub": "Build courses from your curriculum, grade every submission, and give each student a tutor.",
     "organization": "Organization",
     "organizationHint": "Add your teachers and assign them courses",
@@ -88,12 +87,12 @@
       "Strong"
     ],
     "chips": [
-      "العربية + English",
-      "Ministry curriculum",
+      "Lessons, exercises & exams",
+      "Courses in minutes",
       "You approve every mark"
     ],
-    "grade": "Grade",
-    "gradePh": "e.g. Grade 7"
+    "or": "or",
+    "copyright": "© {year} Mo3alimi"
   },
   "shell": {
     "collapseNav": "Collapse menu",
@@ -362,8 +361,6 @@
     "newChat": "New chat",
     "explore": "Explore courses",
     "forTeachers": "For teachers",
-    "keepTitle": "Keep your progress",
-    "keepBody": "Sign up to join courses, save chats and get an AI tutor that remembers you.",
     "guide": "Course guide",
     "guideLine": "Course guide · helps you find the right course",
     "askTitle": "What do you want to learn?",
@@ -378,8 +375,6 @@
     "s2": "How does Mo3alimi work for teachers?",
     "s3": "I want to improve my English for IGCSE",
     "askAbout": "I want to learn {subject}. What should I know before choosing a course?",
-    "teachTitle": "Teach on Mo3alimi",
-    "teachBody": "Build a full course by chatting with AI: curriculum, lessons, exercises and exams, reviewed by you before anything is published.",
     "teachCta": "Start teaching",
     "tags": [
       "Grade 10 physics",
@@ -388,13 +383,31 @@
     ],
     "saveChat": "Sign up",
     "noneLeft": "No free questions left",
-    "soon": "Coming soon",
-    "catalogTitle": "The course catalog is opening soon",
-    "catalogBody": "Courses appear here as teachers publish them. Sign in to learn with an AI tutor."
+    "heroTitle": "The platform for creating courses with AI",
+    "heroBody": "For teachers and schools in Egypt and the Middle East. Arabic and English.",
+    "step1Title": "1. Describe it",
+    "step1Body": "Type or say what you want to teach.",
+    "step2Title": "2. AI builds it",
+    "step2Body": "Lessons, parts, exercises and an exam.",
+    "step3Title": "3. Publish",
+    "step3Body": "You review and edit before anyone sees it.",
+    "courseCount": "{n} courses",
+    "search": "Search courses",
+    "oneLesson": "{n} lesson",
+    "lessons": "{n} lessons",
+    "yourCourseTitle": "Your course could be here",
+    "yourCourseBody": "Teachers build and share courses with AI",
+    "oneCourse": "{n} course",
+    "home": "Home",
+    "groupLearn": "Learn",
+    "groupTeach": "Teach",
+    "allCourses": "All courses",
+    "buildWithAi": "Build a course with AI",
+    "teacherCardTitle": "Teachers, it’s free",
+    "teacherCardBody": "Build your first course with AI in minutes."
   },
   "courses": {
     "createCourse": "Create course",
-    "createExam": "Create exam",
     "myCourses": "My courses",
     "noCourses": "No courses yet",
     "noCoursesBody": "Create your first course: give it a title, then add lessons and let AI draft interactive lessons for you to review.",
@@ -1204,11 +1217,12 @@
     "assistant": {
       "partAdded": "Done: the new part is open beside the chat.",
       "questionsStarted": "Writing the questions now; they appear in the Exam tab.",
-      "notNow": "Accept or discard the draft first, then ask again."
+      "notNow": "Accept or discard the draft first, then ask again.",
+      "edited": "Done: the changes are saved."
     },
     "cardOwner": "Owner",
     "cardLearners": "learners",
-    "cardAvgProgress": "avg progress"
+    "moreLessons": "+{n} more"
   },
   "learning": {
     "badge": "Student preview",
@@ -1262,7 +1276,8 @@
     "answerToContinue": "Answer the question above to continue",
     "lessonExams": "Exam for this lesson",
     "takeExam": "Take it",
-    "certificate": "Your certificate"
+    "certificate": "Your certificate",
+    "thinkingAs": "{name} is thinking"
   },
   "settings": {
     "title": "Settings",
@@ -1310,7 +1325,6 @@
     "duplicate": "Duplicate to my courses",
     "manage": "Manage course",
     "invitedNote": "You were invited to this course.",
-    "outline": "What you will learn",
     "noLessons": "This course has no lessons yet.",
     "progress": "{p}% complete",
     "finished": "Finished",
@@ -1425,7 +1439,17 @@
       "awardedTo": "awarded to",
       "forCompleting": "for completing",
       "withDistinction": "with distinction"
-    }
+    },
+    "moreLessons": "+{n} more",
+    "syllabus": "Syllabus",
+    "courseIncludes": "This course includes",
+    "includesParts": "{l} lessons · {p} parts",
+    "includesTutor": "AI tutor that explains",
+    "includesOneLesson": "1 lesson · {p} parts",
+    "readMore": "Read more",
+    "showLess": "Show less",
+    "freeNote": "Free · learn at your own pace",
+    "close": "Close"
   },
   "exercises": {
     "title": "Exercises",
@@ -1830,7 +1854,6 @@
     "wholeCourse": "Whole course",
     "creating": "Creating the exam…",
     "created": "«{title}» is ready as a draft. Add questions with the pills below, or describe questions for AI to write.",
-    "opened": "Editing «{title}».",
     "openedPublished": "«{title}» is published: its questions are locked. You can still change the deadline, time limit and attempts.",
     "marksStatus": "{n} questions · {used} of {total} marks used",
     "marksMeter": "Marks used",
@@ -1993,7 +2016,6 @@
     "pool": "Pick at random from",
     "poolNone": "Keep all",
     "references": "Base the questions on these documents",
-    "askDescribe": "Describe the exam you want: topic, total marks, how many questions and which kinds (free text, matching, multiple choice). I’ll take the details from what you write and ask only if something is missing.",
     "reading": "Reading your request…",
     "onlyExams": "Here I build this lesson’s exams and parts. For other questions, open a new chat.",
     "partAddedThere": "Added. You’ll find the new part in the Parts tab.",
@@ -2007,6 +2029,9 @@
     "backToCourse": "Back to the course",
     "selectedN": "{n} selected",
     "duplicate": "Duplicate",
-    "openQuestion": "Open question"
+    "openQuestion": "Open question",
+    "emptyTitle": "What exam are we writing today?",
+    "lessonEdited": "Saved the lesson’s changes.",
+    "editPartsThere": "Open the Parts tab and ask there to change a part."
   }
 }

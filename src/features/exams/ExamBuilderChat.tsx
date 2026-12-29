@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { WelcomeCard } from '@/features/chat/ChatPanel';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
@@ -43,7 +44,7 @@ const toLocal = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_0
 export function ExamBuilderChat({ t, chat, lang, examId, lesson }: { t: T; chat: Dictionary['chat']; lang: 'ar' | 'en'; examId: string | null; /** Building a lesson's exam from its Exam tab: no course/lesson steps, and the exam opens in that tab. */ lesson?: { courseId: string; lessonId: string; base: string } }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>(examId ? 'loading' : 'title');
-  const [lines, setLines] = useState<Line[]>(() => (examId ? [] : [{ id: 1, role: 'assistant', text: lesson ? t.askDescribe : t.askTitle, at: Date.now() }]));
+  const [lines, setLines] = useState<Line[]>(() => (examId || lesson ? [] : [{ id: 1, role: 'assistant', text: t.askTitle, at: Date.now() }]));
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState<string | null>(null);
@@ -90,7 +91,10 @@ export function ExamBuilderChat({ t, chat, lang, examId, lesson }: { t: T; chat:
         if (off) return;
         setExam(e);
         setStep('menu');
-        push('assistant', `${(e.status === 'published' ? t.openedPublished : t.opened).replace('{title}', e.title)}\n${status(e)}`);
+        // A draft needs no note (the exam page beside it shows title and marks): an empty line only hosts the pills.
+        // A lesson's draft gets neither: the teacher just types what to write, and the page has preview/publish.
+        if (e.status === 'published') push('assistant', t.openedPublished.replace('{title}', e.title));
+        else if (!lesson) push('assistant', '');
       },
       () => !off && (setStep('menu'), push('assistant', t.failed)),
     );
@@ -184,6 +188,13 @@ export function ExamBuilderChat({ t, chat, lang, examId, lesson }: { t: T; chat:
       } else if (r.kind === 'add_part' && r.part) {
         await bff(`/lessons/${lesson.lessonId}/parts/write`, z.unknown(), { method: 'POST', body: r.part });
         push('assistant', t.partAddedThere);
+      } else if (r.kind === 'edit_lesson' && r.lesson) {
+        await bff(`/lessons/${lesson.lessonId}`, z.unknown(), { method: 'PATCH', body: r.lesson });
+        push('assistant', t.lessonEdited);
+        router.refresh();
+      } else if (r.kind === 'edit_part') {
+        // ponytail: part edits run in the Parts tab (it knows the draft and the open part); here we point there.
+        push('assistant', t.editPartsThere);
       }
     });
   }
@@ -302,7 +313,8 @@ export function ExamBuilderChat({ t, chat, lang, examId, lesson }: { t: T; chat:
         <Logo size="sm" iconOnly />
       </header>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-8" aria-live="polite">
-        <div className="flex flex-col gap-4">
+        <div className="flex min-h-full flex-col gap-4">
+          {!lines.length && !waiting && step !== 'loading' ? <WelcomeCard kicker={chat.welcome} title={t.emptyTitle} /> : null}
           {lines.map((m) =>
             m.role === 'user' ? (
               <ChatMessage key={m.id} from="user" at={m.at} className="whitespace-pre-wrap">
@@ -311,9 +323,11 @@ export function ExamBuilderChat({ t, chat, lang, examId, lesson }: { t: T; chat:
             ) : (
               <ChatMessage key={m.id} from="assistant" name={chat.assistant} at={m.at} bubble={false}>
                 <div className="flex min-w-0 flex-col gap-2">
-                  <p className="m3-prose w-full rounded-2xl rounded-se-sm border border-line bg-white px-3.5 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap dark:bg-panel" dir="auto">
-                    {m.text}
-                  </p>
+                  {m.text ? (
+                    <p className="m3-prose w-full rounded-2xl rounded-se-sm border border-line bg-white px-3.5 py-2.5 text-[14px] leading-relaxed whitespace-pre-wrap dark:bg-panel" dir="auto">
+                      {m.text}
+                    </p>
+                  ) : null}
                   {m.id === lastId && step === 'description' ? (
                     <Button type="button" variant="ghost" size="sm" className={`${pill} self-start`} disabled={busy} onClick={() => (push('user', t.skipDescription), setStep('marks'), push('assistant', t.askMarks))}>
                       <SkipForward className="rtl:-scale-x-100" aria-hidden="true" />

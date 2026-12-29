@@ -55,6 +55,25 @@ export function RatingChip({ t, evaluation: e, lesson }: { t: T; evaluation: Eva
 }
 
 /** Course cards linking to each course's page. `badge`/`footer` add per-card extras (joined, progress, toggles). */
+/** At least two cards per row, more when the panel is wide. */
+export const COURSE_GRID = 'grid grid-cols-[repeat(auto-fill,minmax(min(15rem,calc(50%-0.5rem)),1fr))] gap-4';
+
+/** The first lesson titles of a course card, then "+N more". */
+export function LessonTitles({ lessons: all, more }: { lessons: string[]; more: string }) {
+  const lessons = all.filter(Boolean); // untitled drafts
+  if (!lessons.length) return null;
+  return (
+    <ol className="flex list-inside list-decimal flex-col gap-0.5 text-[13px] text-ink-muted">
+      {lessons.slice(0, 3).map((l, i) => (
+        <li key={i} className="truncate" dir="auto">
+          {l}
+        </li>
+      ))}
+      {lessons.length > 3 ? <li className="list-none text-subtle">{more.replace('{n}', String(lessons.length - 3))}</li> : null}
+    </ol>
+  );
+}
+
 export function CourseCardGrid({
   t,
   lang,
@@ -72,7 +91,7 @@ export function CourseCardGrid({
 }) {
   if (!courses.length) return empty ? <EmptyState title={empty.title} body={empty.body} /> : null;
   return (
-    <ul className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+    <ul className={COURSE_GRID}>
       {courses.map((c) => {
         const banner = courseImageSrc(c, 'banner');
         const logo = courseImageSrc(c, 'logo');
@@ -95,6 +114,7 @@ export function CourseCardGrid({
                 <p className="truncate text-sm text-subtle">
                   {t.by.replace('{name}', c.owner.displayName)} · {t.lessons.replace('{n}', String(c.lessonCount))}
                 </p>
+                <LessonTitles lessons={c.lessons} more={t.moreLessons} />
                 {c.grade ? (
                   <p className="flex min-w-0 items-center gap-1.5 text-sm text-subtle">
                     <GraduationCap className="size-3.5 flex-none" aria-hidden="true" />

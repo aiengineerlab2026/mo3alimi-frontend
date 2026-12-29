@@ -120,6 +120,8 @@ export interface LessonPartsOffer {
 
 /** Window event asking the parts panel to open the part at this index (e.g. one just added). */
 export const SELECT_PART_EVENT = 'm3:select-part';
+/** The part open in the parts list (-1 = none), read when the teacher asks the AI to change "this part". */
+export const openPart = { index: -1 }; // ponytail: module state, there is one lesson editor per page
 export const selectPart = (index: number) => window.dispatchEvent(new CustomEvent<number>(SELECT_PART_EVENT, { detail: index }));
 
 /** Window event asking the teacher chat to open the student preview (whole lesson, or one part when `part` is set). */

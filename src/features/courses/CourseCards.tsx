@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/page-layout';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { DeleteCourseButton } from './DeleteCourseButton';
 import { RefreshWhileImagesPending } from './RefreshWhileImagesPending';
+import { COURSE_GRID, LessonTitles } from './CommunityViews';
 import { courseImageSrc, type Course } from './types';
 
 // "Big covers + numbers": a gradient cover (or the banner) per course; colours rotate so neighbours differ.
@@ -26,8 +27,7 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
   return (
     <>
     <RefreshWhileImagesPending pending={pending} />
-    {/* Fixed-width cards (shrinking only on narrow screens): a wider panel, e.g. with the side nav collapsed, fits more of them. */}
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),20rem))] gap-3.5">
+    <ul className={COURSE_GRID}>
       {courses.map((c, i) => {
         const tone = COVERS[i % COVERS.length] ?? COVERS[0];
         const published = c.status === 'published';
@@ -41,7 +41,7 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
               href={`/${lang}/teacher/courses/${c.id}`}
               className="group flex h-full flex-col overflow-hidden rounded-[20px] border border-[#EFE6D4] bg-white shadow-[0_14px_28px_-24px_rgba(20,26,38,.5)] transition-[box-shadow,translate] hover:shadow-lift focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-safe:hover:-translate-y-0.5 dark:bg-panel"
             >
-              <div className={cn('relative h-[170px] flex-none', tone.cover)}>
+              <div className={cn('relative h-[130px] flex-none', tone.cover)}>
                 {banner || drawing.banner ? <span className="absolute inset-0 animate-pulse bg-ink/5" aria-hidden="true" /> : null}
                 {banner ? (
                   // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated image
@@ -88,16 +88,16 @@ export function CourseCards({ t, lang, courses, newCourse, empty }: { t: Diction
                     {c.description}
                   </p>
                 ) : null}
+                <LessonTitles lessons={c.lessons} more={t.moreLessons} />
                 <dl className="mt-auto flex border-y border-[#F3EEE4] py-2.5 dark:border-line">
-                  {[
+                  {([
                     [t.lessons, c.lessonCount],
                     [t.parts, c.partCount],
                     [t.cardLearners, c.learnerCount],
-                    [t.cardAvgProgress, c.avgProgress === null ? '—' : `${c.avgProgress}%`],
-                  ].map(([k, v]) => (
-                    <div key={String(k)} className="flex flex-1 flex-col-reverse gap-0.5">
+                  ] as const).map(([k, v]) => (
+                    <div key={k} className="flex flex-1 flex-col-reverse gap-0.5">
                       <dt className="text-[11.5px] text-subtle">{k}</dt>
-                      <dd className="text-base font-bold tabular-nums">{typeof v === 'number' ? new Intl.NumberFormat(lang).format(v) : v}</dd>
+                      <dd className="text-base font-bold tabular-nums">{new Intl.NumberFormat(lang).format(v)}</dd>
                     </div>
                   ))}
                 </dl>

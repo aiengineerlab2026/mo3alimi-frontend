@@ -48,7 +48,7 @@ export async function registerAction(_: FormState, fd: FormData): Promise<FormSt
   try {
     session = await post(
       '/api/v1/auth/register',
-      { role: str(fd, 'role'), username: str(fd, 'username'), email: str(fd, 'email'), displayName: str(fd, 'displayName'), password: str(fd, 'password'), locale: lang, grade: str(fd, 'grade') },
+      { role: str(fd, 'role'), username: str(fd, 'username'), email: str(fd, 'email'), displayName: str(fd, 'displayName'), password: str(fd, 'password'), locale: lang },
       sessionSchema,
     );
   } catch (e) {

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { SELECT_PART_EVENT, useLessonPartsOffer } from '@/features/shell/lesson-parts-offer';
+import { openPart, SELECT_PART_EVENT, useLessonPartsOffer } from '@/features/shell/lesson-parts-offer';
 import { cn } from '@/lib/utils';
 import { AddToNotesButton } from './LessonNotes';
 import { clipLessonNote, partClip } from './lesson-notes';
@@ -55,6 +55,12 @@ function PartsSwitcher({ offer, cancelLabel }: { offer: NonNullable<ReturnType<t
     setSel(i);
     offer.showPart?.(i);
   };
+  useEffect(() => {
+    openPart.index = current;
+    return () => {
+      openPart.index = -1;
+    };
+  }, [current]);
   // The opened part's header scrolls to the top of the panel (not on first load).
   const openKey = offer.parts[current]?.key;
   const mounted = useRef(false);

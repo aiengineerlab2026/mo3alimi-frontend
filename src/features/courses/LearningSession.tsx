@@ -52,8 +52,11 @@ export function LearningSession({
   onLesson,
   onExit,
   onWholeLesson,
+  tutor,
 }: {
   t: Dictionary['learning'];
+  /** A joined course: the tutor speaks under the course owner's name instead of "Mo3alimi". */
+  tutor?: string;
   /** Preview: the lesson to preview. */
   lessonId?: string;
   source?: 'draft' | 'saved';
@@ -575,7 +578,7 @@ export function LearningSession({
                 <span dir="auto">{m.text}</span>
               </ChatMessage>
             ) : (
-              <ChatMessage key={m.id} from="assistant" name={t.tutor} at={m.createdAt.getTime()} bubble={false}>
+              <ChatMessage key={m.id} from="assistant" name={tutor || t.tutor} at={m.createdAt.getTime()} bubble={false}>
                 <div className="group/msg min-w-0 rounded-2xl rounded-se-sm border border-line bg-white px-3.5 py-2.5 dark:bg-panel" dir="auto">
                   <Markdown readingAt={speaking?.id === m.id ? speaking.base + readingOffset(speaking.text, speaking.chars, speaking.shown) : undefined}>{m.text}</Markdown>
                   <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -642,7 +645,7 @@ export function LearningSession({
               ))}
             </section>
           ) : null}
-          {busy || preparing ? <ThinkingStatus label={t.thinking} /> : null}
+          {busy || preparing ? <ThinkingStatus label={tutor ? t.thinkingAs.replace('{name}', tutor) : t.thinking} /> : null}
           {error ? (
             <p role="alert" className="text-sm text-danger">
               {error}

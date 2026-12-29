@@ -13,7 +13,7 @@ import { LessonParts } from './LessonParts';
 import { clearLessonNotes, loadLessonNotes } from './lesson-notes';
 import { Button } from '@/components/ui/button';
 import type { Dictionary } from '@/i18n/get-dictionary';
-import { selectPart, setLessonPartsOffer, STUDENT_PREVIEW_EVENT, type LessonPartsOffer, type StudentPreviewRequest } from '@/features/shell/lesson-parts-offer';
+import { openPart, selectPart, setLessonPartsOffer, STUDENT_PREVIEW_EVENT, type LessonPartsOffer, type StudentPreviewRequest } from '@/features/shell/lesson-parts-offer';
 import { bff } from './client-api';
 import { errText } from './CourseForms';
 import { PartVideoManager } from './PartVideoManager';
@@ -186,6 +186,18 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
                 setBusy(false);
               }
             };
+    /** Saves part `index` (the draft's while one is under review); throws, so callers decide how to report. */
+    async function savePart(index: number, next: Parameters<LessonPartsOffer['save']>[1]) {
+      const fields = { type: next.type as PartType, title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus, material: next.material };
+      if (review) {
+        await bff(`/lessons/${lesson.id}/draft`, lessonDetailSchema, { method: 'PUT', body: { ...review, parts: review.parts.map((p, j) => (j === index ? { ...p, ...fields } : p)) } });
+      } else {
+        const p = data.parts[index];
+        if (!p) return;
+        await bff(`/parts/${p.id}`, partSchema, { method: 'PATCH', body: fields });
+      }
+      setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
+    }
     setLessonPartsOffer({
       busy: busy || lesson.status === 'generating',
       regenerating: regeneratingPart ? t.partEdit.regeneratingPart : lesson.status === 'generating' ? t.generating : undefined,
@@ -263,16 +275,7 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
       save: async (index, next) => {
         setError(null);
         try {
-          const current = review ?? null;
-          if (current) {
-            const nextParts = current.parts.map((p, j) => (j === index ? { ...p, type: next.type as PartType, title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus, material: next.material } : p));
-            await bff(`/lessons/${lesson.id}/draft`, lessonDetailSchema, { method: 'PUT', body: { ...current, parts: nextParts } });
-          } else {
-            const p = data.parts[index];
-            if (!p) return;
-            await bff(`/parts/${p.id}`, partSchema, { method: 'PATCH', body: { type: next.type, title: next.title, content: next.content, question: next.question, attachmentRequired: next.attachmentRequired, diagramFocus: next.diagramFocus, material: next.material } });
-          }
-          setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
+          await savePart(index, next);
         } catch (e) {
           setError(errText(t, e));
         }
@@ -312,10 +315,21 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
       writePart,
       // Typed requests: the assistant reads them against the whole course and runs what it read; 'chat' falls through.
       assist: async (messages, say) => {
-        const r = await askLessonAssistant(lesson.id, messages);
+        const r = await askLessonAssistant(lesson.id, messages, null, openPart.index >= 0 ? openPart.index : null);
         if (r.kind === 'chat') return false;
         say(r.reply);
-        if (r.kind === 'add_part' && r.part) {
+        if (r.kind === 'edit_lesson' && r.lesson) {
+          await bff(`/lessons/${lesson.id}`, lessonSchema, { method: 'PATCH', body: r.lesson });
+          setData(await bff(`/lessons/${lesson.id}`, lessonDetailSchema));
+          router.refresh(); // the title also shows in server-rendered headers
+          say(`${r.reply}\n\n${t.assistant.edited}`);
+        } else if (r.kind === 'edit_part' && r.edit) {
+          const p = (review?.parts ?? data.parts)[r.edit.index];
+          if (!p) return true;
+          await savePart(r.edit.index, { type: p.type, title: p.title, content: p.content, question: p.question, attachmentRequired: p.attachmentRequired, diagramFocus: p.diagramFocus, material: p.material, ...r.edit.changes });
+          selectPart(r.edit.index);
+          say(`${r.reply}\n\n${t.assistant.edited}`);
+        } else if (r.kind === 'add_part' && r.part) {
           if (!writePart) return say(`${r.reply}\n\n${t.assistant.notNow}`), true;
           await writePart({ ...r.part, video: null });
           say(`${r.reply}\n\n${t.assistant.partAdded}`);

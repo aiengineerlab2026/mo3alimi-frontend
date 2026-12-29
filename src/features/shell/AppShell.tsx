@@ -11,7 +11,6 @@ import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { ThemeSwitcher } from '@/components/ThemeSwitcher';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { Dictionary } from '@/i18n/get-dictionary';
@@ -28,7 +27,7 @@ interface Props {
   user?: { displayName: string; role: string };
   roleLabel?: string;
   /** Signed-out visitors: sign-up call to action instead of the account block. */
-  guest?: { signUpHref: string; signInHref: string; t: { signUpFree: string; signIn: string; createAccount: string; keepTitle: string; keepBody: string } };
+  guest?: { signUpHref: string; signInHref: string; t: { signUpFree: string; signIn: string; teacherCardTitle: string; teacherCardBody: string } };
   nav: { groups: NavGroup[]; settings?: NavItem };
   homeHref: string;
   chat?: ReactNode;
@@ -146,7 +145,7 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
             </span>
           )}
         </div>
-      ) : guest ? (
+      ) : guest && collapsed ? (
         <Link href={guest.signUpHref} title={collapsed ? guest.t.signUpFree : undefined} className={cn('flex h-[42px] flex-none items-center justify-center gap-2 rounded-xl bg-amber text-[15px] font-medium text-ink hover:bg-amber/90', onNav)}>
           {collapsed ? (
             <>
@@ -171,8 +170,10 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
         {nav.groups.map((group) => {
           const key = group.label ?? group.items.map((it) => it.href).join();
           // Expanded nav: foldable sections, their pages as dotted rows. The icon rail shows every page.
-          return collapsed || !group.label ? (
+          // Visitors: small headed groups (Learn / Teach), every page a full row.
+          return collapsed || !group.label || guest ? (
             <div key={key} role={group.label ? 'group' : undefined} aria-label={group.label} className="flex flex-col gap-0.5">
+              {guest && group.label && !collapsed ? <span className="px-3 pt-2.5 pb-0.5 text-[11px] font-semibold tracking-[.1em] text-white/55 uppercase">{group.label}</span> : null}
               {group.items.map((it) => (
                 <NavLink key={it.href} item={it} collapsed={collapsed} active={isActive(it.href)} />
               ))}
@@ -187,28 +188,29 @@ export function AppShell({ lang, t, user, roleLabel, guest, nav, homeHref, chat,
         })}
         {guest || collapsed ? null : <ChatHistory t={t.nav} lang={lang} open={isOpen(CHATS)} onToggle={() => toggleSection(CHATS)} />}
       </div>
-      <div className="mt-auto flex flex-none flex-col gap-2.5 border-t border-white/15 pt-3">
-        <ThemeSwitcher compact={collapsed} inverse />
+      <div className={cn('mt-auto flex flex-none flex-col gap-2.5', guest && !collapsed ? 'pt-2' : 'border-t border-white/15 pt-3')}>
+        {guest && !collapsed ? null : <ThemeSwitcher compact={collapsed} inverse />}
         {guest && collapsed ? (
           <Link href={guest.signInHref} title={guest.t.signIn} className={cn('flex size-10 items-center justify-center self-center rounded-xl text-white/70 hover:bg-white/10 hover:text-white', onNav)}>
             <Icon name="logout" size={18} className="-scale-x-100 rtl:scale-x-100" />
             <span className="sr-only">{guest.t.signIn}</span>
           </Link>
         ) : guest ? (
-          <Card size="sm" className="rounded-2xl bg-white/10 text-white shadow-none ring-0">
-            <CardContent className="flex flex-col gap-2.5">
-              <strong className="text-sm font-semibold">{guest.t.keepTitle}</strong>
-              <span className="text-[13px] leading-normal text-white/75">{guest.t.keepBody}</span>
-              <Link href={guest.signUpHref} className={cn('flex h-[38px] items-center justify-center gap-2 rounded-[10px] bg-white text-sm font-medium text-hero hover:bg-white/90 [&_svg]:size-4', onNav)}>
+          <>
+            <div className="flex flex-col gap-2 rounded-2xl bg-linear-135 from-amber to-[#F3C06A] p-3.5 text-[#2A1A02]">
+              <strong className="text-sm font-semibold">{guest.t.teacherCardTitle}</strong>
+              <span className="text-[12.5px] leading-[1.45]">{guest.t.teacherCardBody}</span>
+              <Link href={guest.signUpHref} className={cn('flex h-9 items-center justify-center gap-1.5 rounded-[10px] bg-[#2A1A02] text-[13px] font-semibold text-white hover:bg-[#2A1A02]/90 [&_svg]:size-4', onNav)}>
                 <UserPlus aria-hidden="true" />
-                {guest.t.createAccount}
+                {guest.t.signUpFree}
               </Link>
-              <Link href={guest.signInHref} className={cn(buttonVariants({ variant: 'link' }), 'text-white', onNav)}>
-                <LogIn className="rtl:-scale-x-100" aria-hidden="true" />
-                {guest.t.signIn}
-              </Link>
-            </CardContent>
-          </Card>
+            </div>
+            <Link href={guest.signInHref} className={cn('flex h-9 items-center justify-center gap-1.5 rounded-xl text-[13px] text-white hover:bg-white/10 [&_svg]:size-4', onNav)}>
+              <LogIn className="rtl:-scale-x-100" aria-hidden="true" />
+              {guest.t.signIn}
+            </Link>
+            <ThemeSwitcher compact={false} inverse />
+          </>
         ) : (
           <div className={cn('flex gap-1', collapsed && 'flex-col')}>
           {/* Settings shares the Sign out row so the nav above keeps its height. */}
@@ -362,7 +364,8 @@ function NavLink({ item, collapsed, active }: { item: NavItem; collapsed: boolea
       )}
     >
       <Icon name={item.icon} size={20} />
-      {collapsed ? <span className="sr-only">{item.label}</span> : <span className="truncate">{item.label}</span>}
+      {collapsed ? <span className="sr-only">{item.label}</span> : <span className="flex-1 truncate">{item.label}</span>}
+      {!collapsed && item.count !== undefined ? <span className="text-xs text-white/55">{item.count}</span> : null}
     </Link>
   );
 }

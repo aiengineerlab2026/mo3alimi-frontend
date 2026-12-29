@@ -765,7 +765,7 @@ function TeacherWelcome({ t, welcome }: { t: Dictionary['chat']; welcome: NonNul
 }
 
 /** Empty-chat placeholder (design "Welcome card"): logo and greeting on a soft card, a large faded logo in the corner. */
-function WelcomeCard({ kicker, title, small }: { kicker?: string; title: string; small?: boolean }) {
+export function WelcomeCard({ kicker, title, small }: { kicker?: string; title: string; small?: boolean }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-center">
       <div className="relative flex flex-col gap-3.5 overflow-hidden rounded-[26px] bg-[linear-gradient(160deg,#FFFFFF,#F4F7FE)] px-6 py-7 shadow-[0_1px_2px_rgb(20_26_38/.04),0_20px_40px_-28px_rgb(36_86_214/.45)] dark:bg-none dark:bg-panel">

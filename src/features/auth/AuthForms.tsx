@@ -1,9 +1,10 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from 'cn';
 import Link from 'next/link';
 import { useActionState, useEffect, useRef, useState } from 'react';
-import { AtSign, BookOpen, Check, Eye, EyeOff, GraduationCap, KeyRound, Lock, LogIn, Mail, Send, User, UserPlus } from 'lucide-react';
+import { ArrowRight, AtSign, BookOpen, Check, Eye, EyeOff, GraduationCap, KeyRound, Lock, LogIn, Mail, Send, User, UserPlus } from 'lucide-react';
 import { Field, FormAlert, SubmitButton } from '@/components/form-fields';
 import { Label } from '@/components/ui/label';
 import { AuthShell } from './AuthShell';
@@ -27,14 +28,18 @@ export function LoginForm({ t, lang }: { t: T; lang: string }) {
           {t.forgot}
         </Link>
         <SubmitButton icon={LogIn} pending={pending}>{pending ? t.signingIn : t.signIn}</SubmitButton>
-        <p className="text-center text-sm text-subtle">
-          {t.noAccount}{' '}
-          <Link href={`/${lang}/register`} className="font-medium text-brand hover:underline">
-            {t.createAccount}
-          </Link>
+        <p className="flex items-center gap-2.5 text-[12.5px] text-subtle" aria-hidden="true">
+          <span className="h-px flex-1 bg-line" />
+          {t.or}
+          <span className="h-px flex-1 bg-line" />
         </p>
-        <Link href={`/${lang}`} className="text-center text-sm text-brand hover:underline">
+        <Link href={`/${lang}/register`} className={cn(buttonVariants({ variant: 'outline' }), 'h-[46px] rounded-[14px] border-[1.5px] text-sm font-medium')}>
+          <UserPlus aria-hidden="true" />
+          {t.createAccount}
+        </Link>
+        <Link href={`/${lang}`} className="inline-flex items-center justify-center gap-1 text-center text-[13.5px] font-medium text-brand hover:underline">
           {t.browseGuest}
+          <ArrowRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
         </Link>
       </form>
     </AuthShell>
@@ -130,7 +135,6 @@ export function RegisterForm({ t, lang }: { t: T; lang: string }) {
           <Field label={t.chooseUsername} icon={AtSign} name="username" autoComplete="username" required pattern="[A-Za-z0-9_.\-]{3,32}" />
         </div>
         <Field label={t.email} icon={Mail} name="email" type="email" autoComplete="email" required maxLength={254} />
-        {role === 'student' ? <Field label={t.grade} icon={GraduationCap} name="grade" autoComplete="off" required maxLength={40} placeholder={t.gradePh} /> : null}
         <PasswordField t={t} autoComplete="new-password" strength />
         <SubmitButton icon={UserPlus} pending={pending}>{pending ? t.registering : t[SUBMIT[role]]}</SubmitButton>
         <p className="text-center text-sm text-subtle">
