@@ -593,7 +593,8 @@ export function LearningSession({
                         className="rounded-full text-ink-muted"
                       />
                     ) : null}
-                    {ask && m.id === lastMsg?.id ? (
+                    {/* Options only once the question has been read out (it appears word by word with the voice). */}
+                    {ask && m.id === lastMsg?.id && speaking?.id !== m.id ? (
                       <AnswerControls
                         key={m.id}
                         check={ask}

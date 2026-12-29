@@ -159,7 +159,7 @@ const aspectBucket = (size: string) => {
   return a > 1.3 ? 1.8 : a < 0.8 ? 0.6 : 1;
 };
 
-function Flow({ diagram, highlight, revealed, follow, size, onOpen }: { diagram: LessonDiagram; highlight: CompanionHighlight; revealed: CompanionHighlight | null; follow: boolean; size: string; onOpen: (id: string) => void }) {
+function Flow({ diagram, highlight, revealed, follow, focusNodes, size, onOpen }: { diagram: LessonDiagram; highlight: CompanionHighlight; revealed: CompanionHighlight | null; follow: boolean; focusNodes: string[]; size: string; onOpen: (id: string) => void }) {
   const aspect = aspectBucket(size);
   const laid = useMemo(() => layout(diagram, aspect), [diagram, aspect]);
   // Cards can be dragged; a new or edited diagram lays out again.
@@ -224,19 +224,19 @@ function Flow({ diagram, highlight, revealed, follow, size, onOpen }: { diagram:
           <Region key={r.label} {...r} />
         ))}
       </ViewportPortal>
-      <Follow highlight={highlight} follow={follow} size={size} layout={laid} />
+      <Follow nodes={highlight.nodes.length ? highlight.nodes : focusNodes} follow={follow} size={size} layout={laid} />
     </ReactFlow>
   );
 }
 
 /**
- * Keeps the right cards in view: the ones the current part talks about (zoomed in, while Follow is on), otherwise
+ * Keeps the right cards in view: the ones lit now, else the ones the chat is about (zoomed in, while Follow is on), otherwise
  * the whole diagram. Re-fits once cards are measured and whenever the panel changes size, so nothing is cut off.
  */
-function Follow({ highlight, follow, size, layout }: { highlight: CompanionHighlight; follow: boolean; size: string; layout: unknown }) {
+function Follow({ nodes, follow, size, layout }: { nodes: string[]; follow: boolean; size: string; layout: unknown }) {
   const { fitView } = useReactFlow();
   const ready = useNodesInitialized();
-  const key = highlight.nodes.join(',');
+  const key = nodes.join(',');
   useEffect(() => {
     if (!ready) return;
     const focus = follow && key ? key.split(',') : null;
@@ -363,6 +363,7 @@ export function DiagramCanvas({
   highlight,
   revealed = null,
   follow,
+  focusNodes = [],
   labels,
   zoom,
   tools,
@@ -371,6 +372,8 @@ export function DiagramCanvas({
   highlight: CompanionHighlight;
   revealed?: CompanionHighlight | null;
   follow: boolean;
+  /** Zoomed on while nothing is highlighted (Follow on): the cards the chat is about. */
+  focusNodes?: string[];
   labels?: NodeDetailLabels;
   zoom?: ZoomLabels;
   tools?: ReactNode;
@@ -410,7 +413,7 @@ export function DiagramCanvas({
       }}
     >
       <ReactFlowProvider>
-        <Flow diagram={diagram} highlight={highlight} revealed={revealed} follow={follow} size={size} onOpen={setOpen} />
+        <Flow diagram={diagram} highlight={highlight} revealed={revealed} follow={follow} focusNodes={focusNodes} size={size} onOpen={setOpen} />
         {zoom || tools ? (
           <ToolDock>
             {zoom ? <ZoomControls labels={zoom} /> : null}

@@ -15,6 +15,8 @@ export interface CompanionState {
   visuals: PartVisual[];
   view: MaterialView;
   follow: boolean;
+  /** The cards the current part or message is about: the zoom target while nothing is highlighted. */
+  focusNodes?: string[];
   /**
    * Progressive mode (lessons): the elements explained so far; the rest of the diagram is dimmed. Grows as
    * narration highlights more, carries over between parts that share the diagram, restarts on another diagram.
@@ -129,6 +131,8 @@ export function playCompanion(opts: { diagrams: LessonDiagram[]; focus: DiagramF
     visuals: [...opts.visuals],
     view: pickAutoView(diagram, opts.visuals),
     follow: current?.follow ?? true,
+    // Same diagram without a mapping of its own (e.g. "Is that clear?"): stay zoomed on the part's cards.
+    focusNodes: fromFocus ? opts.focus?.nodes ?? [] : sameDiagram ? (current?.focusNodes ?? []) : [],
     revealed: opts.progressive ? (sameDiagram && current?.revealed ? union(current.revealed, opts.highlight) : opts.highlight) : null,
     video: current?.video ?? null,
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cueAt, pickAutoView } from './companion-view';
+import { cueAt, getCompanion, pickAutoView, playCompanion } from './companion-view';
 import { diagramSchema, type PartVisual } from './types';
 
 const diagram = diagramSchema.parse({
@@ -43,3 +43,13 @@ describe('cueAt', () => {
   });
 });
 
+
+describe('playCompanion zoom target', () => {
+  const none = { nodes: [], edges: [] };
+  it("zooms on the part's cards while nothing is lit, and keeps them for a follow-up line on the same diagram", () => {
+    playCompanion({ diagrams: [diagram], focus: { diagramId: 'cycle', nodes: ['b'], edges: [], cues: [] }, visuals: [], highlight: none });
+    expect(getCompanion()?.focusNodes).toEqual(['b']);
+    playCompanion({ diagrams: [diagram], focus: null, visuals: [], highlight: none });
+    expect(getCompanion()?.focusNodes).toEqual(['b']);
+  });
+});
