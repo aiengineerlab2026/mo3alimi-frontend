@@ -34,18 +34,11 @@ export function splitAtCues(text: string, cues: readonly Cue[] | undefined): Seg
  * images/pages only go with messages about the current part, so feedback on the previous part never shows the
  * next part's material. null = leave the panel as it is (e.g. a message about an earlier part with no mapping).
  */
-export function materialFor(m: Msg, s: LearningSession, speaking: boolean): { focus: DiagramFocus | null; visuals: PartVisual[]; highlight: CompanionHighlight } | null {
+export function materialFor(m: Msg, s: LearningSession): { focus: DiagramFocus | null; visuals: PartVisual[]; highlight: CompanionHighlight } | null {
+  // Diagrams are never shown while a part is spoken: only the teacher's uploaded files and AI-drawn pictures.
   const part = s.part;
   const current = !!part && m.lessonId === s.lesson.id && m.partIndex === part.index;
-  const h = m.highlights ?? (current ? part.diagramFocus : null);
-  if (!h) return current ? { focus: null, visuals: part.visuals, highlight: { nodes: [], edges: [] } } : null;
-  // Narrated with cues: start empty and let each segment light up its elements as it is spoken.
-  const highlight = speaking && h.cues.length ? { nodes: [], edges: [] } : { nodes: h.nodes, edges: h.edges };
-  return {
-    focus: h.diagramId ? { diagramId: h.diagramId, nodes: h.nodes, edges: h.edges, cues: [] } : null,
-    visuals: current ? part.visuals : [],
-    highlight,
-  };
+  return current ? { focus: null, visuals: part.visuals, highlight: { nodes: [], edges: [] } } : null;
 }
 
 /**

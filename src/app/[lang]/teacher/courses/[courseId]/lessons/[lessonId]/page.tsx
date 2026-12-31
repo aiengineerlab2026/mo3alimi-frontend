@@ -35,7 +35,7 @@ export default async function LessonPage({ params }: PageProps<'/[lang]/teacher/
     // Parts live in the chat; the workspace shows status (generating, failed) or the placeholder.
     <div className="flex h-full min-w-0 flex-col p-6 lg:p-8">
       <CourseSaveBar t={t} courseId={course.id} status={course.status} unsaved={lessons.filter((s) => s.status === 'review').length} />
-      <LessonTabs t={t} base={`/${lang}/teacher/courses/${course.id}/lessons/${lessonId}`} active="parts" counts={{ parts: detail.parts.length, questions: mine.items.filter((e) => e.lessonId === lessonId).reduce((n, e) => n + e.questions, 0) }} />
+      <LessonTabs t={t} base={`/${lang}/teacher/courses/${course.id}/lessons/${lessonId}`} active="parts" counts={{ parts: (detail.draft?.parts ?? detail.parts).length, questions: mine.items.filter((e) => e.lessonId === lessonId).reduce((n, e) => n + e.questions, 0) }} />
       <LessonEditor t={t} lang={lang} courseId={course.id} courseLang={course.language} courseTitle={course.title} hasVoice={!!voice.voice} initial={detail} />
     </div>
   );

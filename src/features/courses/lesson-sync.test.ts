@@ -53,25 +53,13 @@ describe('spokenScript', () => {
 });
 
 describe('materialFor', () => {
-  it("keeps feedback on the previous part on that part's diagram, without the next part's images", () => {
-    const feedback = msg(0, { diagramId: 'rag', nodes: ['index'], edges: [], cues: [] });
-    const s = session([feedback]);
-    expect(materialFor(s.messages[0]!, s, true)).toEqual({ focus: { diagramId: 'rag', nodes: ['index'], edges: [], cues: [] }, visuals: [], highlight: { nodes: ['index'], edges: [] } });
+  it('never shows a diagram, even for a message mapped to one: only the part files and pictures', () => {
+    const s = session([msg(1, { diagramId: 'qa', nodes: ['q'], edges: [], cues: [] })]);
+    expect(materialFor(s.messages[0]!, s)).toEqual({ focus: null, visuals: [visual], highlight: { nodes: [], edges: [] } });
   });
 
-  it('leaves the panel alone for an unmapped message about an earlier part', () => {
-    const s = session([msg(0, null)]);
-    expect(materialFor(s.messages[0]!, s, true)).toBeNull();
-  });
-
-  it("uses the current part's diagram and visuals for its unmapped messages (e.g. the check question)", () => {
-    const s = session([msg(1, null)]);
-    expect(materialFor(s.messages[0]!, s, false)).toMatchObject({ focus: { diagramId: 'qa' }, visuals: [visual], highlight: { nodes: ['q'], edges: [] } });
-  });
-
-  it('starts with nothing lit when narration will light each cue in turn', () => {
-    const s = session([msg(1, { diagramId: 'qa', nodes: ['q'], edges: [], cues: [{ at: 0, nodes: ['q'], edges: [] }] })]);
-    expect(materialFor(s.messages[0]!, s, true)?.highlight).toEqual({ nodes: [], edges: [] });
-    expect(materialFor(s.messages[0]!, s, false)?.highlight).toEqual({ nodes: ['q'], edges: [] });
+  it('leaves the panel alone for a message about an earlier part', () => {
+    const s = session([msg(0, { diagramId: 'rag', nodes: ['index'], edges: [], cues: [] })]);
+    expect(materialFor(s.messages[0]!, s)).toBeNull();
   });
 });

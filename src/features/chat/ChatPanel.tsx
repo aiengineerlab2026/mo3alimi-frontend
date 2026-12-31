@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarCheck, Check, CircleAlert, History, MessageSquarePlus, Paperclip, Plus, Sparkles, TriangleAlert, UserPlus, X } from 'lucide-react';
+import { CalendarCheck, Check, CircleAlert, ExternalLink, History, MessageSquarePlus, Plus, Sparkles, TriangleAlert, UserPlus, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { cn } from 'cn';
@@ -23,9 +23,13 @@ import { useChatTitle } from '@/features/chat/ChatHistory';
 import { chatsChanged, resetChat, useLive } from '@/features/chat/live-chat';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
+import { COMPOSER_MIC, COMPOSER_PILL, COMPOSER_PLUS, COMPOSER_SEND, COMPOSER_TEXT } from '@/features/chat/composer-pill';
 import { splitProgress, type ProgressBlock } from '@/features/chat/progress-blocks';
 import { Markdown } from '@/features/courses/Markdown';
 import { MicButton } from '@/features/courses/Dictation';
+import { bff, bffUploadProgress } from '@/features/courses/client-api';
+import { documentListSchema, documentSchema, isImageKind, jobSchema, lessonSchema, type CourseDocument } from '@/features/courses/types';
+import { AttachmentRows, type Attachment } from '@/features/chat/AttachmentRows';
 import { AddPartTool } from '@/features/chat/AddPartTool';
 import { LessonAudienceFields } from '@/features/courses/AudienceFields';
 import { VoiceSelect } from '@/features/courses/CourseForms';
@@ -39,12 +43,16 @@ interface Msg {
   error?: string;
   /** Server-computed actions under a reply (improvement exercises for weak finished lessons). */
   suggestions?: Suggestion[];
+  /** A course or lesson the chat's tools created (server ids), opened by a button under the reply. */
+  created?: Created | null;
   /** When it was sent (ms), for the time beside the name. */
   at?: number;
 }
 
+const createdItemSchema = z.object({ kind: z.enum(['course', 'lesson']), courseId: z.uuid(), lessonId: z.uuid().nullable(), title: z.string(), files: z.enum(['reference', 'slides', 'both']).nullable().catch(null).default(null) });
+type Created = z.infer<typeof createdItemSchema>;
 const messagesSchema = z.object({
-  items: z.array(z.object({ id: z.string(), role: z.enum(['user', 'assistant']), content: z.string(), model: z.string().nullable(), createdAt: z.coerce.date().optional(), suggestions: z.array(suggestionSchema).catch([]).optional() })),
+  items: z.array(z.object({ id: z.string(), role: z.enum(['user', 'assistant']), content: z.string(), model: z.string().nullable(), createdAt: z.coerce.date().optional(), suggestions: z.array(suggestionSchema).catch([]).optional(), created: createdItemSchema.nullable().catch(null).optional() })),
 });
 const createdSchema = z.object({ id: z.string() });
 const errorSchema = z.object({ error: z.object({ code: z.string() }) });
@@ -79,6 +87,39 @@ interface Guest {
 const noop = () => () => {};
 /** Local hour on the client; null on the server so the greeting never mismatches during hydration. */
 const useHour = () => useSyncExternalStore(noop, () => new Date().getHours(), () => null);
+
+/**
+ * Files sent with a message that made a course or lesson: each is uploaded to that course's documents and read by
+ * the server, then (for a lesson) linked as its references or slides before its content is written. The backend
+ * checks type, size and ownership again on every call.
+ */
+async function uploadAttachments(made: Created, files: File[], update: (i: number, a: Partial<Attachment>) => void, units: Record<string, string>) {
+  const docs: CourseDocument[] = [];
+  for (const [i, file] of files.entries()) {
+    try {
+      update(i, { state: 'uploading', share: 0 });
+      let doc = await bffUploadProgress(`/courses/${made.courseId}/documents`, documentSchema, file, (share) => update(i, { share }));
+      update(i, { state: 'reading' });
+      for (let n = 0; n < 60 && doc.status === 'processing'; n++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        doc = (await bff(`/courses/${made.courseId}/documents`, documentListSchema)).items.find((d) => d.id === doc.id) ?? doc;
+      }
+      if (doc.status !== 'ready') throw new Error(doc.errorCode ?? 'UNREADABLE_FILE');
+      docs.push(doc);
+      update(i, { state: 'ready', units: `${doc.unitCount} ${units[doc.kind] ?? ''}`.trim() });
+    } catch {
+      update(i, { state: 'failed' });
+    }
+  }
+  if (made.kind !== 'lesson' || !made.lessonId) return;
+  // Shown during the lesson (the AI matches a page or slide to each part): every file for "slides"; for "both" the
+  // PowerPoints and images (else the first file), the rest only feed the AI.
+  const showAll = made.files === 'slides';
+  const anySlides = docs.some((d) => d.kind === 'pptx' || isImageKind(d.kind));
+  const references = docs.map((d, i) => ({ documentId: d.id, fromUnit: 1, toUnit: Math.max(1, d.unitCount), showDuringExplanation: made.files !== 'reference' && (showAll || (anySlides ? d.kind === 'pptx' || isImageKind(d.kind) : i === 0)) }));
+  if (references.length) await bff(`/lessons/${made.lessonId}/references`, lessonSchema, { method: 'PUT', body: { references } });
+  await bff(`/lessons/${made.lessonId}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `gen-${made.lessonId}` } });
+}
 
 /** Most files one chat message can carry. */
 const MAX_CHAT_FILES = 5;
@@ -122,8 +163,13 @@ export function ChatPanel({
   const [busy, setBusy] = useLive<'busy'>('busy');
   const [stream, setAbort] = useLive<'abort'>('abort');
   const composer = useRef<HTMLTextAreaElement>(null);
+  const pathLang = usePathname().split('/')[1] === 'ar' ? 'ar' : 'en';
   const fileRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
+  // Files of the last message, kept until the chat creates the course or lesson they belong to.
+  const held = useRef<File[]>([]);
+  const [uploads, setUploads] = useState<Attachment[]>([]);
+  const attaching = uploads.some((u) => u.state === 'uploading' || u.state === 'reading');
   const [fileNote, setFileNote] = useState<string | null>(null);
   const [remaining, setRemaining] = useState(guest?.remaining ?? Infinity);
   const outOfQuestions = remaining <= 0;
@@ -140,7 +186,7 @@ export function ChatPanel({
   };
 
   const errorText = (code: string) =>
-    code === 'AI_NOT_CONFIGURED' ? t.notConfigured : code === 'AI_QUOTA_EXCEEDED' ? t.quota : code === 'GUEST_LIMIT_REACHED' ? t.guestLimit : t.error;
+    code === 'AI_NOT_CONFIGURED' ? t.notConfigured : code === 'AI_MISSING_CREDENTIALS' ? t.missingCredentials : code === 'AI_MISSING_MODEL_ID' ? t.missingModelId : code === 'AI_QUOTA_EXCEEDED' ? t.quota : code === 'GUEST_LIMIT_REACHED' ? t.guestLimit : t.error;
 
   // ?c=<id> opens a conversation, ?c=new starts fresh, ?q= prefills the composer.
   const c = params.get('c');
@@ -171,9 +217,11 @@ export function ChatPanel({
   const send = useCallback(
     async (text: string) => {
       const names = files.map((f) => f.name.replace(/[{}\n]/g, '')).filter(Boolean);
+      if (files.length) held.current = files;
       const content = [text.trim(), names.length ? `${t.attached}: ${names.join(', ')}` : ''].filter(Boolean).join('\n');
-      if (!content || busy || outOfQuestions) return;
+      if (!content || busy || outOfQuestions || attaching) return;
       setBusy(true);
+      setUploads([]);
       setInput('');
       setFiles([]);
       setFileNote(null);
@@ -212,7 +260,7 @@ export function ChatPanel({
           res = await fetch(`/api/v1/conversations/${id}/messages`, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ content }),
+            body: JSON.stringify({ content, attachments: held.current.length }),
             signal: ctrl.signal,
           });
         }
@@ -231,6 +279,18 @@ export function ChatPanel({
           else if (event === 'suggestions') {
             const items = z.object({ items: z.array(suggestionSchema) }).safeParse(data);
             if (items.success) patch((m) => ({ ...m, suggestions: items.data.items }));
+          } else if (event === 'created') {
+            const made = createdItemSchema.safeParse(data);
+            if (made.success) patch((m) => ({ ...m, created: made.data }));
+            const sent = held.current;
+            if (made.success && made.data.files && sent.length) {
+              held.current = [];
+              setUploads(sent.map((f, i) => ({ key: `${i}-${f.name}`, file: f, state: 'uploading', share: 0 })));
+              const update = (i: number, a: Partial<Attachment>) => setUploads((all) => all.map((u, j) => (j === i ? { ...u, ...a } : u)));
+              void uploadAttachments(made.data, sent, update, t.fileUnits)
+                .catch(() => setFileNote(t.fileGenerateFailed))
+                .finally(() => router.refresh());
+            }
           }
         }
         if (!guest) router.refresh();
@@ -240,7 +300,7 @@ export function ChatPanel({
         setBusy(false);
       }
     },
-    [busy, conversationId, router, guest, messages, outOfQuestions, files, lessonParts, t.attached, setBusy, setMessages, setConversationId, setAbort],
+    [busy, conversationId, router, guest, messages, outOfQuestions, attaching, files, lessonParts, t.attached, t.fileUnits, t.fileGenerateFailed, setBusy, setMessages, setConversationId, setAbort],
   );
 
   const placeholder = guest ? guest.t.placeholder : role === 'teacher' ? t.placeholderTeacher : role === 'student' ? t.placeholderStudent : t.placeholderAdmin;
@@ -310,6 +370,15 @@ export function ChatPanel({
               <Assistant key={m.id} label={label} at={m.at}>
                 {/* Model output as sanitized Markdown: never raw HTML. */}
                 {m.content ? <AssistantBody content={m.content} t={t} /> : null}
+                {m.created ? (
+                  <Link
+                    href={`/${pathLang}/teacher/courses/${m.created.courseId}${m.created.lessonId ? `/lessons/${m.created.lessonId}` : ''}`}
+                    className={cn(buttonVariants({ size: 'sm' }), 'self-start rounded-full')}
+                  >
+                    <ExternalLink className="rtl:-scale-x-100" aria-hidden="true" />
+                    <span dir="auto">{(m.created.kind === 'course' ? t.openCourse : t.openLesson).replace('{title}', m.created.title)}</span>
+                  </Link>
+                ) : null}
                 {m.error ? (
                   <Alert className="border-amber/30 bg-amber-soft">
                     <AlertDescription className="text-alert">{errorText(m.error)}</AlertDescription>
@@ -378,36 +447,26 @@ export function ChatPanel({
         <Label className="font-normal leading-[inherit] text-[length:inherit] select-auto sr-only" htmlFor="m3-composer">
           {placeholder}
         </Label>
-        {files.length ? (
-          <ul className="flex flex-wrap gap-1.5">
-            {files.map((f, i) => (
-              <li key={`${f.name}-${i}`} className="flex h-7 max-w-full items-center gap-1 rounded-full bg-brand-soft ps-2.5 pe-1 text-xs text-brand">
-                <Paperclip className="size-3 flex-none" aria-hidden="true" />
-                <span className="min-w-0 truncate">{f.name}</span>
-                <Button variant="ghost"
-                  type="button"
-                  className="flex size-5 flex-none items-center justify-center rounded-full hover:bg-white/60 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none dark:hover:bg-white/10"
-                  aria-label={t.removeFile.replace('{name}', f.name)}
-                  title={t.removeFile.replace('{name}', f.name)}
-                  onClick={() => {
-                    setFiles((all) => all.filter((_, j) => j !== i));
-                    setFileNote(null);
-                  }}
-                >
-                  <X className="size-3" aria-hidden="true" />
-                </Button>
-              </li>
-            ))}
-          </ul>
+        {/* Upload progress design: picked files show their size; after a create, each uploads, is read, then shows its pages. */}
+        {files.length || uploads.length ? (
+          <AttachmentRows
+            items={files.length ? files.map((f, i) => ({ key: `${i}-${f.name}`, file: f, state: 'picked', share: 0 })) : uploads}
+            labels={{ remove: t.removeFile, reading: t.fileReading, read: t.fileRead, failed: t.fileFailed }}
+            onRemove={(key) => {
+              if (files.length) setFiles((all) => all.filter((f, i) => `${i}-${f.name}` !== key));
+              else setUploads((all) => all.filter((u) => u.key !== key));
+              setFileNote(null);
+            }}
+          />
         ) : null}
+        {attaching ? <p className="ps-1 text-[11.5px] text-ink-muted">{t.fileWait}</p> : null}
         {fileNote ? (
           <p role="status" className="text-xs text-alert">
             {fileNote}
           </p>
         ) : null}
-        {/* Slim pill design: + · text · mic inside one rounded line, a big send beside it. The text grows up to 400px. */}
-        <div data-composer-pad className="flex items-end gap-2">
-          <div data-composer-pad className="flex min-w-0 flex-1 items-end gap-1 rounded-[26px] border border-line-soft bg-panel py-[6px] ps-2 pe-1.5 shadow-[0_1px_2px_rgba(20,26,38,.06),0_10px_24px_-14px_rgba(20,26,38,.35)] transition-shadow focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/12">
+        {/* One-line pill design: + · text · mic · send all inside one rounded line; the placeholder is cut with … and typed text grows the pill. */}
+        <div data-composer-pad className={COMPOSER_PILL}>
             {guest ? null : (
               <>
                 <Input
@@ -435,7 +494,7 @@ export function ChatPanel({
                   onClick={() => fileRef.current?.click()}
                   aria-label={t.attach}
                   title={t.attach}
-                  className="flex size-[38px] flex-none items-center justify-center rounded-full bg-field text-ink-muted hover:bg-line-soft hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+                  className={COMPOSER_PLUS}
                 >
                   <Plus className="size-[18px]" aria-hidden="true" />
                 </Button>
@@ -463,21 +522,20 @@ export function ChatPanel({
               maxLength={guest ? 2000 : 8000}
               disabled={outOfQuestions}
               placeholder={actions ? t.placeholderSlash : placeholder}
-              className="max-h-[400px] min-h-[38px] min-w-0 flex-1 resize-none overflow-y-auto rounded-none border-0 bg-transparent px-1.5 py-2 text-[15px] leading-[22px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"
+              className={COMPOSER_TEXT}
             />
             <MicButton
               labels={{ dictate: t.dictate, stop: t.stopDictation, denied: t.micDenied, error: t.micError }}
               disabled={outOfQuestions || busy}
               onText={(said) => setInput((v) => (v.trim() ? `${v.trimEnd()} ${said}` : said))}
-              className="flex size-[38px] flex-none items-center justify-center rounded-full text-ink-muted hover:bg-line-soft hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50"
+              className={COMPOSER_MIC}
             />
-          </div>
           {busy ? (
-            <Button type="button" variant="secondary" onClick={() => stream?.abort()} aria-label={t.stop} title={t.stop} className="size-[52px] flex-none rounded-full bg-amber-soft text-alert hover:bg-amber-soft/80">
+            <Button type="button" variant="secondary" onClick={() => stream?.abort()} aria-label={t.stop} title={t.stop} className="size-10 flex-none rounded-full bg-amber-soft text-alert hover:bg-amber-soft/80">
               <Icon name="stop" size={16} />
             </Button>
           ) : (
-            <Button type="submit" size="icon" disabled={(!input.trim() && !files.length) || outOfQuestions} aria-label={t.send} title={t.send} className="size-[52px] flex-none rounded-full shadow-[0_8px_16px_-8px_rgba(36,86,214,.8)] disabled:opacity-40 disabled:shadow-none">
+            <Button type="submit" size="icon" disabled={(!input.trim() && !files.length) || outOfQuestions || attaching} aria-label={t.send} title={t.send} className={COMPOSER_SEND}>
               <Icon name="send" size={18} />
             </Button>
           )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bold, Check, ChevronDown, ChevronRight, Eye, FileImage, GraduationCap, ImageOff, Italic, List, ListOrdered, Loader2, PenLine, Play, Plus, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import { Bold, Check, ChevronDown, ChevronRight, Eye, FileImage, GraduationCap, ImageOff, Italic, List, ListOrdered, Loader2, PenLine, Play, Plus, RefreshCw, Repeat, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { NativeSwitch } from '@/components/native-switch';
 import { Button } from '@/components/ui/button';
@@ -200,7 +200,6 @@ function PartEditor({ offer, p, i, cancelLabel, dirtyRef, onDelete, onNext }: { 
     });
   };
   const save = async () => {
-    const diagram = offer.diagrams.find((d) => d.id === draft.diagramId);
     const diagramFocus: DiagramFocus | null = diagram
       ? { diagramId: diagram.id, nodes: draft.nodes.filter((id) => diagram.nodes.some((n) => n.id === id)), edges: p.diagramFocus?.edges ?? [], cues: p.diagramFocus?.cues ?? [] }
       : null;
@@ -217,6 +216,7 @@ function PartEditor({ offer, p, i, cancelLabel, dirtyRef, onDelete, onNext }: { 
   };
   const field = 'rounded-[11px] border border-[#E3DCCD] bg-white text-[13px] dark:border-line dark:bg-field';
   const caption = 'text-[11px] font-semibold tracking-[.08em] text-ink-muted uppercase';
+  // No picker any more: saving keeps whatever diagram mapping the part already had.
   const diagram = offer.diagrams.find((d) => d.id === draft.diagramId);
   return (
     <form
@@ -248,62 +248,6 @@ function PartEditor({ offer, p, i, cancelLabel, dirtyRef, onDelete, onNext }: { 
         </Label>
         <Input id={`part-${p.key}-title`} dir="auto" value={draft.title} maxLength={200} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} className={cn(field, 'h-10 font-semibold')} />
       </div>
-      {offer.diagrams.length ? (
-        <fieldset className="flex flex-col gap-2 rounded-[14px] border border-[#DDE5F3] bg-linear-to-b from-[#F6F8FD] to-[#EEF2FA] p-3 dark:border-line dark:from-surface dark:to-surface">
-          <legend className="sr-only">{pe.highlight}</legend>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={caption} aria-hidden="true">
-              {pe.highlight}
-            </span>
-            <span className="flex-1" />
-            {offer.diagrams.length > 1 || !draft.diagramId ? (
-              <NativeSelect
-                aria-label={offer.coursesT.material.focus}
-                value={draft.diagramId}
-                onChange={(e) => setDraft((d) => ({ ...d, diagramId: e.target.value, nodes: [] }))}
-                className="[&_select]:h-[30px] [&_select]:rounded-lg [&_select]:border-[#E1E6EE] [&_select]:bg-white [&_select]:text-xs dark:[&_select]:border-line dark:[&_select]:bg-field"
-              >
-                <NativeSelectOption value="">{offer.coursesT.material.none}</NativeSelectOption>
-                {offer.diagrams.map((d) => (
-                  <NativeSelectOption key={d.id} value={d.id}>
-                    {d.title}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            ) : (
-              <span className="text-xs font-semibold" dir="auto">
-                {diagram?.title}
-              </span>
-            )}
-          </div>
-          {diagram ? (
-            <div className="flex flex-wrap gap-1.5">
-              {diagram.nodes.map((n, ni) => {
-                const on = draft.nodes.includes(n.id);
-                return (
-                  <Button
-                    key={n.id}
-                    variant="ghost"
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setDraft((d) => ({ ...d, nodes: on ? d.nodes.filter((id) => id !== n.id) : [...d.nodes, n.id] }))}
-                    className={cn('h-8 max-w-full gap-1.5 rounded-[10px] border px-2.5 ps-1 text-xs font-semibold', on ? 'border-brand bg-brand text-white shadow-[0_6px_14px_-6px_rgba(36,86,214,.7)] hover:bg-brand hover:text-white' : 'border-[#E1E6EE] bg-white text-ink dark:border-line dark:bg-panel')}
-                  >
-                    <span className={cn('flex size-5 flex-none items-center justify-center rounded-full text-[11px] tabular-nums', on ? 'bg-white/20' : 'bg-[#F3F5F9] dark:bg-surface')}>{ni + 1}</span>
-                    <span className="truncate" dir="auto">
-                      {n.label}
-                    </span>
-                  </Button>
-                );
-              })}
-              <Button variant="ghost" type="button" aria-pressed={!draft.nodes.length} onClick={() => setDraft((d) => ({ ...d, nodes: [] }))} className="h-8 gap-1 rounded-[10px] border border-dashed border-[#C9D2E3] px-2.5 text-xs text-ink-muted dark:border-line">
-                <X aria-hidden="true" />
-                {pe.none}
-              </Button>
-            </div>
-          ) : null}
-        </fieldset>
-      ) : null}
       <div className="flex flex-col gap-[5px]">
         <Label htmlFor={`part-${p.key}-content`} className={caption}>
           {pe.contentLabel}
@@ -373,26 +317,48 @@ function PartEditor({ offer, p, i, cancelLabel, dirtyRef, onDelete, onNext }: { 
       {p.visuals.length ? (
         <div className="flex flex-col gap-[5px]">
           <span className={caption}>{pe.fromMaterial}</span>
-          {p.visuals.map((v) => (
-            <p key={`${v.documentId}:${v.unit}`} className="flex flex-col gap-0.5 rounded-[10px] bg-[#F6F3EC] px-2.5 py-2 text-xs dark:bg-surface">
-              <span className="flex min-w-0 items-center gap-2">
-                <FileImage className="size-3.5 flex-none" aria-hidden="true" />
-                <b className="truncate font-semibold" dir="auto">
-                  {v.fileName}
-                </b>
-                {isImageKind(v.kind) ? null : (
-                  <span className="flex-none text-ink-muted">
-                    · {offer.labels.unitNames[v.kind]} {v.unit}
-                  </span>
+          {/* Ranked by the AI: the first is shown while this part is spoken; the others can replace it (the part is rewritten). */}
+          {p.visuals.map((v, vi) => {
+            const pictured = isImageKind(v.kind) || v.kind === 'pdf';
+            const src = `/api/v1/documents/${v.documentId}/units/${v.unit}/image`;
+            return (
+              <div key={`${v.documentId}:${v.unit}`} className={cn('flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-xs', vi === 0 ? 'bg-[#F6F3EC] dark:bg-surface' : 'border border-dashed border-[#E3DCCD] dark:border-line')}>
+                {pictured ? (
+                  <a href={src} target="_blank" rel="noopener noreferrer" aria-label={`${pe.previewVisual}: ${v.fileName ?? ''}`} className="flex-none rounded-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                    {/* Same-origin, session-authenticated unit image (GIFs animate here too). */}
+                    {/* eslint-disable-next-line @next/next/no-img-element -- private image served through the BFF */}
+                    <img src={src} alt="" className="size-14 rounded-md border border-line bg-white object-contain" />
+                  </a>
+                ) : (
+                  <FileImage className="size-4 flex-none" aria-hidden="true" />
                 )}
-              </span>
-              {v.caption ? (
-                <span className="block text-ink-muted break-words" dir="auto">
-                  {v.caption}
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <b className="truncate font-semibold" dir="auto">
+                      {v.fileName}
+                    </b>
+                    {isImageKind(v.kind) ? null : (
+                      <span className="flex-none text-ink-muted">
+                        · {offer.labels.unitNames[v.kind]} {v.unit}
+                      </span>
+                    )}
+                  </span>
+                  {v.caption ? (
+                    <span className="block text-ink-muted break-words" dir="auto">
+                      {v.caption}
+                    </span>
+                  ) : null}
+                  <span className="text-[11px] font-semibold text-brand">{vi === 0 ? pe.shownVisual : null}</span>
                 </span>
-              ) : null}
-            </p>
-          ))}
+                {vi > 0 && offer.chooseVisual ? (
+                  <Button type="button" variant="outline" size="sm" disabled={offer.busy} onClick={() => void offer.chooseVisual?.(i, { documentId: v.documentId, unit: v.unit })} className="h-7 flex-none rounded-full px-2.5 text-xs">
+                    <Repeat aria-hidden="true" />
+                    {pe.useVisual}
+                  </Button>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
       ) : null}
       <div className="flex flex-wrap gap-2">

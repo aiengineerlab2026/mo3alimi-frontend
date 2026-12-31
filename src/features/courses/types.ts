@@ -136,7 +136,7 @@ export const lessonSchema = z.object({
 });
 
 /** Teacher view of a part. Includes private grading fields: never pass this shape to a student page. */
-export const DOC_KINDS = ['pdf', 'docx', 'pptx', 'txt', 'png', 'jpeg', 'webp'] as const;
+export const DOC_KINDS = ['pdf', 'docx', 'pptx', 'txt', 'png', 'jpeg', 'webp', 'gif'] as const;
 
 /** A reference page/image shown in the material panel while a part is narrated. */
 export const visualSchema = z.object({ documentId: z.uuid(), unit: z.number(), kind: z.enum(DOC_KINDS), caption: z.string(), fileName: z.string().optional() });
@@ -220,12 +220,12 @@ export const partSchema = z.object({
   updatedAt: date,
 });
 
-export const isImageKind = (k: string) => k === 'png' || k === 'jpeg' || k === 'webp';
+export const isImageKind = (k: string) => k === 'png' || k === 'jpeg' || k === 'webp' || k === 'gif';
 /** Same limits as the backend (which re-checks by file bytes). */
-export const REF_ACCEPT = '.pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg,.webp';
-const REF_EXT = /\.(pdf|docx|pptx|txt|png|jpe?g|webp)$/i;
+export const REF_ACCEPT = '.pdf,.docx,.pptx,.txt,.png,.jpg,.jpeg,.webp,.gif';
+const REF_EXT = /\.(pdf|docx|pptx|txt|png|jpe?g|webp|gif)$/i;
 export const refFileProblem = (f: File): 'badType' | 'tooLarge' | null =>
-  !REF_EXT.test(f.name) ? 'badType' : f.size > (/\.(png|jpe?g|webp)$/i.test(f.name) ? 10 : 20) * 1024 * 1024 ? 'tooLarge' : null;
+  !REF_EXT.test(f.name) ? 'badType' : f.size > (/\.(png|jpe?g|webp|gif)$/i.test(f.name) ? 10 : 20) * 1024 * 1024 ? 'tooLarge' : null;
 export const documentSchema = z.object({
   id: z.uuid(),
   fileName: z.string(),
@@ -364,7 +364,7 @@ export const learningSessionSchema = z.object({
   asksUsed: z.number().int().catch(0),
   diagrams: z.array(diagramSchema),
   messages: z.array(
-    z.object({ id: z.uuid(), role: z.enum(['tutor', 'learner']), text: z.string(), lessonId: z.uuid(), partIndex: z.number(), highlights: sessionHighlight.nullable(), illustration: z.boolean().catch(false), check: z.object({ kind: z.enum(['choice', 'yes_no', 'text', 'clear']), options: z.array(z.object({ id: z.string(), text: z.string() })) }).nullable().catch(null), createdAt: date }),
+    z.object({ id: z.uuid(), role: z.enum(['tutor', 'learner']), text: z.string(), lessonId: z.uuid(), partIndex: z.number(), highlights: sessionHighlight.nullable(), illustration: z.boolean().catch(false), finished: z.boolean().catch(false), practice: z.object({ status: z.enum(['writing', 'ready', 'failed']), assignmentId: z.uuid().nullable() }).nullable().catch(null), check: z.object({ kind: z.enum(['choice', 'yes_no', 'text', 'clear']), options: z.array(z.object({ id: z.string(), text: z.string() })) }).nullable().catch(null), createdAt: date }),
   ),
 });
 export type LearningSession = z.output<typeof learningSessionSchema>;

@@ -1,6 +1,6 @@
 'use client';
 
-import { FileText, Loader2, Paperclip, Plus, RefreshCw, Sparkles, Upload, X } from 'lucide-react';
+import { FileText, Loader2, Paperclip, Plus, Presentation, RefreshCw, Sparkles, Upload, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -36,14 +36,16 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
     sourceMode: (existing?.sourceMode === 'references_only' ? 'references_only' : 'references_and_general') as SourceMode,
     assessment: false,
   });
-  // slides: the optional PowerPoint, shown to students during the lesson; the other references only feed the AI.
-  const [refs, setRefs] = useState<(LessonRef & { name: string; meta: string; slides?: boolean })[]>([]);
+  // slides: files shown to students during the lesson (the AI picks which page or slide goes with each part); the
+  // other references only feed the AI. ai: illustrations AI drew for parts: kept as they are, never listed here.
+  const [refs, setRefs] = useState<(LessonRef & { name: string; meta: string; slides?: boolean; ai?: boolean })[]>([]);
   const [uploading, setUploading] = useState(0);
   const [phase, setPhase] = useState<'idle' | 'assist' | 'creating'>('idle');
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const slidesRef = useRef<HTMLInputElement>(null);
-  const slides = refs.find((r) => r.slides);
+  const slides = refs.filter((r) => r.slides && !r.ai);
+  const listed = refs.filter((r) => !r.ai).length;
   const busy = phase !== 'idle';
   // Regenerating: show the lesson's current references (names come from the course documents).
   const existingId = existing?.id;
@@ -55,7 +57,7 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
         setRefs(
           initialRefs.flatMap((r) => {
             const doc = items.find((d) => d.id === r.documentId);
-            return doc ? [{ ...r, name: doc.fileName, meta: `${doc.kind.toUpperCase()} · ${doc.unitCount} ${t.refs.units[doc.kind]}`, slides: r.showDuringExplanation }] : [];
+            return doc ? [{ ...r, name: doc.fileName, meta: `${doc.kind.toUpperCase()} · ${doc.unitCount} ${t.refs.units[doc.kind]}`, slides: r.showDuringExplanation, ai: doc.aiGenerated }] : [];
           }),
         ),
       () => {},
@@ -74,7 +76,7 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
   }
 
   async function addFiles(list: FileList | null, slides = false) {
-    const files = Array.from(list ?? []).slice(0, slides ? 1 : MAX_REFS - refs.length); // copy first: the FileList empties on reset
+    const files = Array.from(list ?? []).slice(0, MAX_REFS - listed); // copy first: the FileList empties on reset
     if (fileRef.current) fileRef.current.value = '';
     if (slidesRef.current) slidesRef.current.value = '';
     setError(null);
@@ -85,8 +87,7 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
         if (problem) throw new Error(t.refs[problem]);
         const doc = await waitDoc(await bffUpload(`/courses/${courseId}/documents`, documentSchema, file));
         const ref = { documentId: doc.id, fromUnit: 1, toUnit: Math.max(1, doc.unitCount), showDuringExplanation: slides, name: doc.fileName, meta: `${doc.kind.toUpperCase()} · ${doc.unitCount} ${t.refs.units[doc.kind]}`, slides };
-        // One PowerPoint: a new one replaces the last.
-        setRefs((all) => [...all.filter((r) => r.documentId !== doc.id && !(slides && r.slides)), ref]);
+        setRefs((all) => [...all.filter((r) => r.documentId !== doc.id), ref]);
       } catch (e) {
         setError(`${file.name}: ${e instanceof ClientApiError ? errText(t, e) : (e as Error).message}`);
       } finally {
@@ -102,7 +103,7 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
     try {
       const r = await bff(`/courses/${courseId}/lesson-assist`, z.object({ text: z.string() }), {
         method: 'POST',
-        body: { task: 'story', description: v.description, documentIds: refs.map((r) => r.documentId), sourceMode: refs.length ? v.sourceMode : 'general' },
+        body: { task: 'story', description: v.description, documentIds: refs.map((r) => r.documentId), shownIds: refs.filter((r) => r.slides).map((r) => r.documentId), sourceMode: refs.length ? v.sourceMode : 'general' },
       });
       setV((cur) => ({ ...cur, story: r.text.slice(0, 4000) }));
     } catch (e) {
@@ -144,19 +145,20 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
         },
       });
       await bff(`/lessons/${lesson.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `gen-${lesson.id}` } });
+      // GPT Sol can take several minutes; the lesson page already shows progress. Wait here only for an assessment.
+      if (!v.assessment) {
+        router.push(`/${lang}/teacher/courses/${courseId}/lessons/${lesson.id}`);
+        return;
+      }
       for (let i = 0; ; i++) {
         const d = await bff(`/lessons/${lesson.id}`, lessonDetailSchema);
         if (d.lesson.status === 'review' || d.lesson.status === 'ready') break;
         if (d.lesson.status === 'failed') throw new ClientApiError(502, d.lesson.lastError ?? 'UNKNOWN');
-        if (i >= 60) throw new ClientApiError(504, 'UNKNOWN');
+        if (i >= 240) throw new ClientApiError(504, 'AI_TIMEOUT');
         await sleep(2000);
       }
-      if (v.assessment) {
-        const a = await bff(`/lessons/${lesson.id}/assessments/generate`, assessmentSchema, { method: 'POST', body: { instructions: (v.description || v.title).slice(0, 4000) }, headers: { 'idempotency-key': `asm-${lesson.id}` } });
-        router.push(`/${lang}/teacher/courses/${courseId}/assessments/${a.id}`);
-        return;
-      }
-      router.push(`/${lang}/teacher/courses/${courseId}/lessons/${lesson.id}`);
+      const a = await bff(`/lessons/${lesson.id}/assessments/generate`, assessmentSchema, { method: 'POST', body: { instructions: (v.description || v.title).slice(0, 4000) }, headers: { 'idempotency-key': `asm-${lesson.id}` } });
+      router.push(`/${lang}/teacher/courses/${courseId}/assessments/${a.id}`);
     } catch (e) {
       router.refresh();
       setError(errText(t, e));
@@ -164,7 +166,7 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
     }
   }
 
-  const docs = refs.filter((r) => !r.slides);
+  const docs = refs.filter((r) => !r.slides && !r.ai);
   const mic = { dictate: t.dictate, stop: t.stopDictation, denied: t.micDenied, error: t.micError };
   return (
     <form
@@ -207,7 +209,7 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
                 </div>
               ))}
               <Input ref={fileRef} type="file" accept={REF_ACCEPT} multiple className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void addFiles(e.target.files)} />
-              <Button type="button" variant="outline" size="sm" disabled={busy || uploading > 0 || refs.length >= MAX_REFS} onClick={() => fileRef.current?.click()} className="h-[34px] self-start rounded-[10px] border-[#DFE4EC] px-3.5">
+              <Button type="button" variant="outline" size="sm" disabled={busy || uploading > 0 || listed >= MAX_REFS} onClick={() => fileRef.current?.click()} className="h-[34px] self-start rounded-[10px] border-[#DFE4EC] px-3.5">
                 {uploading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Paperclip aria-hidden="true" />}
                 {uploading ? t.refs.uploading : docs.length ? t.form.attachMore : b.attach}
               </Button>
@@ -232,7 +234,40 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
                 </fieldset>
               ) : null}
             </Step>
-            <Step n={4} title={t.form.storyTitle} hint={t.form.storyAi} htmlFor="nl-story-text">
+            {existing ? null : (
+              <Step n={4} title={t.form.withAssessment} htmlFor="nl-assess">
+                <div className="flex items-center gap-3 rounded-xl border border-[#E3DCCD] px-3 py-2.5 dark:border-line">
+                  <span className="flex-1 text-[12.5px] text-subtle">{t.form.assessmentHint}</span>
+                  <NativeSwitch id="nl-assess" checked={v.assessment} disabled={busy} onChange={(e) => setV({ ...v, assessment: e.target.checked })} />
+                </div>
+              </Step>
+            )}
+            <Step n={existing ? 4 : 5} title={t.form.slides}>
+              {/* Uploaded files only; several are fine: each part shows the page or slide the AI matched to it. */}
+              {slides.map((r) => (
+                <div key={r.documentId} className="flex items-center gap-2.5 rounded-xl border border-[#E3DCCD] px-2.5 py-2 dark:border-line">
+                  <span className="flex size-8 flex-none items-center justify-center rounded-lg bg-brand-soft text-brand">
+                    <Presentation className="size-4" aria-hidden="true" />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <strong className="truncate text-[13px] font-semibold" dir="auto">{r.name}</strong>
+                    <span className="text-xs text-subtle">{r.meta}</span>
+                  </span>
+                  <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={t.refs.remove} title={t.refs.remove} onClick={() => setRefs((all) => all.filter((x) => x.documentId !== r.documentId))} className="rounded-lg">
+                    <X aria-hidden="true" />
+                  </Button>
+                </div>
+              ))}
+              <Input ref={slidesRef} type="file" accept={REF_ACCEPT} multiple className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void addFiles(e.target.files, true)} />
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Button type="button" variant="outline" size="sm" disabled={busy || uploading > 0 || listed >= MAX_REFS} onClick={() => slidesRef.current?.click()} className="h-[34px] rounded-[10px] border-[#DFE4EC] px-3.5">
+                  {uploading ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Upload aria-hidden="true" />}
+                  {uploading ? t.refs.uploading : slides.length ? t.form.attachMore : t.form.upload}
+                </Button>
+                <span className="text-xs text-subtle">{t.form.slidesHint}</span>
+              </div>
+            </Step>
+            <Step n={existing ? 5 : 6} title={t.form.storyTitle} hint={t.form.storyAi} htmlFor="nl-story-text" last>
               <div className="relative">
                 <Textarea id="nl-story-text" rows={2} maxLength={4000} value={v.story} disabled={busy} placeholder={t.form.storyPh} onChange={(e) => setV({ ...v, story: e.target.value })} className="[unicode-bidi:plaintext] min-h-14 rounded-xl border-[#E3DCCD] dark:border-line pe-12" />
                 <div className="absolute end-2 bottom-2 flex items-center gap-1">
@@ -243,30 +278,6 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
                 {phase === 'assist' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
                 {phase === 'assist' ? b.generatingAi : b.generateAi}
               </Button>
-            </Step>
-            {existing ? null : (
-              <Step n={5} title={t.form.withAssessment} htmlFor="nl-assess">
-                <div className="flex items-center gap-3 rounded-xl border border-[#E3DCCD] px-3 py-2.5 dark:border-line">
-                  <span className="flex-1 text-[12.5px] text-subtle">{t.form.assessmentHint}</span>
-                  <NativeSwitch id="nl-assess" checked={v.assessment} disabled={busy} onChange={(e) => setV({ ...v, assessment: e.target.checked })} />
-                </div>
-              </Step>
-            )}
-            <Step n={existing ? 5 : 6} title={t.form.slides} last>
-              <div className="flex items-center gap-3 rounded-xl border border-[#E3DCCD] px-3 py-1.5 dark:border-line">
-                <span className="min-w-0 flex-1 truncate text-[12.5px] text-subtle" dir="auto">{slides?.name ?? t.form.slidesHint}</span>
-                {slides ? (
-                  <Button type="button" variant="ghost" size="icon-sm" disabled={busy} aria-label={t.refs.remove} title={t.refs.remove} onClick={() => setRefs((all) => all.filter((x) => !x.slides))} className="rounded-lg">
-                    <X aria-hidden="true" />
-                  </Button>
-                ) : (
-                  <Button type="button" variant="ghost" size="sm" disabled={busy || uploading > 0} onClick={() => slidesRef.current?.click()} className="text-brand">
-                    <Upload aria-hidden="true" />
-                    {t.form.upload}
-                  </Button>
-                )}
-                <Input ref={slidesRef} type="file" accept={REF_ACCEPT} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void addFiles(e.target.files, true)} />
-              </div>
             </Step>
           </ol>
         </section>

@@ -5,12 +5,13 @@ import { diagramNodeSchema, draftSchema, learningSessionSchema, refFileProblem, 
 const file = (name: string, size: number) => ({ name, size }) as File;
 
 describe('reference files', () => {
-  it('accepts documents up to 20 MB and PNG/JPEG/WebP images up to 10 MB', () => {
+  it('accepts documents up to 20 MB and PNG/JPEG/WebP/GIF images up to 10 MB', () => {
     expect(refFileProblem(file('a.pdf', 19 * 1024 * 1024))).toBeNull();
     expect(refFileProblem(file('diagram.PNG', 2 * 1024 * 1024))).toBeNull();
     expect(refFileProblem(file('photo.jpg', 11 * 1024 * 1024))).toBe('tooLarge');
     expect(refFileProblem(file('a.svg', 10))).toBe('badType');
-    expect(refFileProblem(file('a.gif', 10))).toBe('badType');
+    expect(refFileProblem(file('steps.gif', 2 * 1024 * 1024))).toBeNull();
+    expect(refFileProblem(file('big.gif', 11 * 1024 * 1024))).toBe('tooLarge');
   });
 
   it('reads references saved before the display flag existed as not shown', () => {

@@ -30,6 +30,31 @@ export async function bffUpload<S extends z.ZodType>(path: `/${string}`, schema:
   return schema.parse(await res.json());
 }
 
+/** bffUpload with upload progress (0–1): fetch cannot report it, XMLHttpRequest can. */
+export function bffUploadProgress<S extends z.ZodType>(path: `/${string}`, schema: S, file: File, onProgress: (share: number) => void): Promise<z.output<S>> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/v1${path}`);
+    xhr.setRequestHeader('accept', 'application/json');
+    xhr.setRequestHeader('content-type', 'application/octet-stream');
+    xhr.setRequestHeader('x-file-name', encodeURIComponent(file.name));
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onerror = () => reject(new ClientApiError(0, 'UNKNOWN'));
+    xhr.onload = () => {
+      let body: unknown = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        /* non-JSON error page */
+      }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(schema.parse(body));
+      const code = (body as { error?: { code?: string } } | null)?.error?.code ?? (xhr.status === 413 ? 'FILE_TOO_LARGE' : 'UNKNOWN');
+      reject(new ClientApiError(xhr.status, code));
+    };
+    xhr.send(file);
+  });
+}
+
 export async function bff<S extends z.ZodType>(path: `/${string}`, schema: S, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<z.output<S>> {
   const res = await fetch(`/api/v1${path}`, {
     method: init.method ?? 'GET',

@@ -391,3 +391,10 @@ html.dark[data-accent='green'] {
 .print-certificate {
   page: certificate;
 }
+/* Keep the certificate's coloured panels and gradients when printing or saving as PDF (browsers drop backgrounds
+   unless the page asks; the white text on them would vanish with it). */
+.print-certificate,
+.print-certificate * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}

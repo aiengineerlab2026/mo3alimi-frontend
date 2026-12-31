@@ -23,6 +23,8 @@ export interface CompanionState {
    * null = everything is shown (the builder).
    */
   revealed: CompanionHighlight | null;
+  /** Counts each time a different visual comes on screen: an animation restarts with its part's narration. */
+  plays?: number;
   /** Builder: a part's title card, shown before its image/page (or while one is generated). */
   card?: PartCard | null;
   /** Lessons: a picture the tutor drew for one reply, shown until other material is shown. */
@@ -135,9 +137,12 @@ export function playCompanion(opts: { diagrams: LessonDiagram[]; focus: DiagramF
     focusNodes: fromFocus ? opts.focus?.nodes ?? [] : sameDiagram ? (current?.focusNodes ?? []) : [],
     revealed: opts.progressive ? (sameDiagram && current?.revealed ? union(current.revealed, opts.highlight) : opts.highlight) : null,
     video: current?.video ?? null,
+    plays: (current?.plays ?? 0) + (opts.visuals[0] && !sameVisual(current?.visuals[0], opts.visuals[0]) ? 1 : 0),
   };
   emit();
 }
+
+const sameVisual = (a: PartVisual | undefined, b: PartVisual) => !!a && a.documentId === b.documentId && a.unit === b.unit;
 
 export function setCompanionVideo(video: CompanionVideo | null) {
   if (!current && !video) return;

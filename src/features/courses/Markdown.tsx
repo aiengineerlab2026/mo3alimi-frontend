@@ -10,11 +10,23 @@ const BLOCKS = ['p', 'li', 'h1', 'h2', 'h3', 'h4', 'blockquote'] as const;
 const READING = 'scroll-mt-3 rounded-md bg-brand-soft text-brand-strong transition-colors';
 
 type MdNode = { type: string; value?: string; children?: MdNode[] };
-/** Shows LaTeX from older lessons as readable maths (ŷ = b₀ + b₁x). Text nodes keep their source positions, so readingAt still lines up. */
+/**
+ * Tidies model-written text after parsing (block positions are kept, so readingAt still lines up):
+ * - LaTeX from older lessons becomes readable maths (ŷ = b₀ + b₁x);
+ * - a `**` still in the text is an unmatched marker (e.g. bold opened in one paragraph, closed after a list): dropped;
+ * - a single newline inside a paragraph is a line break, so options like "A. …\nB. …" stay on their own lines.
+ */
 const remarkPlainMath = () => (tree: MdNode) => {
   const walk = (n: MdNode) => {
-    if (n.type === 'text' && n.value) n.value = plainMath(n.value);
-    n.children?.forEach(walk);
+    if (!n.children) return;
+    n.children = n.children.flatMap((c): MdNode[] => {
+      if (c.type !== 'text' || !c.value) {
+        walk(c);
+        return [c];
+      }
+      const lines = plainMath(c.value.replace(/\*\*/g, '')).split('\n');
+      return lines.flatMap((line, i) => (i ? [{ type: 'break' }, { type: 'text', value: line }] : [{ ...c, value: line }]));
+    });
   };
   walk(tree);
 };

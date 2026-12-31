@@ -1,13 +1,13 @@
 'use client';
 
-import { ArrowRight, Award, Check, ChevronDown, ClipboardCheck, Gauge, GraduationCap, ListOrdered, LogOut, Pause, Play, RefreshCw, RotateCcw, Send, SkipForward, Square, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowRight, Award, Check, ChevronDown, ClipboardCheck, Dumbbell, Gauge, GraduationCap, Layers, Lightbulb, ListChecks, ListOrdered, Loader2, LogOut, Pause, Play, RefreshCw, RotateCcw, Send, SkipForward, Square, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { z } from 'zod';
 import { cn } from 'cn';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ChatMessage } from '@/components/chat-message';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
@@ -52,6 +52,7 @@ export function LearningSession({
   onLesson,
   onExit,
   onWholeLesson,
+  onPractice,
   tutor,
 }: {
   t: Dictionary['learning'];
@@ -67,12 +68,24 @@ export function LearningSession({
   onLesson?: (lessonId: string) => void;
   onExit: () => void;
   onWholeLesson?: () => void;
+  /** Plays a practice exercise the tutor wrote after the lesson (by assignment id), in this same chat panel. */
+  onPractice?: (assignmentId: string) => void;
 }) {
   const [view, setView] = useState<Session | null>(null);
   const [busy, setBusy] = useState(true);
   const lang = usePathname().split('/')[1] === 'ar' ? 'ar' : 'en';
   const [myExams, setMyExams] = useState<z.output<typeof lessonExamsSchema>['items']>([]);
   const learner = view?.kind === 'student';
+  // A practice the tutor is still writing: check every 3 s until it can be started.
+  const writing = !!view?.messages.some((m) => m.practice?.status === 'writing');
+  const viewId = view?.id;
+  useEffect(() => {
+    if (!writing || !viewId) return;
+    const timer = setInterval(() => {
+      void bff(`/learning-sessions/${viewId}`, learningSessionSchema).then((v) => setView((cur) => (cur?.id === v.id && cur.status === 'finished' ? v : cur)), () => undefined);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [writing, viewId]);
   useEffect(() => {
     if (learner) void bff('/me/exams', lessonExamsSchema).then((r) => setMyExams(r.items), () => setMyExams([]));
   }, [learner]);
@@ -145,7 +158,7 @@ export function LearningSession({
     });
 
   /** Shows the material a message belongs to (its own diagram mapping, or its part's visuals). */
-  const showFor = (m: Msg, s: Session, speaking: boolean) => {
+  const showFor = (m: Msg, s: Session) => {
     const picture = pictures.current.get(m.id);
     if (picture) return showCompanionPicture(picture);
     // A check after the part ("Is that clear?": a later tutor line with no material of its own) keeps the part's
@@ -153,10 +166,10 @@ export function LearningSession({
     const opening = s.messages.find((x) => x.role === 'tutor' && x.lessonId === m.lessonId && x.partIndex === m.partIndex)?.id === m.id;
     if (m.role === 'tutor' && !m.highlights && !opening) {
       if (companionShowsVisual()) return;
-      const visuals = materialFor(m, s, speaking)?.visuals ?? [];
+      const visuals = materialFor(m, s)?.visuals ?? [];
       if (visuals.length) return playCompanion({ diagrams: s.diagrams, focus: null, visuals, highlight: { nodes: [], edges: [] }, progressive: true });
     }
-    const mat = materialFor(m, s, speaking);
+    const mat = materialFor(m, s);
     if (mat) playCompanion({ diagrams: s.diagrams, ...mat, progressive: true });
   };
 
@@ -171,7 +184,7 @@ export function LearningSession({
     const n = get();
     if (!n?.supported) {
       setWaiting(new Set());
-      for (const m of msgs) showFor(m, s, false);
+      for (const m of msgs) showFor(m, s);
       return;
     }
     const server = s.voice === 'gemini';
@@ -183,7 +196,7 @@ export function LearningSession({
     const steps = msgs
       .flatMap((m) => {
         const segs = splitAtCues(m.text, m.highlights?.cues).map((seg, i) => ({ m, seg, first: i === 0, spoken: spokenFromShown(seg.text), visual: false, hold: false }));
-        const mat = materialFor(m, s, true);
+        const mat = materialFor(m, s);
         const opening = s.part && m.partIndex === s.part.index && s.messages.find((x) => x.role === 'tutor' && x.partIndex === m.partIndex)?.id === m.id;
         if (!mat?.focus || !mat.visuals.length || !opening || !s.part?.title.trim()) return segs;
         // The chart lights this part's elements while its title is read, so it shows where the lesson is.
@@ -206,7 +219,7 @@ export function LearningSession({
       // event), not when its audio is requested; if the voice fails they still apply once the segment is over.
       const heard = once(() => {
         shownAt = Date.now();
-        if (first) showFor(m, s, true);
+        if (first) showFor(m, s);
         if (seg.highlight) setCompanionHighlight(seg.highlight);
         if (visual) showCompanionVisual();
       });
@@ -302,10 +315,11 @@ export function LearningSession({
     setView(next);
     // On open, read the tutor's latest turn in full (e.g. the part and its check question), not the older history.
     const lastLearner = next.messages.findLastIndex((m) => m.role === 'learner');
-    const toRead = before ? fresh : next.messages.slice(lastLearner + 1).filter((m) => m.role === 'tutor');
+    // A finished lesson opened again shows its last message as it is: no voice replaying "well done".
+    const toRead = before ? fresh : next.status === 'finished' ? [] : next.messages.slice(lastLearner + 1).filter((m) => m.role === 'tutor');
     const last = next.messages.findLast((m) => m.role === 'tutor');
     if (toRead.length) void narrate(toRead, next);
-    else if (last) showFor(last, next, false);
+    else if (last) showFor(last, next);
   };
 
   useEffect(() => {
@@ -381,9 +395,38 @@ export function LearningSession({
     }
   };
 
+  /** After the lesson: more practice or an explanation, as the learner asks for it. */
+  const follow = async (text: string) => {
+    if (!view || busy || view.status !== 'finished') return;
+    stopVoice();
+    const my = ++seq.current;
+    const before = view;
+    setBusy(true);
+    setError(null);
+    setPending({ text, at: Date.now() });
+    try {
+      const v = await bff(`/learning-sessions/${view.id}/after`, learningSessionSchema, { method: 'POST', body: { turnId: crypto.randomUUID(), text } });
+      if (seq.current === my) apply(v, before);
+    } catch {
+      if (seq.current !== my) return;
+      setError(t.failed);
+      setInput(text);
+    } finally {
+      if (seq.current === my) {
+        setBusy(false);
+        setPending(null);
+      }
+    }
+  };
+
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     const text = input.trim();
+    if (text && view?.status === 'finished') {
+      setInput('');
+      void follow(text.slice(0, 2000));
+      return;
+    }
     if (!text || !view || view.status !== 'active') return;
     if (view.asksUsed >= view.askLimit && !view.part?.question) return;
     setInput('');
@@ -419,7 +462,10 @@ export function LearningSession({
   const ask = active && !view?.videoStage && !busy && !pending && lastMsg?.role === 'tutor' && !waiting.has(lastMsg.id) ? lastMsg.check : null;
   const answer = (text: string) => void send('message', text.slice(0, 2000));
   const asksLeft = view ? Math.max(0, view.askLimit - view.asksUsed) : 0;
-  const canType = !!active && (asksLeft > 0 || !!p?.question);
+  const finished = view?.status === 'finished';
+  // Sessions from before the flag existed show it after the last message.
+  const certAfter = (view?.messages.findLast((m) => m.finished) ?? view?.messages.at(-1))?.id;
+  const canType = finished || (!!active && (asksLeft > 0 || !!p?.question));
   const here = view ? view.syllabus.findIndex((s) => s.id === view.lesson.id) : -1;
   /** Done = before the current part (whole-lesson sessions only; a single-part preview covers just its part). */
   const doneAt = (si: number, pi: number) =>
@@ -572,8 +618,9 @@ export function LearningSession({
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-6" aria-live="polite">
         <div className="flex flex-col gap-4">
-          {view?.messages.filter((m) => !waiting.has(m.id)).map((m) =>
-            m.role === 'learner' ? (
+          {view?.messages.filter((m) => !waiting.has(m.id)).map((m) => (
+            <Fragment key={m.id}>
+            {m.role === 'learner' ? (
               <ChatMessage key={m.id} from="user" at={m.createdAt.getTime()} className="whitespace-pre-wrap">
                 <span dir="auto">{m.text}</span>
               </ChatMessage>
@@ -603,6 +650,19 @@ export function LearningSession({
                         onClear={(yes) => void send(yes ? 'understood' : 'again', yes ? t.clearYes : t.clearNo)}
                       />
                     ) : null}
+                    {m.practice ? (
+                      m.practice.status === 'ready' && m.practice.assignmentId && onPractice ? (
+                        <Button type="button" size="sm" onClick={() => onPractice(m.practice?.assignmentId ?? '')} className="rounded-full">
+                          <Dumbbell aria-hidden="true" />
+                          {t.startPractice}
+                        </Button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-ink-muted">
+                          {m.practice.status === 'writing' ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+                          {m.practice.status === 'writing' ? t.practiceWriting : t.practiceFailed}
+                        </span>
+                      )
+                    ) : null}
                     {!canSpeak || speaking?.id === m.id ? null : (
                       // Faded until hovered on pointer devices; always visible on touch.
                       <Button type="button" variant="ghost" size="xs" onClick={() => replay(m)} className="rounded-full text-ink-muted group-hover/msg:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0">
@@ -613,19 +673,21 @@ export function LearningSession({
                   </div>
                 </div>
               </ChatMessage>
-            ),
-          )}
+            )}
+            {/* Right after "you finished this lesson", above any follow-up questions. */}
+            {courseId && view.status === 'finished' && m.id === certAfter ? (
+              <Link href={`/${lang}/certificate/${courseId}`} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 self-start rounded-2xl border border-amber/40 bg-amber-soft px-4 py-3 font-semibold text-[#7A4E06] hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:text-amber">
+                <Award className="size-5" aria-hidden="true" />
+                {t.certificate}
+                <ArrowRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+              </Link>
+            ) : null}
+            </Fragment>
+          ))}
           {pending ? (
             <ChatMessage from="user" at={pending.at} className="whitespace-pre-wrap">
               <span dir="auto">{pending.text}</span>
             </ChatMessage>
-          ) : null}
-          {courseId && view?.status === 'finished' ? (
-            <Link href={`/${lang}/certificate/${courseId}`} className="flex items-center gap-3 self-start rounded-2xl border border-amber/40 bg-amber-soft px-4 py-3 font-semibold text-[#7A4E06] hover:brightness-95 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none dark:text-amber">
-              <Award className="size-5" aria-hidden="true" />
-              {t.certificate}
-              <ArrowRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
-            </Link>
           ) : null}
           {lessonExams.length ? (
             <section className="flex flex-col gap-2" aria-label={t.lessonExams}>
@@ -674,14 +736,7 @@ export function LearningSession({
           ) : active ? (
             <div className="flex flex-wrap gap-2">
               {ask ? <span className="self-center text-xs font-medium text-brand">{t.answerToContinue}</span> : null}
-              {ask ? null : p?.options?.map((o, j) => (
-                <Button key={o.id} type="button" variant="outline" size="sm" disabled={busy} onClick={() => void send('message', `${String.fromCharCode(65 + j)}) ${o.text}`)} className="h-auto max-w-full rounded-full py-1.5 whitespace-normal">
-                  <Check aria-hidden="true" />
-                  <span className="min-w-0 text-start" dir="auto">
-                    {String.fromCharCode(65 + j)} · {o.text}
-                  </span>
-                </Button>
-              ))}
+              {/* No answer options here: they appear under the question only once it has been asked and read out. */}
               {ask ? null : (
                 <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => void send('understood', t.understood)} className="rounded-full border border-brand-line bg-brand-soft text-brand-strong">
                   <Check aria-hidden="true" />
@@ -699,6 +754,26 @@ export function LearningSession({
               <span className="self-center text-xs text-ink-muted">
                 {asksLeft > 0 ? t.asksLeft.replace('{n}', String(asksLeft)) : t.asksNone}
               </span>
+            </div>
+          ) : courseId && learner ? (
+            <div className="flex flex-wrap gap-2">
+              {/* Spelled out: a .map here makes the React compiler flag follow()'s Date.now() as a render call. */}
+              <Button type="button" variant="ghost" size="sm" disabled={busy} className="rounded-full border border-brand-line bg-brand-soft text-brand-strong" onClick={() => void follow(t.morePractice)}>
+                <Dumbbell aria-hidden="true" />
+                {t.morePractice}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} className="rounded-full border border-brand-line bg-brand-soft text-brand-strong" onClick={() => void follow(t.coursePractice)}>
+                <Layers aria-hidden="true" />
+                {t.coursePractice}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} className="rounded-full border border-brand-line bg-brand-soft text-brand-strong" onClick={() => void follow(t.explainMore)}>
+                <Lightbulb aria-hidden="true" />
+                {t.explainMore}
+              </Button>
+              <Link href={`/${lang}/exercises`} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'rounded-full border border-line text-ink-muted')}>
+                <ListChecks aria-hidden="true" />
+                {t.myExercises}
+              </Link>
             </div>
           ) : courseId ? null : (
             <div className="flex flex-wrap gap-2">
@@ -720,8 +795,8 @@ export function LearningSession({
               rows={1}
               maxLength={2000}
               disabled={!canType}
-              placeholder={canType ? t.inputPh : t.asksNone}
-              aria-label={canType ? t.inputPh : t.asksNone}
+              placeholder={finished ? t.afterPh : canType ? t.inputPh : t.asksNone}
+              aria-label={finished ? t.afterPh : canType ? t.inputPh : t.asksNone}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => submitOnEnter(e, () => submit())}
               className="max-h-[200px] min-h-0 flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-1 text-[15px] shadow-none outline-none placeholder:text-subtle focus-visible:border-0 focus-visible:ring-0 focus-visible:outline-none disabled:bg-transparent disabled:opacity-100 dark:bg-transparent dark:disabled:bg-transparent"

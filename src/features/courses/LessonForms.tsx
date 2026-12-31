@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowUp, Copy, Pencil, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -24,6 +24,13 @@ const STATUS_TONE: Record<Lesson['status'], string> = {
 export function LessonList({ t, lang, courseId, lessons, canEdit = true }: { t: T; lang: string; courseId: string; lessons: Lesson[]; canEdit?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // A lesson being written in the background: re-read the list until it leaves "generating".
+  const generating = lessons.some((s) => s.status === 'generating');
+  useEffect(() => {
+    if (!generating) return;
+    const id = setInterval(() => router.refresh(), 3000);
+    return () => clearInterval(id);
+  }, [generating, router]);
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     try {

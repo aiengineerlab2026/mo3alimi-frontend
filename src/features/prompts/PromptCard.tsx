@@ -7,6 +7,31 @@ import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { bff } from '@/features/courses/client-api';
 
+/** Removes every prompt from the caller's own list (the backend scopes it to them). */
+export function DeleteAllPrompts({ label, confirmText }: { label: string; confirmText: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={busy}
+      className="self-end text-danger hover:bg-danger-soft hover:text-danger"
+      onClick={() => {
+        if (busy || !confirm(confirmText)) return;
+        setBusy(true);
+        void bff('/prompts', z.unknown(), { method: 'DELETE' })
+          .then(() => router.refresh())
+          .catch(() => setBusy(false));
+      }}
+    >
+      <Trash2 aria-hidden="true" />
+      {label}
+    </Button>
+  );
+}
+
 export function PromptCard({
   id,
   title,

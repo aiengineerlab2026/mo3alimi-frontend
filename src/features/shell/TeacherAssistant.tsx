@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ClipboardList, GraduationCap, Plus, RefreshCw, Settings2 } from 'lucide-react';
 import { ChatPanel, type LessonChatTool } from '@/features/chat/ChatPanel';
 import { resetChat } from '@/features/chat/live-chat';
+import { BuilderChat } from '@/features/courses/BuilderChat';
 import { LearningSession } from '@/features/courses/LearningSession';
 import { ExamBuilderChat } from '@/features/exams/ExamBuilderChat';
 import { ExerciseCreateChat } from '@/features/exercises/ExerciseCreateChat';
@@ -42,6 +43,9 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
   const lang = path.split('/')[1] === 'ar' ? 'ar' : 'en';
   // Exercises are described in the chat too: the AI drafts them, the teacher revises and sends.
   const creatingExercise = /\/teacher\/exercises\/new\/?$/.test(path);
+  // Courses and lessons can be described in the chat too; the AI asks for any missing required attribute.
+  const creatingCourse = /\/teacher\/courses\/new\/?$/.test(path);
+  const creatingLesson = courseId && /\/lessons\/new\/?$/.test(path) ? courseId : null;
   // Exams are built in the chat as well; the exam page beside it lists the questions.
   const examMatch = /\/teacher\/exams\/exam\/([^/]+)/.exec(path);
   // A lesson's Exam tab builds that lesson's exam: /teacher/courses/:c/lessons/:l/exam[/:examId].
@@ -49,8 +53,8 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
   const examId = examMatch ? (examMatch[1] === 'new' ? null : (examMatch[1] ?? null)) : lessonExam ? (lessonExam[1] ?? null) : undefined;
   const buildingExam = examId !== undefined;
   useEffect(() => {
-    if (creatingExercise || examId === null) window.dispatchEvent(new Event('m3:show-chat'));
-  }, [creatingExercise, examId]);
+    if (creatingExercise || creatingCourse || creatingLesson || examId === null) window.dispatchEvent(new Event('m3:show-chat'));
+  }, [creatingExercise, creatingCourse, creatingLesson, examId]);
 
   if (preview && preview.lessonId === lessonId) {
     return (
@@ -65,6 +69,7 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
       />
     );
   }
+  if (creatingCourse || creatingLesson) return <BuilderChat key={path} t={courses} chat={chat} lang={lang} courseId={creatingLesson ?? undefined} />;
   if (creatingExercise) return <ExerciseCreateChat key={path} t={exercises} chat={chat} lang={lang} />;
   // One builder across new → created (same key), so the conversation survives the navigation.
   if (buildingExam) return <ExamBuilderChat key={lessonExam ? `exam-builder:${lessonId}` : 'exam-builder'} t={exams} chat={chat} lang={lang} examId={examId} lesson={lessonExam && courseId && lessonId ? { courseId, lessonId, base: `/${lang}/teacher/courses/${courseId}/lessons/${lessonId}/exam` } : undefined} />;

@@ -3,7 +3,7 @@ import { EmptyState, Page, PageHeader } from '@/components/page-layout';
 import type { Locale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 import { authedFetch } from '@/lib/session';
-import { PromptCard } from './PromptCard';
+import { DeleteAllPrompts, PromptCard } from './PromptCard';
 
 const schema = z.object({
   items: z.array(
@@ -35,6 +35,8 @@ export async function PromptsPage({ lang }: { lang: Locale }) {
       {items.length === 0 ? (
         <EmptyState title={t.empty} body={t.emptyBody} />
       ) : (
+        <div className="flex flex-col gap-4">
+        <DeleteAllPrompts label={t.deleteAll} confirmText={t.confirmDeleteAll} />
         <ol className="grid gap-4">
           {items.map((item) => (
             <PromptCard
@@ -48,6 +50,7 @@ export async function PromptsPage({ lang }: { lang: Locale }) {
             />
           ))}
         </ol>
+        </div>
       )}
     </Page>
   );

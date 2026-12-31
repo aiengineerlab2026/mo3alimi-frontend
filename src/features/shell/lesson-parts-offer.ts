@@ -113,6 +113,8 @@ export interface LessonPartsOffer {
   materials: { documentId: string; fileName: string; from: number; to: number }[];
   /** Rewrites one part with AI (draft or saved). */
   regeneratePart?: (index: number) => Promise<void>;
+  /** Shows another of the part's ranked visuals instead; the AI rewrites the part around it. */
+  chooseVisual?: (index: number, visual: { documentId: string; unit: number }) => Promise<void>;
   acceptDraft?: () => Promise<void>;
   regenerate?: () => Promise<void>;
   discardDraft?: () => Promise<void>;

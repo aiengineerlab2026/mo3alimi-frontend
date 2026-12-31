@@ -212,7 +212,9 @@
     "tutorSystem": "Live tutor (adaptation and feedback)",
     "lessonDiagramRegenerate": "Regenerate a lesson diagram",
     "lessonFlowAssist": "Draft a lesson flow",
-    "lessonStoryAssist": "Draft a lesson story"
+    "lessonStoryAssist": "Draft a lesson story",
+    "deleteAll": "Delete all prompts",
+    "confirmDeleteAll": "Remove all prompts from your list? Lesson generation still uses the built-in templates."
   },
   "chat": {
     "assistant": "Mo3alimi",
@@ -234,6 +236,8 @@
     "emptyStudent": "Ask me to explain a lesson, give you hints, or prepare you for an exam.",
     "emptyAdmin": "Ask about platform configuration and usage.",
     "notConfigured": "AI isn't available yet: an administrator needs to activate a model.",
+    "missingCredentials": "The active AI model has no API credentials on this server.",
+    "missingModelId": "The active AI model has no provider model id on this server.",
     "quota": "You've reached today's AI usage limit.",
     "error": "The assistant couldn't reply. Try again.",
     "model": "Model",
@@ -266,7 +270,24 @@
     "today": "Today",
     "messageCount": "{n} messages",
     "newShort": "New",
-    "history": "History"
+    "history": "History",
+    "openCourse": "Open “{title}”",
+    "openLesson": "Open lesson “{title}”",
+    "fileReading": "Reading…",
+    "fileRead": "Read · {units}",
+    "fileFailed": "Couldn’t read this file. Add it from the lesson page.",
+    "fileWait": "Send unlocks when the files are ready",
+    "fileGenerateFailed": "The files were added, but the lesson content couldn’t be started. Open the lesson and press Regenerate.",
+    "fileUnits": {
+      "pdf": "pages",
+      "pptx": "slides",
+      "docx": "sections",
+      "txt": "sections",
+      "png": "image",
+      "jpeg": "image",
+      "webp": "image",
+      "gif": "animation"
+    }
   },
   "workspace": {
     "comingTitle": "Coming in the next phase",
@@ -511,7 +532,7 @@
     "discardDraft": "Discard draft",
     "discardConfirm": "Discard this generated draft?",
     "generating": "Generating the lesson…",
-    "generatingBody": "AI is designing the interactive parts. This usually takes under a minute; you can leave this page.",
+    "generatingBody": "AI is designing the interactive parts. This can take a few minutes; you can leave this page.",
     "generate": "Generate lesson",
     "regenerate": "Regenerate lesson",
     "failedTitle": "Generation failed",
@@ -521,6 +542,8 @@
       "INVALID_FLOW": "Describe at least two nodes and connect them with ->.",
       "FLOW_NEEDS_DESCRIPTIONS": "Add a short description for every node in the flow (Name: …).",
       "AI_NOT_CONFIGURED": "No AI model is active yet. Ask an administrator to activate one.",
+      "AI_MISSING_CREDENTIALS": "The active AI model has no API credentials on this server. Add them to the backend environment and try again.",
+      "AI_MISSING_MODEL_ID": "The active AI model has no provider model id on this server. Ask an administrator to set it and try again.",
       "AI_INVALID_OUTPUT": "The AI returned an invalid draft twice. Try again, or simplify the description.",
       "AI_OUTPUT_TRUNCATED": "The AI's answer was too long and got cut off. Try a smaller page range or a shorter description.",
       "AI_QUOTA_EXCEEDED": "You've reached today's AI limit. Try again tomorrow.",
@@ -727,7 +750,8 @@
         "txt": "lessons",
         "png": "images",
         "jpeg": "images",
-        "webp": "images"
+        "webp": "images",
+        "gif": "animations"
       },
       "unit": {
         "pdf": "Page",
@@ -736,7 +760,8 @@
         "txt": "Lesson",
         "png": "Image",
         "jpeg": "Image",
-        "webp": "Image"
+        "webp": "Image",
+        "gif": "Animation"
       },
       "flagged": "This file contains text that looks like instructions to an AI. It is only ever used as source material; review it before publishing.",
       "remove": "Remove file",
@@ -920,7 +945,8 @@
       },
       "count": "{count} items",
       "newNote": "New note",
-      "countOne": "1 item"
+      "countOne": "1 item",
+      "downloadPdf": "Download as PDF"
     },
     "unusedVisuals": "Not shown in any part: {names}. The AI found no part where it fits; it is still used as knowledge.",
     "aud": {
@@ -1014,7 +1040,13 @@
       "askBanner": "And a banner image for the course card? Upload a wide photo (PNG, JPEG or WebP, up to 4 MB), or I'll create a realistic one with AI.",
       "bannerUpload": "Upload a banner",
       "askGrade": "Which grade is this course for? For example \"Grade 4\". You can skip this.",
-      "gradePh": "e.g. Grade 4"
+      "gradePh": "e.g. Grade 4",
+      "chatCourseHello": "Tell me about the course you want to create: its title, who it's for and the language it's taught in (Arabic or English). You can add a description and a grade too. I'll ask for anything missing.",
+      "chatCoursePh": "Describe the course: title, audience, language…",
+      "chatLessonPh": "Describe the lesson: what it should teach…",
+      "chatReading": "Mo3alimi is reading your message",
+      "chatLessonCreating": "Mo3alimi is writing your lesson",
+      "chatLessonFailed": "I couldn't create the lesson. Send again to retry."
     },
     "planning": "Planning the storyline…",
     "planningBody": "Choosing one scenario that carries the whole lesson, and what each part builds on.",
@@ -1076,7 +1108,11 @@
       "regenerateAll": "Regenerate all parts",
       "regeneratePartConfirm": "Rewrite this part with AI? Its current text will be replaced.",
       "regeneratingPart": "Rewriting this part…",
-      "selectedN": "{n} selected"
+      "selectedN": "{n} selected",
+      "shownVisual": "Shown while this part is spoken",
+      "useVisual": "Show this instead",
+      "useVisualConfirm": "Show this visual instead? The AI rewrites this part around it.",
+      "previewVisual": "Open visual"
     },
     "saveSettings": "Save",
     "saveRegenHint": "Changing the accent regenerates the course lessons, as drafts for you to review, so their text and narration match it. Other changes just save.",
@@ -1141,8 +1177,8 @@
       "imagesAi": "AI draws them from the title",
       "description": "Description",
       "empty": "Empty",
-      "slides": "Slides shown during the lesson",
-      "slidesHint": "PowerPoint, PDF, Word, text or image",
+      "slides": "Files shown during the lesson",
+      "slidesHint": "One or more; the AI shows the matching page with each part.",
       "topicHint": "required unless you attach documents",
       "attachMore": "Attach more",
       "assessmentHint": "A short quiz at the end of the lesson",
@@ -1222,7 +1258,8 @@
     },
     "cardOwner": "Owner",
     "cardLearners": "learners",
-    "moreLessons": "+{n} more"
+    "moreLessons": "+{n} more",
+    "replayAnimation": "Replay animation"
   },
   "learning": {
     "badge": "Student preview",
@@ -1277,7 +1314,15 @@
     "lessonExams": "Exam for this lesson",
     "takeExam": "Take it",
     "certificate": "Your certificate",
-    "thinkingAs": "{name} is thinking"
+    "thinkingAs": "{name} is thinking",
+    "afterPh": "Ask for more practice, or for an explanation of any part…",
+    "morePractice": "More practice on this lesson",
+    "coursePractice": "Practice the whole course",
+    "explainMore": "Explain this lesson again",
+    "myExercises": "My exercises",
+    "startPractice": "Start practice",
+    "practiceWriting": "Writing your practice…",
+    "practiceFailed": "The practice could not be written. Ask again."
   },
   "settings": {
     "title": "Settings",

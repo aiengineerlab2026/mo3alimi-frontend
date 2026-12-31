@@ -9,6 +9,7 @@ import { buttonVariants, Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { ExerciseChat } from '@/features/exercises/ExerciseChat';
 import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff, ClientApiError } from './client-api';
 import { RatingChip } from './CommunityViews';
@@ -386,12 +387,15 @@ export function CourseSharing({ t, inbox, lang, course, initial, isAdmin, canEdi
 }
 
 /** Chat panel of a joined course: the learner's own lesson, resumed where they stopped. */
-export function CourseLesson({ t, lang, courseId, tutor }: { t: Dictionary['learning']; lang: string; courseId: string; tutor?: string }) {
+export function CourseLesson({ t, exercises, chat, lang, courseId, tutor }: { t: Dictionary['learning']; exercises: Dictionary['exercises']; chat: Dictionary['chat']; lang: string; courseId: string; tutor?: string }) {
   const router = useRouter();
+  // Practice asked for after the lesson is played in this same chat panel; Exit returns to the lesson.
+  const [playing, setPlaying] = useState<string | null>(null);
   useEffect(() => {
     window.dispatchEvent(new Event('m3:show-chat'));
   }, []);
-  return <LearningSession t={t} courseId={courseId} tutor={tutor} onLesson={(id) => void loadLessonNotes(id)} onExit={() => router.push(`/${lang}/explore/${courseId}`)} />;
+  if (playing) return <ExerciseChat key={playing} t={exercises} chat={chat} lang={lang} assignmentId={playing} onExit={() => setPlaying(null)} />;
+  return <LearningSession t={t} courseId={courseId} tutor={tutor} onLesson={(id) => void loadLessonNotes(id)} onPractice={setPlaying} onExit={() => router.push(`/${lang}/explore/${courseId}`)} />;
 }
 
 /** Main panel of a joined course: the lesson material, read-only. */

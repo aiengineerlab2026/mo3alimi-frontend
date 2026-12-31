@@ -7,7 +7,7 @@ import { isLocale } from '@/i18n/config';
 import { getDictionary } from '@/i18n/get-dictionary';
 import { getUser } from '@/lib/session';
 
-/** Same panel as the visitor home: the pitch, then every published course. */
+/** The visitor home's course panel without its pitch banner. */
 export default async function StudentHome({ params, searchParams }: PageProps<'/[lang]/student'>) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();

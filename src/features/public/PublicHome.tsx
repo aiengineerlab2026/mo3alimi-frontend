@@ -2,7 +2,7 @@ import 'server-only';
 import Link from 'next/link';
 import { cn } from 'cn';
 import type { ReactNode } from 'react';
-import { Layers, MessageCircle, Search, ShieldCheck, Sparkles } from 'lucide-react';
+import { Layers, MessageCircle, Plus, Search, ShieldCheck, Sparkles } from 'lucide-react';
 import { Logo } from '@/components/brand/Logo';
 import { buttonVariants } from '@/components/ui/button';
 import { AppShell } from '@/features/shell/AppShell';
@@ -69,7 +69,7 @@ export async function PublicHome({ lang, courses, q }: { lang: Locale; courses: 
 }
 
 /** The home panel, signed in or not: the pitch in three steps, then the published courses with a search. */
-export function HomePanel({ lang, p, courses, q, action, cta, yourCourse, notice }: { lang: string; p: Dictionary['public']; courses: PublicCourse[]; q: string; action: string; cta?: { href: string; label: string }; yourCourse?: string; notice?: ReactNode }) {
+export function HomePanel({ lang, p, courses, q, action, cta, yourCourse, newCourse, notice }: { lang: string; p: Dictionary['public']; courses: PublicCourse[]; q: string; action: string; /** Visitors only: shows the pitch banner with this action. */ cta?: { href: string; label: string }; yourCourse?: string; newCourse?: { href: string; label: string }; notice?: ReactNode }) {
   const steps = [
     { icon: MessageCircle, tile: 'bg-white text-brand', title: p.step1Title, body: p.step1Body },
     { icon: Layers, tile: 'bg-[#FCF1DE] text-[#7A4E06]', title: p.step2Title, body: p.step2Body },
@@ -78,47 +78,55 @@ export function HomePanel({ lang, p, courses, q, action, cta, yourCourse, notice
   return (
     <div className="flex h-full min-h-0 flex-col gap-[18px] overflow-hidden p-5 lg:px-7 lg:pt-2 lg:pb-5">
       {notice}
-      <section className="flex flex-none flex-col gap-[18px] rounded-[22px] bg-[radial-gradient(120%_160%_at_0%_0%,var(--brand)_0%,var(--hero)_65%)] px-7 py-6 text-white shadow-hero [@media(max-height:760px)]:gap-3 [@media(max-height:760px)]:py-4">
-        <div className="flex flex-wrap items-end gap-5">
-          <div className="flex min-w-[260px] flex-1 flex-col gap-2.5">
-            <span className="self-start">
-              <Logo inverse size="sm" />
-            </span>
-            <h1 className="text-[32px] leading-[1.15] font-bold tracking-[-0.02em] text-balance [@media(max-height:760px)]:text-[26px]">{p.heroTitle}</h1>
-            <p className="text-[14.5px] text-white/80">{p.heroBody}</p>
-          </div>
-          {cta ? (
+      {/* The pitch banner is for visitors only. */}
+      {cta ? (
+        <section className="flex flex-none flex-col gap-[18px] rounded-[22px] bg-[radial-gradient(120%_160%_at_0%_0%,var(--brand)_0%,var(--hero)_65%)] px-7 py-6 text-white shadow-hero [@media(max-height:760px)]:gap-3 [@media(max-height:760px)]:py-4">
+          <div className="flex flex-wrap items-end gap-5">
+            <div className="flex min-w-[260px] flex-1 flex-col gap-2.5">
+              <span className="self-start">
+                <Logo inverse size="sm" />
+              </span>
+              <h1 className="text-[32px] leading-[1.15] font-bold tracking-[-0.02em] text-balance [@media(max-height:760px)]:text-[26px]">{p.heroTitle}</h1>
+              <p className="text-[14.5px] text-white/80">{p.heroBody}</p>
+            </div>
             <Link href={cta.href} className={cn(buttonVariants(), 'h-11 rounded-xl bg-amber px-[18px] text-[14.5px] font-semibold text-[#2A1A02] hover:bg-amber/90')}>
               <Sparkles aria-hidden="true" />
               {cta.label}
             </Link>
-          ) : null}
-        </div>
-        <ol className="grid gap-3 sm:grid-cols-3">
-          {steps.map((s) => (
-            <li key={s.title} className="flex flex-col gap-2 rounded-2xl border border-white/18 bg-white/10 p-3.5 [@media(max-height:760px)]:flex-row [@media(max-height:760px)]:items-center">
-              <span className={cn('flex size-9 flex-none items-center justify-center rounded-[11px]', s.tile)}>
-                <s.icon className="size-[18px]" aria-hidden="true" />
-              </span>
-              <span className="flex flex-col gap-1">
-                <strong className="text-sm">{s.title}</strong>
-                <span className="text-[12.5px] leading-[1.45] text-white/80">{s.body}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
-      </section>
+          </div>
+          <ol className="grid gap-3 sm:grid-cols-3">
+            {steps.map((s) => (
+              <li key={s.title} className="flex flex-col gap-2 rounded-2xl border border-white/18 bg-white/10 p-3.5 [@media(max-height:760px)]:flex-row [@media(max-height:760px)]:items-center">
+                <span className={cn('flex size-9 flex-none items-center justify-center rounded-[11px]', s.tile)}>
+                  <s.icon className="size-[18px]" aria-hidden="true" />
+                </span>
+                <span className="flex flex-col gap-1">
+                  <strong className="text-sm">{s.title}</strong>
+                  <span className="text-[12.5px] leading-[1.45] text-white/80">{s.body}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
 
       <div className="flex flex-none flex-wrap items-center gap-2.5">
         <h2 id="courses" className="scroll-mt-4 text-xl font-bold">{p.explore}</h2>
         <span className="text-[13px] text-ink-muted">{(courses.length === 1 ? p.oneCourse : p.courseCount).replace('{n}', String(courses.length))}</span>
-        <form action={action} role="search" className="ms-auto w-full sm:w-60">
+        {/* With New course beside it, the search shrinks so the row still fits the panel. */}
+        <form action={action} role="search" className={cn('ms-auto', newCourse ? 'min-w-40 flex-1 sm:max-w-60' : 'w-full sm:w-60')}>
           <label className="flex h-11 items-center gap-2.5 rounded-xl border-[1.5px] border-[#DDD3BF] bg-white px-3.5 text-sm focus-within:ring-3 focus-within:ring-ring/50 dark:bg-panel">
             <Search className="size-4 flex-none text-subtle" aria-hidden="true" />
             <span className="sr-only">{p.search}</span>
             <input type="search" name="q" defaultValue={q} placeholder={p.search} className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-subtle" />
           </label>
         </form>
+        {newCourse ? (
+          <Link href={newCourse.href} className={cn(buttonVariants(), 'h-11 rounded-xl px-4')}>
+            <Plus aria-hidden="true" />
+            {newCourse.label}
+          </Link>
+        ) : null}
       </div>
 
       {/* The course list scrolls inside the panel; the pitch stays put. */}

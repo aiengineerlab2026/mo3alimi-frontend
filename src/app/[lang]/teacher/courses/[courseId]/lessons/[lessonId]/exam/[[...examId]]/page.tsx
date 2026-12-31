@@ -27,7 +27,7 @@ export default async function LessonExamPage({ params }: PageProps<'/[lang]/teac
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col p-6 lg:p-8">
-      <LessonTabs t={t} base={base} active="exam" counts={{ parts: detail.parts.length, questions: items.reduce((n, e) => n + e.questions, 0) }} />
+      <LessonTabs t={t} base={base} active="exam" counts={{ parts: (detail.draft?.parts ?? detail.parts).length, questions: items.reduce((n, e) => n + e.questions, 0) }} />
       <ul className="mb-3 flex flex-none flex-wrap gap-1.5">
         {items.map((e) => (
           <li key={e.id}>

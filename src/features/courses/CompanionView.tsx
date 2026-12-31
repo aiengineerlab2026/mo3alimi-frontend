@@ -1,6 +1,6 @@
 'use client';
 
-import { BookmarkPlus, Download, FileText, Film, Loader2, Locate, Maximize2, Minimize2, Pencil, RefreshCw, Sparkles, Trash2, X } from 'lucide-react';
+import { BookmarkPlus, Download, FileText, Film, Loader2, Locate, Maximize2, Minimize2, Pencil, RefreshCw, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from 'cn';
@@ -313,7 +313,7 @@ export function CompanionView({
         ) : view === 'diagram' ? (
           <p className="m-auto p-6 text-sm text-subtle">{m.empty}</p>
         ) : visual ? (
-          <Visual t={t} visual={visual} />
+          <Visual t={t} visual={visual} play={state.plays} />
         ) : (
           <p className="m-auto p-6 text-sm text-subtle">{t.companionMissing}</p>
         )}
@@ -379,9 +379,13 @@ function DiagramEditor({
 }
 
 /** A part's image or document page (fetched through the session; read-only). */
-export function Visual({ t, visual }: { t: T; visual: PartVisual }) {
+/** `play`: an animation (GIF) restarts whenever it changes; Replay restarts it too (a new URL restarts a GIF). */
+export function Visual({ t, visual, play = 0 }: { t: T; visual: PartVisual; play?: number }) {
   const [unit, setUnit] = useState<Unit | null>(null);
   const [failed, setFailed] = useState(false);
+  const [replays, setReplays] = useState(0);
+  const gif = visual.kind === 'gif';
+  const src = `/api/v1/documents/${visual.documentId}/units/${visual.unit}/image${gif ? `?play=${play}.${replays}` : ''}`;
   useEffect(() => {
     let live = true;
     bff(`/documents/${visual.documentId}/units/${visual.unit}`, unitSchema).then(
@@ -392,13 +396,13 @@ export function Visual({ t, visual }: { t: T; visual: PartVisual }) {
       live = false;
     };
   }, [visual.documentId, visual.unit]);
-  const where = unit && unit.kind !== 'png' && unit.kind !== 'jpeg' && unit.kind !== 'webp' ? ` · ${unit.label ?? `${t.refs.unit[unit.kind]} ${visual.unit}`}` : '';
+  const where = unit && !isImageKind(unit.kind) ? ` · ${unit.label ?? `${t.refs.unit[unit.kind]} ${visual.unit}`}` : '';
   return (
     <figure className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex min-h-0 flex-1 items-center justify-center bg-field p-2">
         {unit?.image && !failed ? (
           // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated page image
-          <img src={`/api/v1/documents/${visual.documentId}/units/${visual.unit}/image`} alt={visual.caption} className="max-h-full max-w-full object-contain" onError={() => setFailed(true)} />
+          <img src={src} alt={visual.caption} className="max-h-full max-w-full object-contain" onError={() => setFailed(true)} />
         ) : unit ? (
           <div className="flex max-h-full w-full flex-col gap-2 overflow-hidden p-3">
             <FileText className="size-5 flex-none text-subtle" aria-hidden="true" />
@@ -412,6 +416,12 @@ export function Visual({ t, visual }: { t: T; visual: PartVisual }) {
           <span className="size-full animate-pulse rounded-xl bg-line-soft" aria-hidden="true" />
         )}
       </div>
+      {gif && unit?.image && !failed ? (
+        <Button type="button" variant="ghost" size="xs" onClick={() => setReplays((n) => n + 1)} className="mx-3 mt-1 self-start rounded-full text-ink-muted">
+          <RotateCcw aria-hidden="true" />
+          {t.replayAnimation}
+        </Button>
+      ) : null}
       <figcaption className="flex-none border-t border-line px-3 py-2 text-sm">
         <span className="font-medium" dir="auto">
           {visual.caption}

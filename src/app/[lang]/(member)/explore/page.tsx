@@ -1,4 +1,7 @@
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
+import { cn } from 'cn';
+import { buttonVariants } from '@/components/ui/button';
 import { notFound } from 'next/navigation';
 import { Page, PageHeader } from '@/components/page-layout';
 import { Badge, CourseCardGrid } from '@/features/courses/CommunityViews';
@@ -15,10 +18,21 @@ export default async function Explore({ params, searchParams }: PageProps<'/[lan
   // Organizations explore only the library: the admin's published courses, to clone. The backend hides it from everyone else.
   const library = user?.role === 'organization';
   const cursor = typeof sp.cursor === 'string' ? sp.cursor : undefined;
-  const [{ community: t }, catalog] = await Promise.all([getDictionary(lang), getCatalog({ cursor, templates: library })]);
+  const [{ community: t, courses: { newCourse } }, catalog] = await Promise.all([getDictionary(lang), getCatalog({ cursor, templates: library })]);
   return (
     <Page>
-      <PageHeader title={t.exploreTitle}>{library ? t.libraryIntro : t.exploreIntro}</PageHeader>
+      <div className="flex flex-wrap items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <PageHeader title={t.exploreTitle}>{library ? t.libraryIntro : t.exploreIntro}</PageHeader>
+        </div>
+        {/* Course creators only (UX; the backend authorizes creating). */}
+        {user && user.role !== 'student' ? (
+          <Link href={`/${lang}/teacher/courses/new`} className={cn(buttonVariants(), 'h-11 rounded-xl px-4')}>
+            <Plus aria-hidden="true" />
+            {newCourse}
+          </Link>
+        ) : null}
+      </div>
       <CourseCardGrid
         t={t}
         lang={lang}

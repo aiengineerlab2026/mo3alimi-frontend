@@ -91,7 +91,8 @@ function MatchingForm({ t, lefts, rights, onSend }: { t: T; lefts: string[]; rig
  * shows the answer explained. Questions, hints and feedback are read aloud (lesson voice or the device's), and the
  * exercise resumes where the learner stopped.
  */
-export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dictionary['chat']; lang: string; assignmentId: string }) {
+/** `onExit`: played inside another chat (the finished lesson's), Exit goes back there instead of to the exercises list. */
+export function ExerciseChat({ t, chat, lang, assignmentId, onExit }: { t: T; chat: Dictionary['chat']; lang: string; assignmentId: string; onExit?: () => void }) {
   const router = useRouter();
   const [view, setView] = useState<LearnerExercise | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -236,7 +237,7 @@ export function ExerciseChat({ t, chat, lang, assignmentId }: { t: T; chat: Dict
         >
           {aloud ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
         </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={() => router.push(`/${lang}/exercises`)}>
+        <Button type="button" variant="ghost" size="sm" onClick={() => (onExit ? onExit() : router.push(`/${lang}/exercises`))}>
           <ArrowLeft className="rtl:-scale-x-100" aria-hidden="true" />
           {t.exit}
         </Button>

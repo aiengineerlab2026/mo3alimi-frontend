@@ -379,6 +379,23 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
                 setRegeneratingPart(false);
               }
             },
+      chooseVisual:
+        lesson.status === 'generating'
+          ? undefined
+          : async (index, visual) => {
+              if (busy || !confirm(t.partEdit.useVisualConfirm)) return;
+              setBusy(true);
+              setRegeneratingPart(true);
+              setError(null);
+              try {
+                setData(await bff(`/lessons/${lesson.id}/parts/${index}/visual`, lessonDetailSchema, { method: 'POST', body: visual }));
+              } catch (e) {
+                setError(errText(t, e));
+              } finally {
+                setBusy(false);
+                setRegeneratingPart(false);
+              }
+            },
       // Regenerating opens the lesson form again (prefilled); its Generate button starts the new draft. Saved parts stay until it is accepted.
       regenerate: lesson.status !== 'generating' && (review || data.parts.length) ? () => Promise.resolve(setReplanning(true)) : undefined,
       discardDraft: review

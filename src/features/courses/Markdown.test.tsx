@@ -57,3 +57,14 @@ describe('Markdown reading highlight', () => {
   });
 });
 
+
+describe('Markdown model-text tidying', () => {
+  it('drops a bold marker that spans blocks and keeps single line breaks', () => {
+    const q = '**Match each tray:\n\n1. Tray X\n2. Tray Y\n\nA. Equal groups\nB. Unequal groups**\n\nKeep **this** bold.';
+    const { container } = render(<Markdown>{q}</Markdown>);
+    expect(container.textContent).not.toContain('**');
+    expect(container.querySelectorAll('li')).toHaveLength(2);
+    expect(container.querySelectorAll('br')).toHaveLength(1);
+    expect(container.querySelector('strong')?.textContent).toBe('this');
+  });
+});

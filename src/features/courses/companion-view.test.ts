@@ -53,3 +53,17 @@ describe('playCompanion zoom target', () => {
     expect(getCompanion()?.focusNodes).toEqual(['b']);
   });
 });
+
+describe('animation restarts', () => {
+  it('counts a play only when a different visual comes on screen, not for later lines about the same part', () => {
+    const gif = { documentId: '00000000-0000-4000-8000-000000000003', unit: 1, kind: 'gif', caption: 'jumps' } as PartVisual;
+    const show = (v: PartVisual) => playCompanion({ diagrams: [], focus: null, visuals: [v], highlight: { nodes: [], edges: [] } });
+    show(gif);
+    const first = getCompanion()?.plays ?? 0;
+    show(gif); // e.g. "Is that clear?" on the same part
+    expect(getCompanion()?.plays).toBe(first);
+    show(image);
+    show(gif); // the next part shows the animation again: it starts over
+    expect(getCompanion()?.plays).toBe(first + 2);
+  });
+});

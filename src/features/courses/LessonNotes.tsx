@@ -1,7 +1,8 @@
 'use client';
 
-import { BarChart3, BookmarkPlus, FileText, Image as ImageIcon, Layers, Plus, StickyNote, Trash2, Workflow, X, type LucideIcon } from 'lucide-react';
+import { BarChart3, BookmarkPlus, Download, FileText, Image as ImageIcon, Layers, Loader2, Plus, StickyNote, Trash2, Workflow, X, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,17 @@ function Notes({ t }: { t: T }) {
   const hintId = useId();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const text = draft ?? notes.text;
+  // The PDF copy exists only while exporting: rendered off-screen, turned into images, then removed.
+  const [exporting, setExporting] = useState(false);
+  const [exportFailed, setExportFailed] = useState(false);
+  const copyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!exporting || !copyRef.current) return;
+    setExportFailed(false);
+    downloadNotesPdf(copyRef.current, t.title)
+      .catch(() => setExportFailed(true))
+      .finally(() => setExporting(false));
+  }, [exporting, t.title]);
   const add = () => {
     addTypedLessonNote(text, t.added);
     setDraft('');
@@ -87,6 +99,9 @@ function Notes({ t }: { t: T }) {
               </h2>
               <span className="text-xs text-ink-muted">{notes.items.length === 1 ? t.countOne : t.count.replace('{count}', String(notes.items.length))}</span>
             </div>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={t.downloadPdf} title={t.downloadPdf} disabled={!notes.items.length || exporting} onClick={() => setExporting(true)} className="rounded-lg">
+              {exporting ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
+            </Button>
             <Button type="button" variant="ghost" size="icon-sm" aria-label={t.close} title={t.close} onClick={close} className="rounded-lg">
               <X aria-hidden="true" />
             </Button>
@@ -177,6 +192,36 @@ function Notes({ t }: { t: T }) {
               </Button>
             </li>
           </ul>
+          {exportFailed ? (
+            <p role="alert" className="text-xs text-danger">
+              {t.downloadFail}
+            </p>
+          ) : null}
+          {/* Off-screen light copy for the PDF (in <body>, away from the dialog's clipping); each top-level child becomes one block. */}
+          {exporting && createPortal(
+            <div ref={copyRef} aria-hidden="true" className="pointer-events-none fixed top-0 -left-[10000px] flex w-[720px] flex-col bg-white p-6 text-[#141a26] [&_*]:text-[#141a26]!">
+              <h1 className="mb-4 text-2xl font-semibold">{t.title}</h1>
+              {notes.items.map((item) => (
+                <section key={item.id} className="mb-5 border-b border-[#E2E6EC] bg-white pb-4">
+                  <p className="text-xs font-semibold tracking-wide text-ink-muted uppercase">{t.kind[item.kind]}</p>
+                  {item.kind === 'note' && item.text === item.title ? null : (
+                    <h2 className="mt-1 text-base font-semibold" dir="auto">
+                      {item.title}
+                    </h2>
+                  )}
+                  {item.svg && isSafeSvg(item.svg) ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- stored SVG shown as an image so scripts never run
+                    <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.svg)}`} alt="" className="mt-2 max-h-[900px] w-full object-contain" />
+                  ) : (
+                    <div className="mt-1" dir="auto">
+                      <Markdown>{item.text}</Markdown>
+                    </div>
+                  )}
+                </section>
+              ))}
+            </div>,
+            document.body,
+          )}
         </div>
       ) : (
         <Button
@@ -201,6 +246,33 @@ function Notes({ t }: { t: T }) {
       )}
     </>
   );
+}
+
+/**
+ * Downloads the notes as a portrait A4 PDF. Each block (title, then one per note) is drawn by the browser into an
+ * image, so Arabic, Markdown and diagrams look exactly as on screen; blocks never split across pages.
+ * ponytail: a note taller than a page is scaled down to fit one page; slice it if that gets too small to read.
+ * Both libraries load on click only.
+ */
+export async function downloadNotesPdf(root: HTMLElement, title: string) {
+  const [{ jsPDF }, { toPng }] = await Promise.all([import('jspdf'), import('html-to-image')]);
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const [pageW, pageH, margin, gap] = [210, 297, 12, 4];
+  const width = pageW - margin * 2;
+  let y = margin;
+  for (const block of Array.from(root.children) as HTMLElement[]) {
+    const png = await toPng(block, { pixelRatio: 2, backgroundColor: '#ffffff' });
+    let w = width;
+    let h = (block.offsetHeight / block.offsetWidth) * width;
+    if (h > pageH - margin * 2) [w, h] = [(w * (pageH - margin * 2)) / h, pageH - margin * 2];
+    if (y + h > pageH - margin && y > margin) {
+      pdf.addPage();
+      y = margin;
+    }
+    pdf.addImage(png, 'PNG', margin, y, w, h);
+    y += h + gap;
+  }
+  pdf.save(`${title.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'notes'}.pdf`);
 }
 
 export function AddToNotesButton({ t, onClick, className }: { t: Pick<T, 'add'>; onClick: () => void; className?: string }) {
