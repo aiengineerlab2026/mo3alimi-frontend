@@ -73,8 +73,6 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
       await new Promise((r) => setTimeout(r, PART_TITLE_MS));
       if (showSeq.current !== my) return;
       let visual = p.visuals[0];
-      // Question-only parts get no AI illustration: the question stays on its title card.
-      if (!visual && QUESTION_TYPES.has(p.type)) return;
       if (!visual) {
         showCompanionCard({ title: p.title, status: 'generating' });
         try {

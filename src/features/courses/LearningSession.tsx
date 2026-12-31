@@ -22,6 +22,7 @@ import { readingOffset, spokenFromShown, wordEnd } from './lesson-text';
 import { Markdown } from './Markdown';
 import { useNarrator } from './narration';
 import { AddToNotesButton } from './LessonNotes';
+import { useLearnerView } from '@/lib/notes-allowed';
 import { clipLessonNote, partClip } from './lesson-notes';
 import { learningSessionSchema, type LearningSession as Session } from './types';
 
@@ -71,6 +72,7 @@ export function LearningSession({
   /** Plays a practice exercise the tutor wrote after the lesson (by assignment id), in this same chat panel. */
   onPractice?: (assignmentId: string) => void;
 }) {
+  useLearnerView(); // notes on, as for a learner, while this session is open
   const [view, setView] = useState<Session | null>(null);
   const [busy, setBusy] = useState(true);
   const lang = usePathname().split('/')[1] === 'ar' ? 'ar' : 'en';
@@ -127,12 +129,17 @@ export function LearningSession({
       showCompanionPicture(p, true);
     };
     set({ id, src: null, status: 'loading' });
-    fetch(`/api/v1/learning-sessions/${sessionId}/messages/${id}/illustration`, { method: 'POST', cache: 'no-store' })
-      .then(async (res) => {
-        if (!res.ok || !res.headers.get('content-type')?.startsWith('image/')) throw new Error(String(res.status));
-        set({ id, src: URL.createObjectURL(await res.blob()), status: 'ready' });
-      })
-      .catch(() => set({ id, src: null, status: 'failed' }));
+    // One retry after a pause for busy/temporary failures (rate limit, 5xx, network); a 4xx other than 429 is final.
+    const attempt = (retry: boolean): Promise<void> =>
+      fetch(`/api/v1/learning-sessions/${sessionId}/messages/${id}/illustration`, { method: 'POST', cache: 'no-store' }).then(
+        async (res) => {
+          if (res.ok && res.headers.get('content-type')?.startsWith('image/')) return set({ id, src: URL.createObjectURL(await res.blob()), status: 'ready' });
+          if (retry && (res.status === 429 || res.status >= 500)) return new Promise((r) => setTimeout(r, 4000)).then(() => attempt(false));
+          throw new Error(String(res.status));
+        },
+        (e: unknown) => (retry ? new Promise((r) => setTimeout(r, 4000)).then(() => attempt(false)) : Promise.reject(e)),
+      );
+    attempt(true).catch(() => set({ id, src: null, status: 'failed' }));
   };
   /** Tutor messages waiting for their server voice: hidden (a loader shows instead) until their audio starts. */
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(() => new Set());
