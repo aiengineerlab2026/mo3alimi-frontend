@@ -48,9 +48,9 @@ export function TeacherAssistant({ chat, courses, learning, exercises, exams, na
   const creatingLesson = courseId && /\/lessons\/new\/?$/.test(path) ? courseId : null;
   // Exams are built in the chat as well; the exam page beside it lists the questions.
   const examMatch = /\/teacher\/exams\/exam\/([^/]+)/.exec(path);
-  // A lesson's Exam tab builds that lesson's exam: /teacher/courses/:c/lessons/:l/exam[/:examId].
+  // A lesson's Exam tab builds that lesson's exam: /teacher/courses/:c/lessons/:l/exam[/:examId | /new].
   const lessonExam = courseId && lessonId ? /\/lessons\/[^/]+\/exam(?:\/([^/]+))?\/?$/.exec(path) : null;
-  const examId = examMatch ? (examMatch[1] === 'new' ? null : (examMatch[1] ?? null)) : lessonExam ? (lessonExam[1] ?? null) : undefined;
+  const examId = examMatch ? (examMatch[1] === 'new' ? null : (examMatch[1] ?? null)) : lessonExam ? (lessonExam[1] === 'new' ? null : (lessonExam[1] ?? null)) : undefined;
   const buildingExam = examId !== undefined;
   useEffect(() => {
     if (creatingExercise || creatingCourse || creatingLesson || examId === null) window.dispatchEvent(new Event('m3:show-chat'));

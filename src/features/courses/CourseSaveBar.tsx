@@ -14,12 +14,14 @@ type T = Dictionary['courses'];
 /**
  * Save and publish for the whole course (shown on the course page and every lesson page to owners and editors).
  * Save accepts every lesson draft waiting for review; Publish saves first, then lists the course for learners.
+ * Exams have no publish of their own: on a published course, Save also puts its finished draft exams live.
  */
-export function CourseSaveBar({ t, courseId, status, unsaved }: { t: T; courseId: string; status: string; unsaved: number }) {
+export function CourseSaveBar({ t, courseId, status, unsaved, unpublishedExams = 0 }: { t: T; courseId: string; status: string; unsaved: number; /** Draft exams with questions (pages that list them). */ unpublishedExams?: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState<'save' | 'publish' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const published = status === 'published';
+  const exams = published ? unpublishedExams : 0;
   const run = async (kind: 'save' | 'publish', path: `/${string}`, body?: object) => {
     setBusy(kind);
     setError(null);
@@ -39,13 +41,13 @@ export function CourseSaveBar({ t, courseId, status, unsaved }: { t: T; courseId
         {published ? <CheckCircle2 className="size-3.5" aria-hidden="true" /> : <span className="size-2 rounded-full bg-amber" aria-hidden="true" />}
         {published ? t.published : t.draft}
       </span>
-      <span className="min-w-0 flex-1 truncate text-sm text-subtle">{unsaved ? t.courseUnsaved.replace('{n}', String(unsaved)) : t.courseAllSaved}</span>
+      <span className="min-w-0 flex-1 truncate text-sm text-subtle">{unsaved ? t.courseUnsaved.replace('{n}', String(unsaved)) : exams ? t.courseExamsUnpublished.replace('{n}', String(exams)) : t.courseAllSaved}</span>
       {error ? (
         <span role="alert" className="text-sm text-danger">
           {error}
         </span>
       ) : null}
-      <Button type="button" variant="outline" disabled={!!busy || !unsaved} onClick={() => void run('save', `/courses/${courseId}/save`)} className="h-9 rounded-[10px]">
+      <Button type="button" variant="outline" disabled={!!busy || !(unsaved || exams)} onClick={() => void run('save', `/courses/${courseId}/save`)} className="h-9 rounded-[10px]">
         {busy === 'save' ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
         {t.saveCourse}
       </Button>

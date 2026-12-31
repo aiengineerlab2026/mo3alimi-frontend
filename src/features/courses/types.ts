@@ -127,6 +127,7 @@ export const lessonSchema = z.object({
   autoAssessment: z.boolean(),
   contextWarning: z.string().nullable(),
   phase: z.string().nullable().optional(),
+  phaseAt: z.string().nullable().optional(),
   askLimit: z.number().int().catch(20),
   narrationVoice: z.string().nullable().catch(null),
   dueAt: date.nullable().catch(null),

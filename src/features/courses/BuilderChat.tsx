@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { COMPOSER_MIC, COMPOSER_PILL, COMPOSER_SEND, COMPOSER_TEXT } from '@/features/chat/composer-pill';
+import { WelcomeCard } from '@/features/chat/ChatPanel';
 import { ThinkingStatus } from '@/features/chat/ThinkingStatus';
 import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
@@ -17,7 +18,7 @@ import type { Dictionary } from '@/i18n/get-dictionary';
 import { bff, ClientApiError } from './client-api';
 import { errText } from './CourseForms';
 import { MicButton } from './Dictation';
-import { assessmentSchema, courseSchema, jobSchema, lessonDetailSchema, lessonSchema } from './types';
+import { courseSchema, jobSchema, lessonSchema } from './types';
 
 const courseView = z.object({
   kind: z.enum(['ask', 'ready']),
@@ -35,7 +36,6 @@ interface Line {
   text: string;
   at: number;
 }
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Course or lesson creation as a conversation: the teacher describes it, the AI asks for whatever required
@@ -66,21 +66,11 @@ export function BuilderChat({ t, chat, lang, courseId }: { t: Dictionary['course
     setWaiting(c.chatLessonCreating);
     const lesson = await bff(`/courses/${id}/lessons`, lessonSchema, {
       method: 'POST',
-      body: { ...(v.title && { title: v.title }), targetAudience: v.targetAudience, description: v.description, teacherStory: v.teacherStory },
+      body: { ...(v.title && { title: v.title }), targetAudience: v.targetAudience, description: v.description, teacherStory: v.teacherStory, ...(v.autoAssessment && { autoAssessment: true }) },
     });
     await bff(`/lessons/${lesson.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `gen-${lesson.id}` } });
-    if (!v.autoAssessment) {
-      return router.push(`/${lang}/teacher/courses/${id}/lessons/${lesson.id}`);
-    }
-    for (let i = 0; ; i++) {
-      const d = await bff(`/lessons/${lesson.id}`, lessonDetailSchema);
-      if (d.lesson.status === 'review' || d.lesson.status === 'ready') break;
-      if (d.lesson.status === 'failed') throw new ClientApiError(502, d.lesson.lastError ?? 'UNKNOWN');
-      if (i >= 240) throw new ClientApiError(504, 'AI_TIMEOUT');
-      await sleep(2000);
-    }
-    const a = await bff(`/lessons/${lesson.id}/assessments/generate`, assessmentSchema, { method: 'POST', body: { instructions: (v.description || v.title).slice(0, 4000) }, headers: { 'idempotency-key': `asm-${lesson.id}` } });
-    return router.push(`/${lang}/teacher/courses/${id}/assessments/${a.id}`);
+    // Parts and assessment are written in the background; the lesson opens at once with both tabs loading.
+    return router.push(`/${lang}/teacher/courses/${id}/lessons/${lesson.id}`);
   }
 
   async function send(raw: string) {
@@ -123,7 +113,9 @@ export function BuilderChat({ t, chat, lang, courseId }: { t: Dictionary['course
         <Logo size="sm" iconOnly />
       </header>
       <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-8" aria-live="polite">
-        <div className="flex flex-col gap-4">
+        <div className="flex min-h-full flex-col gap-4">
+          {/* Nothing said yet (the lesson chat has no greeting line): the same placeholder as the other chats. */}
+          {!lines.length && !waiting ? <WelcomeCard kicker={chat.welcome} title={chat.welcomeAsk} /> : null}
           {lines.map((m) =>
             m.role === 'user' ? (
               <ChatMessage key={m.id} from="user" at={m.at} className="whitespace-pre-wrap">

@@ -1,9 +1,9 @@
 'use client';
 
-import { ArrowLeft, ChevronRight, ClipboardList, Loader2, Lock, Minus, PenLine, Plus, Send, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { ArrowLeft, ChevronRight, ClipboardList, Loader2, Lock, Minus, PenLine, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -260,8 +260,8 @@ export function LessonAssessments({ t, lang, courseId, lesson }: { t: T; lang: s
   );
 }
 
-/** Full editor for one assessment: details, questions with answer keys, publish. */
-export function AssessmentEditor({ t, backHref, initial }: { t: T; backHref: string; initial: { assessment: Assessment; questions: AssessmentQuestion[] } }) {
+/** Full editor for one assessment: details and questions with answer keys (it is published with its course). */
+export function AssessmentEditor({ t, backHref, initial }: { t: T; /** Omitted when the lesson tabs are shown above. */ backHref?: string; initial: { assessment: Assessment; questions: AssessmentQuestion[] } }) {
   const a = t.assess;
   const [data, setData] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -269,6 +269,20 @@ export function AssessmentEditor({ t, backHref, initial }: { t: T; backHref: str
   const { assessment, questions } = data;
   const [meta, setMeta] = useState({ title: assessment.title, instructions: assessment.instructions });
   const reload = useCallback(async () => setData(await bff(`/assessments/${assessment.id}`, assessmentDetailSchema)), [assessment.id]);
+  // Questions are written by a background job: keep checking until it is done, so they show without a refresh.
+  const writing = assessment.status === 'generating';
+  useEffect(() => {
+    if (!writing) return;
+    const h = setInterval(() => void reload().catch(() => {}), 2500);
+    return () => clearInterval(h);
+  }, [writing, reload]);
+  // Written, or edited after going live: it is now a draft waiting for the course save, so the save bar updates.
+  const router = useRouter();
+  const was = useRef(assessment.status);
+  useEffect(() => {
+    if (assessment.status === 'draft' && was.current !== 'draft') router.refresh();
+    was.current = assessment.status;
+  }, [assessment.status, router]);
   const metaState = useAutosave(meta, async (v) => {
     if (v.title.trim().length < 2) return;
     const next = await bff(`/assessments/${assessment.id}`, assessmentSchema, { method: 'PATCH', body: v });
@@ -287,7 +301,6 @@ export function AssessmentEditor({ t, backHref, initial }: { t: T; backHref: str
       setBusy(false);
     }
   }
-  const published = assessment.status === 'published';
 
   const [sel, setSel] = useState(0);
   const current = Math.min(sel, questions.length - 1);
@@ -299,10 +312,12 @@ export function AssessmentEditor({ t, backHref, initial }: { t: T; backHref: str
 
   return (
     <div className="@container flex flex-col gap-4">
-      <Link href={backHref} className="flex items-center gap-1.5 self-start text-[13px] text-brand hover:underline">
-        <ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden="true" />
-        {a.backToLesson}
-      </Link>
+      {backHref ? (
+        <Link href={backHref} className="flex items-center gap-1.5 self-start text-[13px] text-brand hover:underline">
+          <ArrowLeft className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+          {a.backToLesson}
+        </Link>
+      ) : null}
 
       <div className="flex flex-col gap-2.5 rounded-2xl border border-[#EFE6D4] bg-white p-4 dark:border-line dark:bg-panel">
         <div className="flex flex-wrap items-center gap-2">
@@ -314,16 +329,7 @@ export function AssessmentEditor({ t, backHref, initial }: { t: T; backHref: str
           <span className="ms-auto">
             <SaveState t={t} state={metaState} />
           </span>
-          <Button
-            type="button"
-            disabled={busy}
-            variant={published ? 'outline' : 'default'}
-            onClick={() => void run(() => bff(`/assessments/${assessment.id}`, assessmentSchema, { method: 'PATCH', body: { status: published ? 'draft' : 'published' } }))}
-            className="h-9 rounded-[10px]"
-          >
-            {published ? <Undo2 aria-hidden="true" /> : <Send className="rtl:-scale-x-100" aria-hidden="true" />}
-            {published ? a.unpublish : a.publish}
-          </Button>
+          {/* No per-exam publish: complete exams go live when the course is published or saved (CourseSaveBar). */}
         </div>
         <Label htmlFor="as-title" className="sr-only">{a.titleLabel}</Label>
         <Input id="as-title" maxLength={200} value={meta.title} onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))} className="-mx-2 h-auto border-transparent px-2 py-1 text-[17px] leading-snug font-bold shadow-none hover:border-line focus-visible:border-ring md:text-[17px] dark:bg-transparent" dir="auto" />

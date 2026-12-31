@@ -1259,7 +1259,8 @@
     "cardOwner": "Owner",
     "cardLearners": "learners",
     "moreLessons": "+{n} more",
-    "replayAnimation": "Replay animation"
+    "replayAnimation": "Replay animation",
+    "courseExamsUnpublished": "{n} exam(s) not published yet"
   },
   "learning": {
     "badge": "Student preview",

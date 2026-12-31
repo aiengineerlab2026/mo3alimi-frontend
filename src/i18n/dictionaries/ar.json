@@ -1259,7 +1259,8 @@
     "cardOwner": "المالك",
     "cardLearners": "متعلمون",
     "moreLessons": "+{n} أخرى",
-    "replayAnimation": "إعادة تشغيل الصورة المتحركة"
+    "replayAnimation": "إعادة تشغيل الصورة المتحركة",
+    "courseExamsUnpublished": "{n} اختبار لم يُنشر بعد"
   },
   "learning": {
     "badge": "معاينة الطالب",

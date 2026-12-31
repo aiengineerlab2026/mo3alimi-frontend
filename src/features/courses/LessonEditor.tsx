@@ -21,6 +21,8 @@ import { partsFromDraft } from './preview-parts';
 import { COURSE_SAVED_EVENT } from './course-saved';
 import { uploadChunks, xhrPutChunk } from './video-upload';
 import { askLessonAssistant, createLessonExam, writeExamQuestions } from './lesson-assistant';
+import { GenerationPercent } from './GenerationPercent';
+import { lessonStage } from './generation-progress';
 import { documentListSchema, visualSchema, assessmentSchema, jobSchema, partSchema, partVideoSchema, partVideoListSchema, type PartVideo, QUESTION_TYPES, lessonDetailSchema, lessonSchema, type Audience, type Part, type PartType, type Lesson, type LessonDiagram, type LessonDraft } from './types';
 
 type T = Dictionary['courses'];
@@ -95,8 +97,10 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
     else if (wasGenerating.current) {
       wasGenerating.current = false;
       void showPart(0);
+      // The save bar and the Parts count are server-rendered: refresh them so the new draft can be saved.
+      router.refresh();
     }
-  }, [lesson.status, showPart]);
+  }, [lesson.status, showPart, router]);
   // Part videos, by part key (ready ones; the newest wins).
   const [videos, setVideos] = useState<ReadonlyMap<string, PartVideo>>(() => new Map());
   const fetchVideos = useCallback(async () => {
@@ -259,12 +263,13 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
         setBusy(true);
         setError(null);
         try {
-          const created = await bff(`/lessons/${lesson.id}/assessments/generate`, assessmentSchema, {
+          await bff(`/lessons/${lesson.id}/assessments/generate`, assessmentSchema, {
             method: 'POST',
             body: { instructions },
             headers: { 'idempotency-key': `asm-${lesson.id}-${Date.now()}` },
           });
-          router.push(`/${lang}/teacher/courses/${courseId}/assessments/${created.id}`);
+          // Stay on the Parts tab; the new assessment shows in the Exam tab (its count updates).
+          router.refresh();
         } catch (e) {
           setError(errText(t, e));
           throw e;
@@ -491,7 +496,9 @@ export function LessonEditor({ t, lang, courseId, courseLang, courseTitle, hasVo
         <div role="status" className="flex items-center gap-3 rounded-2xl bg-brand-soft p-4 text-brand-strong shadow-card">
           <Loader2 className="size-5 animate-spin" aria-hidden="true" />
           <div>
-            <p className="font-semibold">{phase.title}</p>
+            <p className="font-semibold">
+              {phase.title} <GenerationPercent stage={lessonStage(lesson.phase, lesson.phaseAt)} />
+            </p>
             <p className="text-sm">{phase.body}</p>
           </div>
         </div>

@@ -15,7 +15,7 @@ import { cn } from 'cn';
 import { bff, bffUpload, ClientApiError } from './client-api';
 import { errText } from './CourseForms';
 import { MicButton } from './Dictation';
-import { assessmentSchema, documentListSchema, documentSchema, jobSchema, lessonDetailSchema, lessonSchema, refFileProblem, REF_ACCEPT, type CourseDocument, type Lesson, type LessonRef } from './types';
+import { documentListSchema, documentSchema, jobSchema, lessonSchema, refFileProblem, REF_ACCEPT, type CourseDocument, type Lesson, type LessonRef } from './types';
 
 type T = Dictionary['courses'];
 type SourceMode = 'references_only' | 'references_and_general';
@@ -142,23 +142,13 @@ export function LessonCreateForm({ t, lang, courseId, lesson: existing, onDone, 
           teacherStory: v.story.trim(),
           references,
           ...(references.length && { sourceMode: v.sourceMode }),
+          ...(v.assessment && { autoAssessment: true }),
         },
       });
       await bff(`/lessons/${lesson.id}/generate`, jobSchema, { method: 'POST', headers: { 'idempotency-key': `gen-${lesson.id}` } });
-      // GPT Sol can take several minutes; the lesson page already shows progress. Wait here only for an assessment.
-      if (!v.assessment) {
-        router.push(`/${lang}/teacher/courses/${courseId}/lessons/${lesson.id}`);
-        return;
-      }
-      for (let i = 0; ; i++) {
-        const d = await bff(`/lessons/${lesson.id}`, lessonDetailSchema);
-        if (d.lesson.status === 'review' || d.lesson.status === 'ready') break;
-        if (d.lesson.status === 'failed') throw new ClientApiError(502, d.lesson.lastError ?? 'UNKNOWN');
-        if (i >= 240) throw new ClientApiError(504, 'AI_TIMEOUT');
-        await sleep(2000);
-      }
-      const a = await bff(`/lessons/${lesson.id}/assessments/generate`, assessmentSchema, { method: 'POST', body: { instructions: (v.description || v.title).slice(0, 4000) }, headers: { 'idempotency-key': `asm-${lesson.id}` } });
-      router.push(`/${lang}/teacher/courses/${courseId}/assessments/${a.id}`);
+      // Both are written in the background (the assessment right after the draft): the lesson opens at once,
+      // with loading shown on its Parts and Exam tabs.
+      router.push(`/${lang}/teacher/courses/${courseId}/lessons/${lesson.id}`);
     } catch (e) {
       router.refresh();
       setError(errText(t, e));

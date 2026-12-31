@@ -31,12 +31,22 @@ export function useAutosave<V>(value: V, save: (v: V) => Promise<void>, delay = 
   useEffect(() => {
     saveRef.current = save;
   });
+  // A change still waiting for the debounce; saved on unmount so switching tabs never drops it.
+  const pending = useRef<{ v: V } | null>(null);
+  useEffect(
+    () => () => {
+      if (pending.current) void saveRef.current(pending.current.v).catch(() => {});
+    },
+    [],
+  );
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
+    pending.current = { v: value };
     const h = setTimeout(() => {
+      pending.current = null;
       setState('saving');
       saveRef.current(value).then(
         () => {

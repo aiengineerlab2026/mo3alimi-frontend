@@ -55,6 +55,20 @@ export function bffUploadProgress<S extends z.ZodType>(path: `/${string}`, schem
   });
 }
 
+/**
+ * Bumped after every successful write through `bff`: links that reuse prefetched pages (the lesson tabs) key on it,
+ * so a page is fetched fresh after an edit instead of reopening with what it showed before.
+ */
+let changes = 0;
+const changeListeners = new Set<() => void>();
+export const writes = {
+  subscribe(fn: () => void) {
+    changeListeners.add(fn);
+    return () => changeListeners.delete(fn);
+  },
+  count: () => changes,
+};
+
 export async function bff<S extends z.ZodType>(path: `/${string}`, schema: S, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<z.output<S>> {
   const res = await fetch(`/api/v1${path}`, {
     method: init.method ?? 'GET',
@@ -63,6 +77,10 @@ export async function bff<S extends z.ZodType>(path: `/${string}`, schema: S, in
     cache: 'no-store',
   });
   if (!res.ok) return fail(res);
+  if ((init.method ?? 'GET') !== 'GET') {
+    changes += 1;
+    changeListeners.forEach((fn) => fn());
+  }
   const text = await res.text();
   return schema.parse(text ? JSON.parse(text) : undefined);
 }

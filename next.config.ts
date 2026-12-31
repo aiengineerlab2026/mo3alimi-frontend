@@ -12,6 +12,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // cacheComponents/partialPrefetching are off: Next.js documents them as incompatible with nonce-based CSP.
   poweredByHeader: false,
+  // Fully prefetched links (only the lesson Parts | Exam tabs use prefetch={true}) are reused for 30 s, so switching
+  // tabs needs no new request. Edits change those links' keys (see LessonTabLink); the default 5 min was too stale.
+  experimental: { staleTimes: { static: 30 } },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
