@@ -401,8 +401,9 @@ export function Visual({ t, visual, play = 0 }: { t: T; visual: PartVisual; play
     <figure className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex min-h-0 flex-1 items-center justify-center bg-field p-2">
         {unit?.image && !failed ? (
+          // data-export-src: same-origin copy for notes/downloads (the shown src may be a cross-origin R2 link the page can't read).
           // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated page image
-          <img src={src} alt={visual.caption} className="max-h-full max-w-full object-contain" onError={() => setFailed(true)} />
+          <img src={src} data-export-src={`/api/v1/documents/${visual.documentId}/units/${visual.unit}/image`} alt={visual.caption} className="max-h-full max-w-full object-contain" onError={() => setFailed(true)} />
         ) : unit ? (
           <div className="flex max-h-full w-full flex-col gap-2 overflow-hidden p-3">
             <FileText className="size-5 flex-none text-subtle" aria-hidden="true" />

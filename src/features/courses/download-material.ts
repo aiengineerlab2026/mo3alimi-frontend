@@ -137,13 +137,16 @@ async function dataUrl(src: string) {
   });
 }
 
+/** The address to read an image's bytes from: its same-origin copy when it is shown from the R2 bucket. */
+export const exportSrc = (img: HTMLImageElement) => img.dataset.exportSrc || img.currentSrc || img.src;
+
 async function embedImages(srcRoot: HTMLElement, clone: HTMLElement, origin: string) {
   const from = srcRoot.querySelectorAll('img');
   const to = clone.querySelectorAll('img');
   await Promise.all(
     [...from].map(async (img, i) => {
       const dst = to[i];
-      const src = img.currentSrc || img.src;
+      const src = exportSrc(img);
       if (!dst) return;
       if (!src || !isSameOriginSrc(src, origin)) {
         dst.removeAttribute('src');
@@ -166,7 +169,7 @@ function serializeSvgEl(el: SVGElement) {
 }
 
 async function imageToSvg(img: HTMLImageElement) {
-  const src = img.currentSrc || img.src;
+  const src = exportSrc(img);
   if (!src || !isSameOriginSrc(src, window.location.origin)) throw new Error('download');
   const href = await dataUrl(src);
   const w = Math.max(1, img.naturalWidth || img.clientWidth || Math.round(img.getBoundingClientRect().width));

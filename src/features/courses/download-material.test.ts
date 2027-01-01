@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSafeSvg, isSameOriginSrc, originalImage, panelToSvg, safeDownloadName } from './download-material';
+import { exportSrc, isSafeSvg, isSameOriginSrc, originalImage, panelToSvg, safeDownloadName } from './download-material';
 
 describe('safeDownloadName', () => {
   it('keeps letters and drops path characters', () => {
@@ -63,5 +63,16 @@ describe('panelToSvg', () => {
     expect(svg).toContain('Hello');
     expect(isSafeSvg(svg)).toBe(true);
     root.remove();
+  });
+});
+
+describe('exportSrc', () => {
+  it('reads an R2-hosted picture from its same-origin copy, so notes and downloads keep the image', () => {
+    const img = document.createElement('img');
+    img.src = 'https://acct.r2.cloudflarestorage.com/courses/c/documents/d.png?X-Amz-Signature=x';
+    img.dataset.exportSrc = '/api/v1/documents/d/units/1/image';
+    expect(isSameOriginSrc(exportSrc(img), window.location.origin)).toBe(true);
+    delete img.dataset.exportSrc;
+    expect(exportSrc(img)).toContain('r2.cloudflarestorage.com');
   });
 });
