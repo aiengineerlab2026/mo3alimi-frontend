@@ -46,7 +46,7 @@ export function CourseCreateForm({ t, lang, cert }: { t: T; lang: 'ar' | 'en'; c
     try {
       const course = await bff('/courses', courseSchema, {
         method: 'POST',
-        body: { title: v.title.trim(), description: v.description.trim(), language: v.language, audience: v.audience, certificate: v.certificate, aiLogo: !images.logo, aiBanner: !images.banner },
+        body: { title: v.title.trim(), description: v.description.trim(), language: v.language, audience: v.audience, certificate: v.certificate, aiLogo: true, aiBanner: true },
       });
       // The course exists either way; a failed upload can be redone in the course settings.
       for (const slot of ['logo', 'banner'] as const) {
