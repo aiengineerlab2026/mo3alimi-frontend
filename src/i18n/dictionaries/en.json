@@ -1322,7 +1322,8 @@
     "myExercises": "My exercises",
     "startPractice": "Start practice",
     "practiceWriting": "Writing your practice…",
-    "practiceFailed": "The practice could not be written. Ask again."
+    "practiceFailed": "The practice could not be written. Ask again.",
+    "answerInChat": "Answer in chat"
   },
   "settings": {
     "title": "Settings",

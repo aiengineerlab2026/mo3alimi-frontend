@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Award, Check, ChevronDown, ClipboardCheck, Dumbbell, Gauge, GraduationCap, Layers, Lightbulb, ListChecks, ListOrdered, Loader2, LogOut, Pause, Play, RefreshCw, RotateCcw, Send, SkipForward, Square, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from 'lucide-react';
+import { ArrowRight, Award, Check, MessageSquareText, ChevronDown, ClipboardCheck, Dumbbell, Gauge, GraduationCap, Layers, Lightbulb, ListChecks, ListOrdered, Loader2, LogOut, Pause, Play, RefreshCw, RotateCcw, Send, SkipForward, Square, ThumbsDown, ThumbsUp, Volume2, VolumeX, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { z } from 'zod';
@@ -103,6 +103,7 @@ export function LearningSession({
   // Read by the narration loop at each segment, so a change applies from the next sentence on.
   const [rate, setRate] = useState<number>(1);
   const rateRef = useRef(1);
+  const chatRef = useRef<HTMLTextAreaElement>(null);
   // Gemini TTS clips come from the backend (course-scoped, cached); used only when the session says so.
   // Read per clip, so the voice follows the lesson into the next lesson without being recreated.
   const lessonRef = useRef(lessonId);
@@ -655,6 +656,7 @@ export function LearningSession({
                         t={t}
                         onAnswer={answer}
                         onClear={(yes) => void send(yes ? 'understood' : 'again', yes ? t.clearYes : t.clearNo)}
+                        onChat={canType ? () => chatRef.current?.focus() : undefined}
                       />
                     ) : null}
                     {m.practice ? (
@@ -798,6 +800,7 @@ export function LearningSession({
           )}
           <form onSubmit={submit} className="flex items-end gap-2 rounded-2xl border border-line bg-white p-2 shadow-card dark:bg-panel">
             <Textarea
+              ref={chatRef}
               value={input}
               rows={1}
               maxLength={2000}
@@ -819,7 +822,8 @@ export function LearningSession({
 }
 
 /** Answers the tutor's question in place: options, Yes/No, or a short text box, so the learner never hunts for the chat input. */
-function AnswerControls({ check, t, onAnswer, onClear }: { check: NonNullable<Session['messages'][number]['check']>; t: Dictionary['learning']; onAnswer: (text: string) => void; onClear: (yes: boolean) => void }) {
+/** `onChat`: the "Answer in chat" pill, under every question, moves to the chat box for a free answer. */
+function AnswerControls({ check, t, onAnswer, onClear, onChat }: { check: NonNullable<Session['messages'][number]['check']>; t: Dictionary['learning']; onAnswer: (text: string) => void; onClear: (yes: boolean) => void; onChat?: () => void }) {
   const [text, setText] = useState('');
   const pill = 'h-auto max-w-full rounded-full py-1.5 whitespace-normal';
   return (
@@ -864,6 +868,12 @@ function AnswerControls({ check, t, onAnswer, onClear }: { check: NonNullable<Se
           </Button>
         </form>
       )}
+      {onChat ? (
+        <Button type="button" variant="ghost" size="sm" onClick={onChat} className={`${pill} self-start border border-dashed border-line text-ink-muted`}>
+          <MessageSquareText aria-hidden="true" />
+          {t.answerInChat}
+        </Button>
+      ) : null}
     </div>
   );
 }

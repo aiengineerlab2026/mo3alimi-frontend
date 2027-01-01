@@ -1322,7 +1322,8 @@
     "myExercises": "تماريني",
     "startPractice": "ابدأ التمرين",
     "practiceWriting": "جارٍ إعداد تمرينك…",
-    "practiceFailed": "تعذّر إعداد التمرين. اطلبه مرة أخرى."
+    "practiceFailed": "تعذّر إعداد التمرين. اطلبه مرة أخرى.",
+    "answerInChat": "أجب في المحادثة"
   },
   "settings": {
     "title": "الإعدادات",
