@@ -7,7 +7,7 @@ import { apiFetch } from '@/lib/api/server';
 import { getUser, homeFor } from '@/lib/session';
 
 const publicCatalog = z.object({
-  items: z.array(z.object({ id: z.uuid(), title: z.string(), description: z.string(), grade: z.string().catch(''), lessonCount: z.number(), logoAt: z.string().nullable(), bannerAt: z.string().nullable(), teacher: z.string() })),
+  items: z.array(z.object({ id: z.uuid(), title: z.string(), description: z.string(), grade: z.string().catch(''), lessonCount: z.number(), logoAt: z.string().nullable(), bannerAt: z.string().nullable(), logoUrl: z.url({ protocol: /^https$/ }).nullable().catch(null), bannerUrl: z.url({ protocol: /^https$/ }).nullable().catch(null), teacher: z.string() })),
 });
 
 export default async function Landing({ params, searchParams }: PageProps<'/[lang]'>) {

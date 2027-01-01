@@ -264,7 +264,7 @@ export function CertificatePicker({ t, name, value, disabled, onChange, art }: {
     <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-3" disabled={disabled}>
       <legend className="sr-only">{t.label}</legend>
       {CERT_DESIGNS.map((k) => (
-        <label key={k} className="flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-xl border border-line p-2 text-[12.5px] has-checked:border-brand has-checked:ring-2 has-checked:ring-brand/30 has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+        <label key={k} className="relative flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-xl border border-line p-2 text-[12.5px] has-checked:border-brand has-checked:ring-2 has-checked:ring-brand/30 has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
           <input type="radio" name={name} value={k} checked={value === k} onChange={() => onChange(k)} className="sr-only" />
           <span aria-hidden="true" className="block overflow-hidden rounded-lg border border-line">
             <CertFrame design={k} {...art} className="h-auto w-full" />

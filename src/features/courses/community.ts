@@ -12,6 +12,8 @@ export const courseCardSchema = z.object({
   visibility: z.enum(['private', 'public']),
   logoAt: z.string().nullable(),
   bannerAt: z.string().nullable(),
+  logoUrl: z.url({ protocol: /^https$/ }).nullable().catch(null),
+  bannerUrl: z.url({ protocol: /^https$/ }).nullable().catch(null),
   lessonCount: z.number(),
   lessons: z.array(z.string()).catch([]),
   grade: z.string().catch(''),

@@ -90,22 +90,29 @@ export const courseSchema = z.object({
   /** When the logo last changed (its cache key), or null without one. */
   logoAt: z.string().nullable().catch(null),
   bannerAt: z.string().nullable().catch(null),
+  /** Signed direct link to the image in the R2 courses bucket (expires; never stored). */
+  logoUrl: z.url({ protocol: /^https$/ }).nullable().catch(null),
+  bannerUrl: z.url({ protocol: /^https$/ }).nullable().catch(null),
   createdAt: date,
   updatedAt: date,
 });
 
 /** A course's two images: a square logo and a wide banner (the course card's cover). */
 export type CourseImageSlot = 'logo' | 'banner';
-/** Same-origin URL of a course image; its timestamp makes each new image a new URL. */
-/** `visitor`: the signed-out home page, served for listed courses only. */
-export function courseImageSrc(c: { id: string; logoAt: string | null; bannerAt: string | null }, slot: CourseImageSlot, visitor = false) {
+/**
+ * A course image: the signed direct link to the R2 courses bucket when the backend sent one, else the same-origin
+ * route (its timestamp makes each new image a new URL). `visitor`: the signed-out home page, listed courses only.
+ */
+export function courseImageSrc(c: { id: string; logoAt: string | null; bannerAt: string | null; logoUrl?: string | null; bannerUrl?: string | null }, slot: CourseImageSlot, visitor = false) {
+  const direct = slot === 'logo' ? c.logoUrl : c.bannerUrl;
+  if (direct) return direct;
   const at = slot === 'logo' ? c.logoAt : c.bannerAt;
   return at ? `/api/v1/${visitor ? 'public/' : ''}courses/${c.id}/images/${slot}?v=${encodeURIComponent(at)}` : null;
 }
 export const COURSE_IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp';
 export const COURSE_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 export const isCourseImageFile = (f: File) => COURSE_IMAGE_ACCEPT.split(',').includes(f.type) && f.size <= COURSE_IMAGE_MAX_BYTES;
-export const courseImageAtSchema = z.object({ at: z.string() });
+export const courseImageAtSchema = z.object({ at: z.string(), url: z.url({ protocol: /^https$/ }).nullable().optional() });
 
 export const lessonSchema = z.object({
   id: z.uuid(),
@@ -140,7 +147,9 @@ export const lessonSchema = z.object({
 export const DOC_KINDS = ['pdf', 'docx', 'pptx', 'txt', 'png', 'jpeg', 'webp', 'gif'] as const;
 
 /** A reference page/image shown in the material panel while a part is narrated. */
-export const visualSchema = z.object({ documentId: z.uuid(), unit: z.number(), kind: z.enum(DOC_KINDS), caption: z.string(), fileName: z.string().optional() });
+export const visualSchema = z.object({ documentId: z.uuid(), unit: z.number(), kind: z.enum(DOC_KINDS), caption: z.string(), fileName: z.string().optional(), url: z.url({ protocol: /^https$/ }).nullable().catch(null).optional() });
+/** Where a visual's picture loads from: its signed R2 link (still images), else the units route (PDF pages, GIFs). */
+export const visualSrc = (v: { documentId: string; unit: number; url?: string | null }) => v.url ?? `/api/v1/documents/${v.documentId}/units/${v.unit}/image`;
 export type PartVisual = z.output<typeof visualSchema>;
 
 export const DIAGRAM_KINDS = ['flowchart', 'architecture', 'timeline', 'mindmap', 'chart', 'comparison', 'decision_tree', 'relationship'] as const;
@@ -238,6 +247,7 @@ export const documentSchema = z.object({
   unitLabels: z.array(z.string()).nullable(),
   flagged: z.boolean(),
   aiGenerated: z.boolean().catch(false),
+  url: z.url({ protocol: /^https$/ }).nullable().catch(null).optional(),
 });
 export const documentListSchema = z.object({ items: z.array(documentSchema) });
 export const jobSchema = z.object({ id: z.uuid(), status: z.enum(['queued', 'running', 'succeeded', 'failed', 'cancelled']), errorCode: z.string().nullable(), phase: z.string().nullable() });

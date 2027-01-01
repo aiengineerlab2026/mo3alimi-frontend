@@ -1041,7 +1041,6 @@
       "bannerUpload": "Upload a banner",
       "askGrade": "Which grade is this course for? For example \"Grade 4\". You can skip this.",
       "gradePh": "e.g. Grade 4",
-      "chatCourseHello": "Tell me about the course you want to create: its title, who it's for and the language it's taught in (Arabic or English). You can add a description and a grade too. I'll ask for anything missing.",
       "chatCoursePh": "Describe the course: title, audience, language…",
       "chatLessonPh": "Describe the lesson: what it should teach…",
       "chatReading": "Mo3alimi is reading your message",

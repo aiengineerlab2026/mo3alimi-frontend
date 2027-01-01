@@ -1,12 +1,33 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { isLocale, negotiateLocale } from './i18n/config';
 
-export function buildCsp(nonce: string, isDev: boolean) {
+/**
+ * The R2 courses bucket origins (server env MEDIA_ORIGIN, comma-separated: its public address for logos/banners and
+ * its S3 endpoint for signed lesson-file links). https only; anything else is dropped.
+ */
+export function mediaOrigin(raw: string | undefined) {
+  const origins = (raw ?? '')
+    .split(',')
+    .map((part) => {
+      try {
+        const u = new URL(part.trim());
+        return u.protocol === 'https:' ? u.origin : null;
+      } catch {
+        return null;
+      }
+    })
+    .filter((o): o is string => !!o);
+  return origins.length ? origins.join(' ') : undefined;
+}
+const MEDIA_ORIGIN = mediaOrigin(process.env.MEDIA_ORIGIN);
+
+/** `mediaOrigin`: the R2 courses bucket, the one remote origin images may load from (signed links). */
+export function buildCsp(nonce: string, isDev: boolean, mediaOrigin?: string) {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ''}`,
     `style-src 'self' ${isDev ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
-    "img-src 'self' blob: data:",
+    `img-src 'self' blob: data:${mediaOrigin ? ` ${mediaOrigin}` : ''}`,
     "font-src 'self'",
     // Narration audio (Gemini TTS) is fetched through the BFF and played from in-page blob: URLs.
     "media-src 'self' blob:",
@@ -31,7 +52,7 @@ export function proxy(request: NextRequest) {
 
   // Fresh nonce per request; Next.js reads it from the request CSP header and applies it to its scripts.
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
-  const csp = buildCsp(nonce, process.env.NODE_ENV === 'development');
+  const csp = buildCsp(nonce, process.env.NODE_ENV === 'development', MEDIA_ORIGIN);
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('Content-Security-Policy', csp);

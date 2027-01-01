@@ -18,7 +18,7 @@ import { useNotesAllowed } from '@/lib/notes-allowed';
 import { clipLessonNote, type NoteClip } from './lesson-notes';
 import { PartVideoPlayer } from './PartVideoPlayer';
 import { DockDivider, dockButton } from './ToolDock';
-import { DOC_KINDS, diagramSchema, isImageKind, type PartVisual, type LessonDiagram } from './types';
+import { DOC_KINDS, diagramSchema, isImageKind, visualSrc, type PartVisual, type LessonDiagram } from './types';
 
 const DiagramCanvas = dynamic(() => import('./DiagramCanvas').then((m) => m.DiagramCanvas), {
   ssr: false,
@@ -385,7 +385,7 @@ export function Visual({ t, visual, play = 0 }: { t: T; visual: PartVisual; play
   const [failed, setFailed] = useState(false);
   const [replays, setReplays] = useState(0);
   const gif = visual.kind === 'gif';
-  const src = `/api/v1/documents/${visual.documentId}/units/${visual.unit}/image${gif ? `?play=${play}.${replays}` : ''}`;
+  const src = gif ? `/api/v1/documents/${visual.documentId}/units/${visual.unit}/image?play=${play}.${replays}` : visualSrc(visual);
   useEffect(() => {
     let live = true;
     bff(`/documents/${visual.documentId}/units/${visual.unit}`, unitSchema).then(

@@ -190,7 +190,7 @@ export function ReferencesPanel({ t, selection, files }: { t: T; selection?: Sel
                   {isImageKind(d.kind) && d.status === 'ready' ? (
                     // Same-origin through the BFF; the backend serves only verified PNG/JPEG/WebP to the owner.
                     // eslint-disable-next-line @next/next/no-img-element -- private, session-authenticated image
-                    <img src={`/api/v1/documents/${d.id}/units/1/image`} alt="" className="size-10 flex-none rounded-md border border-line object-cover" />
+                    <img src={d.url ?? `/api/v1/documents/${d.id}/units/1/image`} alt="" className="size-10 flex-none rounded-md border border-line object-cover" />
                   ) : isImageKind(d.kind) ? (
                     <ImageIcon className="size-5 flex-none text-subtle" aria-hidden="true" />
                   ) : d.kind === 'pptx' ? (

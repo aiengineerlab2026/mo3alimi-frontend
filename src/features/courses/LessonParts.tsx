@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { AddToNotesButton } from './LessonNotes';
 import { clipLessonNote, partClip } from './lesson-notes';
 import { Markdown } from './Markdown';
-import { isImageKind, QUESTION_TYPES, type DiagramFocus } from './types';
+import { isImageKind, QUESTION_TYPES, visualSrc, type DiagramFocus } from './types';
 
 const FORMATS = [
   { key: 'bold', icon: Bold, wrap: '**' },
@@ -320,7 +320,7 @@ function PartEditor({ offer, p, i, cancelLabel, dirtyRef, onDelete, onNext }: { 
           {/* Ranked by the AI: the first is shown while this part is spoken; the others can replace it (the part is rewritten). */}
           {p.visuals.map((v, vi) => {
             const pictured = isImageKind(v.kind) || v.kind === 'pdf';
-            const src = `/api/v1/documents/${v.documentId}/units/${v.unit}/image`;
+            const src = visualSrc(v);
             return (
               <div key={`${v.documentId}:${v.unit}`} className={cn('flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-xs', vi === 0 ? 'bg-[#F6F3EC] dark:bg-surface' : 'border border-dashed border-[#E3DCCD] dark:border-line')}>
                 {pictured ? (

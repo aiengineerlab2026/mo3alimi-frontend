@@ -2,7 +2,7 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import { negotiateLocale } from './i18n/config';
-import { buildCsp, proxy } from './proxy';
+import { buildCsp, mediaOrigin, proxy } from './proxy';
 
 const req = (path: string, headers: Record<string, string> = {}) =>
   new NextRequest(new URL(path, 'http://localhost:3000'), { headers });
@@ -34,6 +34,14 @@ describe('buildCsp', () => {
     expect(csp).toContain("object-src 'none'");
     // Media only from this origin or in-page blobs (narration clips), never remote or data: sources.
     expect(csp).toMatch(/media-src 'self' blob:(;|$)/);
+    expect(csp).toMatch(/img-src 'self' blob: data:(;|$)/);
+  });
+
+  it('adds only the configured bucket origin to img-src', () => {
+    expect(buildCsp('n', false, 'https://acct.r2.cloudflarestorage.com')).toMatch(/img-src 'self' blob: data: https:\/\/acct\.r2\.cloudflarestorage\.com;/);
+    expect(mediaOrigin('https://acct.r2.cloudflarestorage.com/courses')).toBe('https://acct.r2.cloudflarestorage.com');
+    expect(mediaOrigin('https://pub-x.r2.dev/, https://acct.r2.cloudflarestorage.com, http://bad.example')).toBe('https://pub-x.r2.dev https://acct.r2.cloudflarestorage.com');
+    for (const bad of [undefined, '', 'http://acct.r2.cloudflarestorage.com', "https://x.com; script-src *", 'javascript:alert(1)']) expect(mediaOrigin(bad)).toBeUndefined();
   });
 });
 

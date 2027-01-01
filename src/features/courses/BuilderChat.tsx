@@ -44,10 +44,10 @@ interface Line {
 export function BuilderChat({ t, chat, lang, courseId }: { t: Dictionary['courses']; chat: Dictionary['chat']; lang: 'ar' | 'en'; courseId?: string }) {
   const router = useRouter();
   const c = t.cbuild;
-  const [lines, setLines] = useState<Line[]>(() => (courseId ? [] : [{ id: 1, role: 'assistant', text: c.chatCourseHello, at: Date.now() }]));
+  const [lines, setLines] = useState<Line[]>([]); // empty: the welcome card shows until the first message
   const [input, setInput] = useState('');
   const [waiting, setWaiting] = useState<string | null>(null);
-  const nextId = useRef(2);
+  const nextId = useRef(1);
   const composer = useRef<HTMLTextAreaElement>(null);
   const scroller = useStickChatToEnd(`${lines.length}|${waiting ? 1 : 0}`);
   useEffect(() => {
