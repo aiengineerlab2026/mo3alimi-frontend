@@ -1323,7 +1323,9 @@
     "startPractice": "Start practice",
     "practiceWriting": "Writing your practice…",
     "practiceFailed": "The practice could not be written. Ask again.",
-    "answerInChat": "Answer in chat"
+    "answerInChat": "Answer in chat",
+    "nextYes": "Yes, next part",
+    "nextNo": "Not yet"
   },
   "settings": {
     "title": "Settings",

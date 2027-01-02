@@ -655,7 +655,7 @@ export function LearningSession({
                         check={ask}
                         t={t}
                         onAnswer={answer}
-                        onClear={(yes) => void send(yes ? 'understood' : 'again', yes ? t.clearYes : t.clearNo)}
+                        onClear={(yes) => void send(yes ? 'understood' : 'again', yes ? (ask.kind === 'next' ? t.nextYes : t.clearYes) : t.clearNo)}
                         onChat={canType ? () => chatRef.current?.focus() : undefined}
                       />
                     ) : null}
@@ -842,6 +842,19 @@ function AnswerControls({ check, t, onAnswer, onClear, onChat }: { check: NonNul
             );
           })}
         </div>
+      ) : check.kind === 'next' ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" onClick={() => onClear(true)} className="rounded-full">
+            <ArrowRight className="rtl:-scale-x-100" aria-hidden="true" />
+            {t.nextYes}
+          </Button>
+          {onChat ? (
+            <Button type="button" variant="outline" size="sm" onClick={onChat} className="rounded-full">
+              <MessageSquareText aria-hidden="true" />
+              {t.nextNo}
+            </Button>
+          ) : null}
+        </div>
       ) : check.kind === 'yes_no' || check.kind === 'clear' ? (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" onClick={() => (check.kind === 'clear' ? onClear(true) : onAnswer(t.yes))} className="rounded-full">
@@ -868,7 +881,7 @@ function AnswerControls({ check, t, onAnswer, onClear, onChat }: { check: NonNul
           </Button>
         </form>
       )}
-      {onChat ? (
+      {onChat && check.kind !== 'next' ? (
         <Button type="button" variant="ghost" size="sm" onClick={onChat} className={`${pill} self-start border border-dashed border-line text-ink-muted`}>
           <MessageSquareText aria-hidden="true" />
           {t.answerInChat}

@@ -375,7 +375,7 @@ export const learningSessionSchema = z.object({
   asksUsed: z.number().int().catch(0),
   diagrams: z.array(diagramSchema),
   messages: z.array(
-    z.object({ id: z.uuid(), role: z.enum(['tutor', 'learner']), text: z.string(), lessonId: z.uuid(), partIndex: z.number(), highlights: sessionHighlight.nullable(), illustration: z.boolean().catch(false), finished: z.boolean().catch(false), practice: z.object({ status: z.enum(['writing', 'ready', 'failed']), assignmentId: z.uuid().nullable() }).nullable().catch(null), check: z.object({ kind: z.enum(['choice', 'yes_no', 'text', 'clear']), options: z.array(z.object({ id: z.string(), text: z.string() })) }).nullable().catch(null), createdAt: date }),
+    z.object({ id: z.uuid(), role: z.enum(['tutor', 'learner']), text: z.string(), lessonId: z.uuid(), partIndex: z.number(), highlights: sessionHighlight.nullable(), illustration: z.boolean().catch(false), finished: z.boolean().catch(false), practice: z.object({ status: z.enum(['writing', 'ready', 'failed']), assignmentId: z.uuid().nullable() }).nullable().catch(null), check: z.object({ kind: z.enum(['choice', 'yes_no', 'text', 'clear', 'next']), options: z.array(z.object({ id: z.string(), text: z.string() })) }).nullable().catch(null), createdAt: date }),
   ),
 });
 export type LearningSession = z.output<typeof learningSessionSchema>;
