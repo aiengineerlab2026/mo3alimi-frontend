@@ -2,6 +2,7 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import { negotiateLocale } from './i18n/config';
+import { chatSocketOrigin } from './lib/chat-socket-origin';
 import { buildCsp, mediaOrigin, proxy } from './proxy';
 
 const req = (path: string, headers: Record<string, string> = {}) =>
@@ -35,6 +36,14 @@ describe('buildCsp', () => {
     // Media only from this origin or in-page blobs (narration clips), never remote or data: sources.
     expect(csp).toMatch(/media-src 'self' blob:(;|$)/);
     expect(csp).toMatch(/img-src 'self' blob: data:(;|$)/);
+  });
+
+  it('lets the browser reach only the chat socket’s backend, over https/wss (http only for localhost)', () => {
+    expect(buildCsp('n', false)).toMatch(/connect-src 'self';/);
+    expect(buildCsp('n', false, undefined, 'https://api.mo3alimi.test')).toMatch(/connect-src 'self' https:\/\/api\.mo3alimi\.test wss:\/\/api\.mo3alimi\.test;/);
+    expect(chatSocketOrigin('https://api.mo3alimi.test/some/path')).toBe('https://api.mo3alimi.test');
+    expect(chatSocketOrigin('http://localhost:4000')).toBe('http://localhost:4000');
+    for (const bad of [undefined, '', 'http://api.mo3alimi.test', 'ws://x.test', "https://x.com; script-src *", 'javascript:alert(1)']) expect(chatSocketOrigin(bad)).toBeUndefined();
   });
 
   it('adds only the configured bucket origin to img-src', () => {

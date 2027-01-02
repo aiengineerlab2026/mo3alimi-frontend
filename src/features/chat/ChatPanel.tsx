@@ -25,6 +25,7 @@ import { useStickChatToEnd } from '@/features/chat/stick-to-end';
 import { submitOnEnter } from '@/features/chat/submit-on-enter';
 import { COMPOSER_MIC, COMPOSER_PILL, COMPOSER_PLUS, COMPOSER_SEND, COMPOSER_TEXT } from '@/features/chat/composer-pill';
 import { splitProgress, type ProgressBlock } from '@/features/chat/progress-blocks';
+import { socketReply } from '@/features/chat/chat-socket';
 import { Markdown } from '@/features/courses/Markdown';
 import { MicButton } from '@/features/courses/Dictation';
 import { bff, bffUploadProgress } from '@/features/courses/client-api';
@@ -238,16 +239,23 @@ export function ChatPanel({
           const history = [...messages.filter((m) => m.content && !m.error).slice(-10).map(({ role, content }) => ({ role, content })), { role: 'user' as const, content }];
           if (await lessonParts.assist(history, (text) => patch((m) => ({ ...m, content: text })))) return;
         }
-        let res: Response;
+        let events: AsyncIterable<{ event: string; data: unknown }>;
         if (guest) {
           // Guest chat lives only in this tab: the history is sent along and never stored by the server.
           const history = messages.filter((m) => m.content && !m.error).slice(-GUEST_HISTORY).map(({ role, content }) => ({ role, content }));
-          res = await fetch('/api/v1/guest/chat', {
+          const res = await fetch('/api/v1/guest/chat', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ messages: [...history, { role: 'user', content }] }),
             signal: ctrl.signal,
           });
+          if (!res.ok || !res.body) {
+            const body = errorSchema.safeParse(await res.json().catch(() => null));
+            const code = body.success ? body.data.error.code : res.status === 429 ? 'AI_QUOTA_EXCEEDED' : 'UNKNOWN';
+            if (code === 'GUEST_LIMIT_REACHED') setRemaining(0);
+            throw new Error(code);
+          }
+          events = sse(res.body);
         } else {
           let id = conversationId;
           if (!id) {
@@ -257,20 +265,10 @@ export function ChatPanel({
             setConversationId(id);
             chatsChanged();
           }
-          res = await fetch(`/api/v1/conversations/${id}/messages`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ content, attachments: held.current.length }),
-            signal: ctrl.signal,
-          });
+          // Signed-in chat streams over socket.io, straight from the backend (see chat-socket.ts).
+          events = socketReply(id, content, held.current.length, ctrl.signal);
         }
-        if (!res.ok || !res.body) {
-          const body = errorSchema.safeParse(await res.json().catch(() => null));
-          const code = body.success ? body.data.error.code : res.status === 429 ? 'AI_QUOTA_EXCEEDED' : 'UNKNOWN';
-          if (code === 'GUEST_LIMIT_REACHED') setRemaining(0);
-          throw new Error(code);
-        }
-        for await (const { event, data } of sse(res.body)) {
+        for await (const { event, data } of events) {
           const d = data as { text?: string; code?: string; remaining?: number };
           if (typeof d.remaining === 'number') setRemaining(d.remaining);
           if (event === 'delta' && d.text) patch((m) => ({ ...m, content: m.content + d.text }));
@@ -736,7 +734,7 @@ function Assistant({ label, at, children }: { label: string; at?: number; childr
 }
 
 
-/** The reply text, with any validated ```progress blocks drawn as donut charts beside it. */
+/** The reply text, with any validated ```progress blocks drawn as pie charts beside it. */
 function AssistantBody({ content, t }: { content: string; t: Dictionary['chat'] }) {
   const { text, charts } = splitProgress(content);
   return (
@@ -749,7 +747,7 @@ function AssistantBody({ content, t }: { content: string; t: Dictionary['chat'] 
       {charts.length ? (
         <ul className="flex flex-none flex-wrap gap-2">
           {charts.map((c, i) => (
-            <ProgressDonut key={i} c={c} t={t} />
+            <ProgressPie key={i} c={c} t={t} />
           ))}
         </ul>
       ) : null}
@@ -757,17 +755,25 @@ function AssistantBody({ content, t }: { content: string; t: Dictionary['chat'] 
   );
 }
 
-function ProgressDonut({ c, t }: { c: ProgressBlock; t: Dictionary['chat'] }) {
+function ProgressPie({ c, t }: { c: ProgressBlock; t: Dictionary['chat'] }) {
   const pct = Math.round(c.percent);
+  const done = pct >= 100 ? 'fill-success' : 'fill-brand';
   return (
     <li className="flex w-36 flex-col items-center gap-1 rounded-2xl border border-line bg-white p-3 text-center shadow-card dark:bg-panel">
-      <span className="relative flex size-20 items-center justify-center">
-        <svg viewBox="0 0 36 36" className="absolute inset-0 size-full -rotate-90" role="img" aria-label={`${c.learner ? `${c.learner}: ` : ''}${t.progressLabel.replace('{course}', c.course).replace('{p}', String(pct))}`}>
-          <circle cx="18" cy="18" r="15.9" fill="none" strokeWidth="3.5" className="stroke-line-soft" />
-          {pct > 0 ? <circle cx="18" cy="18" r="15.9" fill="none" strokeWidth="3.5" strokeLinecap="round" pathLength={100} strokeDasharray={`${pct} 100`} className={pct >= 100 ? 'stroke-success' : 'stroke-brand'} /> : null}
-        </svg>
-        <span className="text-base font-semibold tabular-nums" aria-hidden="true">
-          {pct}%
+      {/* A pie: the done share as a wedge from 12 o'clock (a circle stroked as wide as its diameter), the rest behind it. */}
+      <svg viewBox="0 0 32 32" className="size-20 -rotate-90" role="img" aria-label={`${c.learner ? `${c.learner}: ` : ''}${t.progressLabel.replace('{course}', c.course).replace('{p}', String(pct))}`}>
+        <circle cx="16" cy="16" r="16" className="fill-line-soft" />
+        {pct >= 100 ? <circle cx="16" cy="16" r="16" className={done} /> : pct > 0 ? <circle cx="16" cy="16" r="8" fill="none" strokeWidth="16" pathLength={100} strokeDasharray={`${pct} 100`} className="stroke-brand" /> : null}
+      </svg>
+      <span className="text-base font-semibold tabular-nums">{pct}%</span>
+      <span className="flex items-center gap-2 text-[11px] text-subtle" aria-hidden="true">
+        <span className="flex items-center gap-1">
+          <span className={cn('size-2 rounded-full', pct >= 100 ? 'bg-success' : 'bg-brand')} />
+          {t.progressDone}
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="size-2 rounded-full bg-line-soft" />
+          {t.progressLeft}
         </span>
       </span>
       {c.learner ? (

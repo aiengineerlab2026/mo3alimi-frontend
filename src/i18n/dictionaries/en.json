@@ -287,7 +287,9 @@
       "jpeg": "image",
       "webp": "image",
       "gif": "animation"
-    }
+    },
+    "progressDone": "Done",
+    "progressLeft": "Left"
   },
   "workspace": {
     "comingTitle": "Coming in the next phase",
