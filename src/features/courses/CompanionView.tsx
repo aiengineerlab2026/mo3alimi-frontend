@@ -98,8 +98,30 @@ export function CompanionView({
         <div className="flex items-center gap-2 px-0.5">
           <Sparkles className="size-4 text-ink-muted" aria-hidden="true" />
           <h3 className="text-[19px] font-semibold text-ink">{m.tutorPicture}</h3>
+          {notesAllowed && p.src ? (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={t.notes.add}
+              title={t.notes.add}
+              onClick={() => {
+                const root = panel.current;
+                const next: NoteClip = { kind: 'image', title: m.tutorPicture, text: '' };
+                // The picture is a same-origin object URL: embedded into the note as an SVG like any lesson image.
+                if (!root) return clipLessonNote(next, t.notes.added);
+                void panelToSvg(root, NOTE_SVG_MAX).then(
+                  (svg) => clipLessonNote({ ...next, svg }, t.notes.added),
+                  () => clipLessonNote(next, t.notes.added),
+                );
+              }}
+              className={cn(tile, 'ms-auto')}
+            >
+              <BookmarkPlus aria-hidden="true" />
+            </Button>
+          ) : null}
         </div>
-        <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[18px] border border-line bg-white p-3 shadow-card dark:bg-panel">
+        <div ref={panel} className="flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[18px] border border-line bg-white p-3 shadow-card dark:bg-panel">
           {p.src ? (
             // eslint-disable-next-line @next/next/no-img-element -- a same-origin object URL from the BFF, not optimisable
             <img src={p.src} alt={m.tutorPicture} className="max-h-full max-w-full rounded-xl object-contain" />

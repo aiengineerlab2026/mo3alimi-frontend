@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { exportSrc, isSafeSvg, isSameOriginSrc, originalImage, panelToSvg, safeDownloadName } from './download-material';
+import { describe, expect, it, vi } from 'vitest';
+import { exportSrc, fittedDataUrl, isSafeSvg, isSameOriginSrc, originalImage, panelToSvg, safeDownloadName } from './download-material';
 
 describe('safeDownloadName', () => {
   it('keeps letters and drops path characters', () => {
@@ -74,5 +74,26 @@ describe('exportSrc', () => {
     expect(isSameOriginSrc(exportSrc(img), window.location.origin)).toBe(true);
     delete img.dataset.exportSrc;
     expect(exportSrc(img)).toContain('r2.cloudflarestorage.com');
+  });
+});
+
+describe('fittedDataUrl', () => {
+  it('keeps a small picture as it is and re-encodes a large one as a smaller JPEG', async () => {
+    const small = new Blob([new Uint8Array(10)], { type: 'image/png' });
+    expect(await fittedDataUrl(small, 1000)).toMatch(/^data:image\/png;base64,/);
+
+    const big = new Blob([new Uint8Array(3000)], { type: 'image/png' });
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 3200, height: 1600 }));
+    const sizes: number[] = [];
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect() {}, drawImage() {} } as unknown as CanvasRenderingContext2D);
+    const enc = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (this: HTMLCanvasElement) {
+      sizes.push(this.width);
+      return this.width > 1200 ? `data:image/jpeg;base64,${'a'.repeat(5000)}` : 'data:image/jpeg;base64,small';
+    });
+    expect(await fittedDataUrl(big, 1000)).toBe('data:image/jpeg;base64,small');
+    expect(sizes).toEqual([1600, 1200]); // stepped down until it fits
+    spy.mockRestore();
+    enc.mockRestore();
+    vi.unstubAllGlobals();
   });
 });

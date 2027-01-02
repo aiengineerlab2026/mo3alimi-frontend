@@ -15,6 +15,8 @@ export function triggerDownload(blob: Blob, filename: string) {
 }
 
 export const NOTE_SVG_MAX = 700_000;
+/** Pictures in notes: all of a lesson's notes are saved in one request of at most 2 MiB, so each picture stays small. */
+const NOTE_IMAGE_MAX = 250_000;
 const DOWNLOAD_SVG_MAX = 5_000_000;
 const SVG_UNSAFE = /<script[\s/>]|\bon[a-z]{1,32}\s*=|javascript\s*:|<iframe[\s/>]|<object[\s/>]|<embed[\s/>]|<link[\s/>]/i;
 
@@ -125,10 +127,17 @@ function copyComputed(src: Element, dst: Element) {
   }
 }
 
-async function dataUrl(src: string) {
+async function fetchBlob(src: string) {
   const res = await fetch(src, { credentials: 'same-origin' });
   if (!res.ok) throw new Error('download');
-  const blob = await res.blob();
+  return res.blob();
+}
+
+async function dataUrl(src: string) {
+  return blobDataUrl(await fetchBlob(src));
+}
+
+function blobDataUrl(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -168,10 +177,36 @@ function serializeSvgEl(el: SVGElement) {
   return new XMLSerializer().serializeToString(clone);
 }
 
-async function imageToSvg(img: HTMLImageElement) {
+/**
+ * A data URL of the picture that fits `max` characters: as it is when small enough, else re-encoded as a smaller JPEG
+ * (AI pictures are multi-megabyte PNGs, far over the notes cap). Drawn from the fetched bytes, so the canvas is never tainted.
+ */
+export async function fittedDataUrl(blob: Blob, max: number) {
+  const raw = await blobDataUrl(blob);
+  if (raw.length <= max) return raw;
+  const bitmap = await createImageBitmap(blob);
+  // ponytail: fixed steps down from 1600px; enough for notes and PDFs
+  for (const side of [1600, 1200, 900, 600]) {
+    const k = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * k));
+    canvas.height = Math.max(1, Math.round(bitmap.height * k));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) break;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const out = canvas.toDataURL('image/jpeg', 0.82);
+    if (out.length <= max) return out;
+  }
+  return raw;
+}
+
+async function imageToSvg(img: HTMLImageElement, max = DOWNLOAD_SVG_MAX) {
   const src = exportSrc(img);
   if (!src || !isSameOriginSrc(src, window.location.origin)) throw new Error('download');
-  const href = await dataUrl(src);
+  // Room for the <svg> wrapper around the picture.
+  const href = await fittedDataUrl(await fetchBlob(src), max - 1000);
   const w = Math.max(1, img.naturalWidth || img.clientWidth || Math.round(img.getBoundingClientRect().width));
   const h = Math.max(1, img.naturalHeight || img.clientHeight || Math.round(img.getBoundingClientRect().height));
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><image href="${escapeXml(href)}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/></svg>`;
@@ -205,7 +240,7 @@ export async function panelToSvg(root: HTMLElement, max = DOWNLOAD_SVG_MAX) {
   }
   const img = originalImage(root);
   if (img) {
-    const s = await imageToSvg(img);
+    const s = await imageToSvg(img, max === NOTE_SVG_MAX ? NOTE_IMAGE_MAX : max);
     if (isSafeSvg(s, max)) return s;
   }
   const s = await wrapPanelSvg(root);
