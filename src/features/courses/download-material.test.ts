@@ -110,3 +110,28 @@ describe('visualNoteSvg', () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe('panelToSvg with the tutor picture', () => {
+  it('reads an in-page blob: picture from the loaded image, never with fetch (CSP connect-src blocks blob:)', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 10, height: 10 }));
+    const ctx = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage() {}, fillRect() {} } as unknown as CanvasRenderingContext2D);
+    const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((cb) => {
+      cb(new Blob([new Uint8Array(8)], { type: 'image/png' }));
+    });
+    const root = document.createElement('div');
+    const img = document.createElement('img');
+    img.src = `blob:${window.location.origin}/picture-1`;
+    Object.defineProperty(img, 'complete', { value: true });
+    Object.defineProperty(img, 'naturalWidth', { value: 10 });
+    Object.defineProperty(img, 'naturalHeight', { value: 10 });
+    root.append(img);
+    const svg = await panelToSvg(root, 700_000);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(svg).toContain('<image href="data:image/png;base64,');
+    ctx.mockRestore();
+    toBlob.mockRestore();
+    vi.unstubAllGlobals();
+  });
+});

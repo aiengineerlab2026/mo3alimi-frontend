@@ -23,7 +23,7 @@ import { Markdown } from './Markdown';
 import { useNarrator } from './narration';
 import { AddToNotesButton } from './LessonNotes';
 import { useLearnerView } from '@/lib/notes-allowed';
-import { clipPartNote, partClip } from './lesson-notes';
+import { clipLessonNote, clipPartNote, partClip } from './lesson-notes';
 import { learningSessionSchema, type LearningSession as Session } from './types';
 
 /** The learner's exams (the backend lists only ones they may take), to show those of the lesson being learned. */
@@ -637,17 +637,21 @@ export function LearningSession({
                 <div className="group/msg min-w-0 rounded-2xl rounded-se-sm border border-line bg-white px-3.5 py-2.5 dark:bg-panel" dir="auto">
                   <Markdown readingAt={speaking?.id === m.id ? speaking.base + readingOffset(speaking.text, speaking.chars, speaking.shown) : undefined}>{m.text}</Markdown>
                   <div className="mt-1 flex flex-wrap items-center gap-1">
-                    {firstTutorId.get(m.partIndex) === m.id ? (
-                      <AddToNotesButton
-                        t={t.notes}
-                        onClick={() => {
-                          const title = view?.syllabus.find((s) => s.id === m.lessonId)?.parts[m.partIndex] ?? '';
-                          const here = view?.part?.index === m.partIndex ? view.part : null;
-                          clipPartNote(partClip({ title, content: m.text, question: here?.question, options: here?.options }), view ? materialFor(m, view)?.visuals[0] : undefined, t.notes.added);
-                        }}
-                        className="rounded-full text-ink-muted"
-                      />
-                    ) : null}
+                    <AddToNotesButton
+                      t={t.notes}
+                      onClick={() => {
+                        const title = view?.syllabus.find((s) => s.id === m.lessonId)?.parts[m.partIndex] ?? '';
+                        const asked = m.check?.kind === 'choice' ? m.check.options : undefined;
+                        if (firstTutorId.get(m.partIndex) !== m.id) {
+                          // Any later tutor reply: its text (and the options it asked) as a plain note.
+                          clipLessonNote({ ...partClip({ title: title || t.tutor, content: m.text, options: asked }), kind: 'note' }, t.notes.added);
+                          return;
+                        }
+                        const here = view?.part?.index === m.partIndex ? view.part : null;
+                        clipPartNote(partClip({ title, content: m.text, question: here?.question, options: asked ?? here?.options }), view ? materialFor(m, view)?.visuals[0] : undefined, t.notes.added);
+                      }}
+                      className="rounded-full text-ink-muted"
+                    />
                     {/* Options only once the question has been read out (it appears word by word with the voice). */}
                     {ask && m.id === lastMsg?.id && speaking?.id !== m.id ? (
                       <AnswerControls

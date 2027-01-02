@@ -133,8 +133,22 @@ async function fetchBlob(src: string) {
   return res.blob();
 }
 
-async function dataUrl(src: string) {
-  return blobDataUrl(await fetchBlob(src));
+/**
+ * The bytes of a picture on the page. An in-page blob: URL (the tutor's drawn picture) is drawn from the loaded image,
+ * because CSP connect-src blocks fetch() of blob: URLs; anything else is fetched from its same-origin address.
+ */
+async function imageBlob(img: HTMLImageElement, src: string): Promise<Blob> {
+  if (!src.startsWith('blob:')) return fetchBlob(src);
+  if (!img.complete) await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, img.naturalWidth);
+  canvas.height = Math.max(1, img.naturalHeight);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('download');
+  ctx.drawImage(img, 0, 0);
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('download'))), 'image/png');
+  });
 }
 
 function blobDataUrl(blob: Blob) {
@@ -161,7 +175,7 @@ async function embedImages(srcRoot: HTMLElement, clone: HTMLElement, origin: str
         dst.removeAttribute('src');
         return;
       }
-      dst.setAttribute('src', await dataUrl(src));
+      dst.setAttribute('src', await blobDataUrl(await imageBlob(img, src)));
     }),
   );
 }
@@ -216,7 +230,7 @@ async function imageToSvg(img: HTMLImageElement, max = DOWNLOAD_SVG_MAX) {
   const src = exportSrc(img);
   if (!src || !isSameOriginSrc(src, window.location.origin)) throw new Error('download');
   // Room for the <svg> wrapper around the picture.
-  const href = await fittedDataUrl(await fetchBlob(src), max - 1000);
+  const href = await fittedDataUrl(await imageBlob(img, src), max - 1000);
   const w = Math.max(1, img.naturalWidth || img.clientWidth || Math.round(img.getBoundingClientRect().width));
   const h = Math.max(1, img.naturalHeight || img.clientHeight || Math.round(img.getBoundingClientRect().height));
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><image href="${escapeXml(href)}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/></svg>`;
