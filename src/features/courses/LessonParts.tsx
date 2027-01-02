@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { openPart, SELECT_PART_EVENT, useLessonPartsOffer } from '@/features/shell/lesson-parts-offer';
 import { cn } from '@/lib/utils';
 import { AddToNotesButton } from './LessonNotes';
-import { clipLessonNote, partClip } from './lesson-notes';
+import { clipPartNote, partClip } from './lesson-notes';
 import { Markdown } from './Markdown';
 import { isImageKind, QUESTION_TYPES, visualSrc, type DiagramFocus } from './types';
 
@@ -237,7 +237,7 @@ function PartEditor({ offer, p, i, cancelLabel, dirtyRef, onDelete, onNext }: { 
             {offer.busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}
           </Button>
         ) : null}
-        <AddToNotesButton t={offer.coursesT.notes} onClick={() => clipLessonNote(partClip({ title: p.title, content: p.content, question: p.question, options: p.options }), offer.coursesT.notes.added)} className="size-[30px] rounded-lg text-ink-muted" />
+        <AddToNotesButton t={offer.coursesT.notes} onClick={() => clipPartNote(partClip({ title: p.title, content: p.content, question: p.question, options: p.options }), p.visuals[0], offer.coursesT.notes.added)} className="size-[30px] rounded-lg text-ink-muted" />
         <Button variant="ghost" type="button" size="icon-sm" disabled={offer.busy} aria-label={offer.labels.delete} title={offer.labels.delete} onClick={onDelete} className="size-[30px] rounded-lg text-danger hover:bg-danger/10">
           <Trash2 aria-hidden="true" />
         </Button>

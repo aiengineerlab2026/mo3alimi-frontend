@@ -23,7 +23,7 @@ import { Markdown } from './Markdown';
 import { useNarrator } from './narration';
 import { AddToNotesButton } from './LessonNotes';
 import { useLearnerView } from '@/lib/notes-allowed';
-import { clipLessonNote, partClip } from './lesson-notes';
+import { clipPartNote, partClip } from './lesson-notes';
 import { learningSessionSchema, type LearningSession as Session } from './types';
 
 /** The learner's exams (the backend lists only ones they may take), to show those of the lesson being learned. */
@@ -643,7 +643,7 @@ export function LearningSession({
                         onClick={() => {
                           const title = view?.syllabus.find((s) => s.id === m.lessonId)?.parts[m.partIndex] ?? '';
                           const here = view?.part?.index === m.partIndex ? view.part : null;
-                          clipLessonNote(partClip({ title, content: m.text, question: here?.question, options: here?.options }), t.notes.added);
+                          clipPartNote(partClip({ title, content: m.text, question: here?.question, options: here?.options }), view ? materialFor(m, view)?.visuals[0] : undefined, t.notes.added);
                         }}
                         className="rounded-full text-ink-muted"
                       />

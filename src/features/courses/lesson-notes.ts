@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { bff } from './client-api';
-import { isSafeSvg, NOTE_SVG_MAX } from './download-material';
+import { isSafeSvg, NOTE_SVG_MAX, visualNoteSvg } from './download-material';
 import { lessonNotesSchema, type LessonNotes, type NoteItem } from './types';
 
 export type NoteClip = Omit<NoteItem, 'id'>;
@@ -99,6 +99,15 @@ function pushItem(clip: NoteClip, notes: LessonNotes, addedLabel?: string, text 
   const next = { text, items: [...notes.items, item].slice(-40) };
   emit({ ...snap, notes: next, open: true, notice });
   void persist(next, notice);
+}
+
+/** A part into the notes with its first picture (AI-drawn or uploaded); text only when there is none or it can't be read. */
+export function clipPartNote(clip: NoteClip, visual: { documentId: string; unit: number } | undefined, addedLabel?: string) {
+  if (!visual) return clipLessonNote(clip, addedLabel);
+  void visualNoteSvg(visual).then(
+    (svg) => clipLessonNote({ ...clip, svg }, addedLabel),
+    () => clipLessonNote(clip, addedLabel),
+  );
 }
 
 export function clipLessonNote(clip: NoteClip, addedLabel?: string) {

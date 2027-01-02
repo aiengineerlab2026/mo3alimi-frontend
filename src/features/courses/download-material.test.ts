@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { exportSrc, fittedDataUrl, isSafeSvg, isSameOriginSrc, originalImage, panelToSvg, safeDownloadName } from './download-material';
+import { exportSrc, fittedDataUrl, visualNoteSvg, isSafeSvg, isSameOriginSrc, originalImage, panelToSvg, safeDownloadName } from './download-material';
 
 describe('safeDownloadName', () => {
   it('keeps letters and drops path characters', () => {
@@ -94,6 +94,19 @@ describe('fittedDataUrl', () => {
     expect(sizes).toEqual([1600, 1200]); // stepped down until it fits
     spy.mockRestore();
     enc.mockRestore();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('visualNoteSvg', () => {
+  it('reads a part picture through the same-origin units route and wraps it as a safe note SVG', async () => {
+    const fetch = vi.fn<(url: string) => Promise<{ ok: boolean; blob: () => Promise<Blob> }>>(async () => ({ ok: true, blob: async () => new Blob([new Uint8Array(10)], { type: 'image/png' }) }));
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 3200, height: 1600 }));
+    const svg = await visualNoteSvg({ documentId: 'd1', unit: 2 });
+    expect(fetch.mock.calls[0]?.[0]).toBe('/api/v1/documents/d1/units/2/image');
+    expect(svg).toMatch(/^<svg [^>]*width="1600" height="800"[^>]*><image href="data:image\/png;base64,/);
+    expect(isSafeSvg(svg)).toBe(true);
     vi.unstubAllGlobals();
   });
 });

@@ -202,6 +202,16 @@ export async function fittedDataUrl(blob: Blob, max: number) {
   return raw;
 }
 
+/** A part's picture as a note SVG, read through the same-origin units route (AI pictures and uploads alike). */
+export async function visualNoteSvg(v: { documentId: string; unit: number }) {
+  const blob = await fetchBlob(`/api/v1/documents/${v.documentId}/units/${v.unit}/image`);
+  const href = await fittedDataUrl(blob, NOTE_IMAGE_MAX - 1000);
+  const size = await createImageBitmap(blob);
+  const k = Math.min(1, 1600 / Math.max(size.width, size.height)); // the JPEG may be scaled down; keep its proportions
+  const [w, h] = [Math.max(1, Math.round(size.width * k)), Math.max(1, Math.round(size.height * k))];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><image href="${escapeXml(href)}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/></svg>`;
+}
+
 async function imageToSvg(img: HTMLImageElement, max = DOWNLOAD_SVG_MAX) {
   const src = exportSrc(img);
   if (!src || !isSameOriginSrc(src, window.location.origin)) throw new Error('download');
